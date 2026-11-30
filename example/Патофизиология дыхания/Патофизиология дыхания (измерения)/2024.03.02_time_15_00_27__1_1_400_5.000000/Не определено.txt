@@ -1,0 +1,4 @@
+Отчёт breathtype.py — stats.csv
+Тип дыхания: Не определено
+Метод: spectral
+Ошибка анализа: row 1 has 2 values; expected 56 or 208

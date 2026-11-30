@@ -5,8 +5,6 @@
   Вкладка 3 — Аэрация ГЛОБАЛЬНАЯ            (визуализация лёгких + суммарная кривая)
 """
 
-from datetime import timedelta
-
 import numpy as np
 from .base_screen import LiveScreen
 from PySide6.QtWidgets import (
@@ -19,23 +17,28 @@ from ..waveform_draw import draw_filled_waveform
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
+from matplotlib.text import Text
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401 — регистрирует проекцию '3d'
 
 from ..application import (
-    BreathingClass, BreathingClassificationService, BreathingModelVisualization,
-    EventMarkerService, MonitoringData,
+    DEFAULT_DISPLAY_DECIMAL_PLACES,
+    BreathingClass, BreathingClassificationResult, BreathingClassificationService,
+    BreathingModelVisualization, EventMarkerService, MonitoringData,
 )
-from ..domain import DataQuality, utc_now
+from ..domain import DataQuality
 from ..application.monitoring import DISPLAY_WINDOW_SEC, DISPLAY_SAMPLES, FS
 from ..application.signal_shapes import breath_waveform
 from ..session_timers import SessionTimers
 from ..widgets.duration_counters import DurationCounter, _VALUE_FONT
 from ..widgets.lung_viz import LungVizWidget
+from ..widgets.metric_value_label import MetricValueLabel
 from ..widgets.waveform_panel import WaveformPanel, RegionalWaveformPanel
 from ..widgets.chart_zoom import attach_chart_zoom
 from ..styles import C, WAVE_COLORS, configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT, TAB_BAR_FONT, TAB_BAR_SUB_FONT, FONT_BASE, FONT_SMALL, FONT_LABEL, FONT_VALUE, FONT_MEDICAL_VALUE, FONT_BTN_START, stop_button_style
 from ..i18n import t, i18n
-from ..ui_text import quality_text
+from ..ui_text import (
+    breathing_type_text, format_display_number, is_experimental_breathing_result, quality_text,
+)
 
 PAINT_MS  = 100
 RR_BPM = 15
@@ -134,26 +137,20 @@ class _PBox(QFrame):
         lay.setContentsMargins(12, 6, 12, 6)
         lay.setSpacing(10)
 
-        lbl = QLabel(label)
-        lbl.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
-        lbl.setStyleSheet(f"color:{C['text_dim']};font-size:{FONT_LABEL}px;")
-        lay.addWidget(lbl)
+        self.title = QLabel(label)
+        self.title.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
+        self.title.setStyleSheet(f"color:{C['text_dim']};font-size:{FONT_LABEL}px;")
+        lay.addWidget(self.title)
 
-        lay.addStretch()
-
-        self._v = QLabel("—")
+        self._v = MetricValueLabel()
         self._v.setAlignment(Qt.AlignVCenter | Qt.AlignRight)
-        self._v.setMinimumWidth(68)
         self._v.setStyleSheet(
             f"color:{C['text']};font-size:{FONT_MEDICAL_VALUE}px;font-weight:bold;"
         )
-        lay.addWidget(self._v)
+        lay.addWidget(self._v, stretch=1)
 
-    def set_value(self, v):
-        if v is None:
-            self._v.setText("—")
-        else:
-            self._v.setText(f"{v:.1f}" if isinstance(v, float) else str(v))
+    def set_value(self, value: float | None, decimal_places: int):
+        self._v.setText(format_display_number(value, decimal_places))
 
 
 def _hsep() -> QFrame:
@@ -257,7 +254,7 @@ def _ax_style(ax, title: str = ""):
     ax.yaxis.label.set_fontsize(6)
 
 
-def _build_pca_figure() -> Figure:
+def _build_pca_figure() -> tuple[Figure, list[tuple[Text, float]]]:
     """Создаёт 6-графичную фигуру PCA-анализа с мок-данными."""
     np.random.seed(42)
     n_types, n_pts = 11, 28
@@ -350,11 +347,16 @@ def _build_pca_figure() -> Figure:
     ax4.set_xticklabels(names_short, rotation=90, fontsize=4.5)
     ax4.set_yticklabels(names_short, fontsize=4.5)
     threshold = dist_mat.max() * 0.55
+    distance_labels = []
     for i in range(n_types):
         for j in range(n_types):
-            col = "white" if dist_mat[i, j] > threshold else "black"
-            ax4.text(j, i, f"{dist_mat[i, j]:.1f}", ha="center", va="center",
-                     fontsize=4, color=col)
+            value = float(dist_mat[i, j])
+            col = "white" if value > threshold else "black"
+            label = ax4.text(
+                j, i, format_display_number(value), ha="center", va="center",
+                fontsize=4, color=col,
+            )
+            distance_labels.append((label, value))
     _ax_style(ax4, "Матрица расстояний между центрами классов")
 
     # 5 — Integral curves
@@ -382,7 +384,7 @@ def _build_pca_figure() -> Figure:
     ax6.view_init(elev=20, azim=30)
 
     fig.tight_layout(pad=0.8)
-    return fig
+    return fig, distance_labels
 
 
 def _mock_breath_trace(t_arr: np.ndarray, freq: float, amp: float = 1.0) -> np.ndarray:
@@ -590,7 +592,7 @@ class _GlobalLeftPanel(QWidget):
         self.bx_l   = _PBox("L, %")
         self.bx_lr  = _PBox("R/L")
         self.bx_vd  = _PBox("V/D")
-        self.bx_rr  = _PBox("ЧД")
+        self.bx_rr  = _PBox(t("wave_rr_short"))
         gl.addWidget(self.bx_t,  0, 0)
         gl.addWidget(self.bx_r,  1, 0)
         gl.addWidget(self.bx_l,  2, 0)
@@ -636,13 +638,12 @@ class _GlobalLeftPanel(QWidget):
         self.cnt_eit.set_value(eit)
         self.cnt_es.set_value(es)
 
-    def update_params(self, snap):
-        self.bx_t.set_value(snap.t_pct)
-        self.bx_r.set_value(snap.r_pct)
-        self.bx_l.set_value(snap.l_pct)
-        self.bx_lr.set_value(snap.lr_ratio)
-        self.bx_vd.set_value(snap.vd_ratio)
-        self.bx_rr.set_value(round(snap.rr, 0) if snap.rr is not None else None)
+    def update_params(self, snap, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
+        for box, value in (
+            (self.bx_t, snap.t_pct), (self.bx_r, snap.r_pct), (self.bx_l, snap.l_pct),
+            (self.bx_lr, snap.lr_ratio), (self.bx_vd, snap.vd_ratio), (self.bx_rr, snap.rr),
+        ):
+            box.set_value(value, decimal_places)
         self.lung_viz.update_state(
             snap.phase,
             snap.roi_pct,
@@ -692,6 +693,7 @@ class _GlobalLeftPanel(QWidget):
     def retranslate(self):
         self._window_label.setText(t("analysis_interval"))
         self._cycle_label.setText(t("analysis_cycles"))
+        self.bx_rr.title.setText(t("wave_rr_short"))
         for index, seconds in enumerate((5, 15, 30, 60)):
             self._window_combo.setItemText(index, f"{seconds} {t('analysis_seconds_short')}")
         self._cycle_combo.setItemText(0, t("analysis_all_cycles"))
@@ -729,8 +731,8 @@ class GlobalTab(QWidget):
     def set_counters(self, eit: str, es: str):
         self._left.set_counters(eit, es)
 
-    def update_data(self, snap, waves: dict):
-        self._left.update_params(snap)
+    def update_data(self, snap, waves: dict, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
+        self._left.update_params(snap, decimal_places=decimal_places)
         self._waves.update_all(
             waves, snap.rr, snap.roi_pct,
             trends={
@@ -739,6 +741,7 @@ class GlobalTab(QWidget):
                 "l": snap.trend_l,
                 "rois": snap.roi_trends,
             },
+            decimal_places=decimal_places,
         )
 
 
@@ -807,12 +810,12 @@ class RegionalTab(QWidget):
     def set_counters(self, eit: str, es: str):
         self._bar.set_counters(eit, es)
 
-    def update_data(self, snap, waves: dict):
-        self.bx_t.set_value(snap.t_pct)
-        self.bx_r.set_value(snap.r_pct)
-        self.bx_l.set_value(snap.l_pct)
-        self.bx_lr.set_value(snap.lr_ratio)
-        self.bx_vd.set_value(snap.vd_ratio)
+    def update_data(self, snap, waves: dict, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
+        for box, value in (
+            (self.bx_t, snap.t_pct), (self.bx_r, snap.r_pct), (self.bx_l, snap.l_pct),
+            (self.bx_lr, snap.lr_ratio), (self.bx_vd, snap.vd_ratio),
+        ):
+            box.set_value(value, decimal_places)
         self.lung_viz.update_state(
             snap.phase,
             snap.roi_pct,
@@ -827,6 +830,7 @@ class RegionalTab(QWidget):
                 "l": snap.trend_l,
                 "rois": snap.roi_trends,
             },
+            decimal_places=decimal_places,
         )
 
 
@@ -939,6 +943,7 @@ class PathologyTab(QWidget):
         super().__init__(parent)
         self._classification_service = classification_service
         self._last_result = None
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._model_visualization_signature: str | None = None
         self._model_visualization_has_current = False
         root = QVBoxLayout(self)
@@ -984,7 +989,8 @@ class PathologyTab(QWidget):
         middle_lay.setContentsMargins(0, 0, 0, 0)
         middle_lay.setSpacing(0)
 
-        self._pca_canvas = FigureCanvas(_build_pca_figure())
+        pca_figure, self._distance_labels = _build_pca_figure()
+        self._pca_canvas = FigureCanvas(pca_figure)
         self._avg_canvas = FigureCanvas(_build_avg_figure())
         for canvas in (self._pca_canvas, self._avg_canvas):
             canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -1044,49 +1050,48 @@ class PathologyTab(QWidget):
 
     def update_data(self, snap, waves: dict):
         service = self._classification_service
-        if service is None:
-            detected = t("analysis_bt_undetermined")
-            detail = ""
-        else:
-            now = utc_now()
+        if service is not None and (
+            self._model_visualization_signature is None
+            or not self._model_visualization_has_current
+        ):
             values = np.asarray(waves.get("global", []), dtype=float)
-            duration = len(values) / FS
-            result = service.classify(values, FS, now - timedelta(seconds=duration), now)
-            self._last_result = result
-            keys = {
-                BreathingClass.EUPNEA: "analysis_bt_eupnea",
-                BreathingClass.TACHYPNEA: "analysis_bt_tachypnea",
-                BreathingClass.BRADYPNEA: "analysis_bt_bradypnea",
-                BreathingClass.APNEA: "analysis_bt_apnea",
-                BreathingClass.PERIODIC: "analysis_bt_periodic",
-                BreathingClass.RESTRICTIVE: "analysis_bt_restrictive",
-                BreathingClass.RETRACTIVE: "analysis_bt_retraction",
-                BreathingClass.GASPING: "analysis_bt_gasping",
-                BreathingClass.DYSPNEA: "analysis_bt_dyspnea",
-                BreathingClass.CENTRAL_APNEA: "analysis_bt_apnea_central",
-                BreathingClass.OBSTRUCTIVE_APNEA: "analysis_bt_apnea_obstructive",
-                BreathingClass.MIXED_APNEA: "analysis_bt_apnea_mixed",
-                BreathingClass.REFLEX_APNEA: "analysis_bt_apnea_reflex",
-                BreathingClass.UNDETERMINED: "analysis_bt_undetermined",
-            }
-            detected = t(keys[result.breathing_class])
-            detail = f" · {result.confidence * 100:.0f}% · {result.algorithm_version}"
-            if result.reason in {
-                "experimental_model_not_clinically_validated",
-                "experimental_spectral_classifier",
-            }:
-                detail += f" · {t('analysis_classifier_experimental')}"
-            self._type_lbl.setToolTip(
-                t(f"analysis_reason_{result.reason}") if result.reason else ""
+            visualization = service.visualization(
+                values, snap.algorithm_parameters.sample_rate_hz
             )
-            if (
-                self._model_visualization_signature is None
-                or not self._model_visualization_has_current
-            ):
-                visualization = service.visualization(values, FS)
-                if visualization is not None:
-                    self._apply_model_visualization(visualization)
+            if visualization is not None:
+                self._apply_model_visualization(visualization)
+
+    def set_breathing_result(self, result: BreathingClassificationResult | None) -> None:
+        if result != self._last_result:
+            self._last_result = result
+            self._render_breathing_result()
+
+    def set_decimal_places(self, decimal_places: int) -> None:
+        if decimal_places == self._display_decimal_places:
+            return
+        self._display_decimal_places = decimal_places
+        self._render_breathing_result()
+        if self._distance_labels:
+            for label, value in self._distance_labels:
+                label.set_text(format_display_number(value, decimal_places))
+            self._pca_canvas.draw_idle()
+
+    def _render_breathing_result(self) -> None:
+        result = self._last_result
+        detected = breathing_type_text(
+            result.breathing_class if result else BreathingClass.UNDETERMINED
+        )
+        detail = ""
+        reason = ""
+        if result is not None:
+            confidence = format_display_number(result.confidence * 100, self._display_decimal_places)
+            detail = f" · {confidence}% · {result.algorithm_version}"
+            if is_experimental_breathing_result(result):
+                detail += f" · {t('analysis_classifier_experimental')}"
+            if result.reason:
+                reason = t(f"analysis_reason_{result.reason}")
         self._type_lbl.setText(f"{t('analysis_current_type')}: {detected}{detail}")
+        self._type_lbl.setToolTip(reason)
 
     def _apply_model_visualization(
         self, visualization: BreathingModelVisualization
@@ -1101,6 +1106,7 @@ class PathologyTab(QWidget):
         old_pca, old_avg = self._pca_canvas, self._avg_canvas
         self._sub_stack.removeWidget(old_pca)
         self._sub_stack.removeWidget(old_avg)
+        self._distance_labels.clear()
         old_pca.deleteLater()
         old_avg.deleteLater()
         self._pca_canvas = FigureCanvas(_build_breathclf_pca_figure(visualization))
@@ -1135,26 +1141,7 @@ class PathologyTab(QWidget):
     def retranslate(self):
         self._btn_pca.setText(t("analysis_sub_pca"))
         self._btn_avg.setText(t("analysis_sub_avg"))
-        detected = (
-            t("analysis_bt_undetermined") if self._last_result is None
-            else t({
-                BreathingClass.EUPNEA: "analysis_bt_eupnea",
-                BreathingClass.TACHYPNEA: "analysis_bt_tachypnea",
-                BreathingClass.BRADYPNEA: "analysis_bt_bradypnea",
-                BreathingClass.APNEA: "analysis_bt_apnea",
-                BreathingClass.PERIODIC: "analysis_bt_periodic",
-                BreathingClass.RESTRICTIVE: "analysis_bt_restrictive",
-                BreathingClass.RETRACTIVE: "analysis_bt_retraction",
-                BreathingClass.GASPING: "analysis_bt_gasping",
-                BreathingClass.DYSPNEA: "analysis_bt_dyspnea",
-                BreathingClass.CENTRAL_APNEA: "analysis_bt_apnea_central",
-                BreathingClass.OBSTRUCTIVE_APNEA: "analysis_bt_apnea_obstructive",
-                BreathingClass.MIXED_APNEA: "analysis_bt_apnea_mixed",
-                BreathingClass.REFLEX_APNEA: "analysis_bt_apnea_reflex",
-                BreathingClass.UNDETERMINED: "analysis_bt_undetermined",
-            }[self._last_result.breathing_class])
-        )
-        self._type_lbl.setText(f"{t('analysis_current_type')}: {detected}")
+        self._render_breathing_result()
         assessment = (
             self._classification_service.manual_assessment
             if self._classification_service is not None else None
@@ -1285,14 +1272,17 @@ class PeepTab(QWidget):
         self.cnt_es = self._bar.cnt_es
         root.addWidget(self._bar)
 
-    def update_data(self, snapshot, _waves) -> None:
+    def update_data(
+        self, snapshot, _waves, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES,
+    ) -> None:
         result = snapshot.peep
         self.map_widget.set_result(result)
-        self.bx_fls.set_value(result.fls_percent)
-        self.bx_dss.set_value(result.dss_percent)
-        self.bx_nss.set_value(result.nss_percent)
-        self.bx_cov_v.set_value(result.cov_v_percent)
-        self.bx_cov_h.set_value(result.cov_h_percent)
+        for box, value in (
+            (self.bx_fls, result.fls_percent), (self.bx_dss, result.dss_percent),
+            (self.bx_nss, result.nss_percent), (self.bx_cov_v, result.cov_v_percent),
+            (self.bx_cov_h, result.cov_h_percent),
+        ):
+            box.set_value(value, decimal_places)
         self._details.setText(
             f"RTS ≤ {result.silent_threshold_percent:g}% · "
             f"{result.analysis_interval_seconds:g} {t('analysis_seconds_short')} · "
@@ -1326,6 +1316,7 @@ class AnalysisScreen(LiveScreen):
         super().__init__(parent)
 
         self._monitoring = monitoring
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._marker_service = marker_service
         self._display_window_sec = float(
             engineering_settings.current.graph_display_period_seconds
@@ -1391,7 +1382,9 @@ class AnalysisScreen(LiveScreen):
         self._switch_tab(2)  # «Глобальная» по умолчанию
 
         # ── Таймеры ───────────────────────────────────────────────────────────
-        self.start_refresh(PAINT_MS)
+        self.start_refresh(
+            PAINT_MS, lung_maps=(self._global_tab._left.lung_viz, self._reg_tab.lung_viz)
+        )
 
         timers = SessionTimers.instance(self)
         timers.updated.connect(self._on_timers_updated)
@@ -1418,6 +1411,8 @@ class AnalysisScreen(LiveScreen):
             tab.sync_start(running)
 
     def _apply_engineering_settings(self, settings) -> None:
+        self._display_decimal_places = settings.display_decimal_places
+        self._path_tab.set_decimal_places(settings.display_decimal_places)
         self._reg_tab.set_roi_count(settings.roi_count)
         self._reg_tab._waves.set_fill_enabled(settings.waveform_fill_enabled)
         self._global_tab._waves.set_fill_enabled(settings.waveform_fill_enabled)
@@ -1471,8 +1466,10 @@ class AnalysisScreen(LiveScreen):
         else:
             snap = self._monitoring.snapshot
             waves = self._monitoring.get_waveforms(window)
-        if hasattr(current, "update_data"):
+        if current is self._path_tab:
             current.update_data(snap, waves)
+        else:
+            current.update_data(snap, waves, decimal_places=self._display_decimal_places)
         events = (
             self._marker_service.list_for_current_study()
             if self._marker_service is not None else ()
@@ -1488,6 +1485,9 @@ class AnalysisScreen(LiveScreen):
         configure = getattr(self._monitoring, "configure_aeration_analysis", None)
         if configure is not None:
             configure(window_seconds=window_seconds, cycle_count=cycle_count)
+
+    def set_breathing_result(self, result: BreathingClassificationResult | None) -> None:
+        self._path_tab.set_breathing_result(result)
 
     @property
     def event_buttons(self):

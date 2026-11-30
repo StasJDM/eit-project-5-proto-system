@@ -12,7 +12,8 @@ from .application import (
     TrendService, StudyExportService, MedicalReportService, SpectralBreathingClassifier,
 )
 from .config import AppConfig
-from .data_sources import DataSource, create_data_source
+from .data_sources import DataSource, JSONMeasurementDataSource, create_data_source
+from .domain import AcquisitionSettings
 from .storage import (
     AcquisitionRecordingStore, Database, NpzFrameStore, RepositoryBundle,
 )
@@ -70,6 +71,13 @@ class ApplicationContainer:
         eit_settings = EITSettingsService(repositories.settings, event_bus)
         engineering_settings = EngineeringSettingsService(repositories.settings, event_bus)
         source = create_data_source(resolved)
+
+        def acquisition_settings() -> AcquisitionSettings:
+            settings = eit_settings.current
+            if isinstance(source, JSONMeasurementDataSource):
+                return source.reconstruction_settings(settings)
+            return settings
+
         monitoring = MonitoringService(
             source,
             event_bus,
@@ -116,7 +124,7 @@ class ApplicationContainer:
             repositories.settings,
             event_bus,
             simulated=resolved.simulated,
-            settings_provider=lambda: eit_settings.current,
+            settings_provider=acquisition_settings,
             settings_applier=monitoring.configure,
         )
         recording_store = AcquisitionRecordingStore(

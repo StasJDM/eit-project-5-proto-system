@@ -214,6 +214,10 @@ class AerationProcessor:
             quality=DataQuality.VALID,
         )
 
+    def global_waveform(self, window_seconds: float) -> np.ndarray:
+        count = max(1, int(window_seconds * self.parameters.sample_rate_hz))
+        return np.asarray(self._global, dtype=float)[-count:]
+
     def waveforms(self, window_seconds: float) -> dict[str, object]:
         count = max(1, int(window_seconds * self.parameters.sample_rate_hz))
         # Differentiate the full history before slicing to preserve window edges.

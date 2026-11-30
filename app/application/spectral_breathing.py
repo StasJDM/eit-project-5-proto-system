@@ -22,6 +22,12 @@ MAX_RESPIRATORY_RATE_BPM = 60.0
 DEFAULT_BRADYPNEA_LIMIT_BPM = 10.0
 DEFAULT_TACHYPNEA_LIMIT_BPM = 30.0
 APNEA_PAUSE_SECONDS = 10.0
+PERIODIC_MODULATION_MIN = 0.45
+PERIODIC_ENVELOPE_CV_MIN = 0.30
+DYSPNEA_QUALITY_MIN = 0.65
+DYSPNEA_CONCENTRATION_LIMIT = 0.45
+SPECTRAL_QUALITY_MIN = 0.45
+PEAK_CONCENTRATION_MIN = 0.35
 
 
 class SpectralBreathingClassifier:
@@ -50,15 +56,19 @@ class SpectralBreathingClassifier:
         interval_end_utc: datetime,
     ) -> BreathingClassificationResult:
         signal = np.asarray(values, dtype=float).reshape(-1)
+        diagnostics: dict[str, float | int] = {
+            "input_samples": signal.size,
+            "min_window_s": MIN_WINDOW_SECONDS,
+        }
         if (
             not np.isfinite(sample_rate_hz)
             or sample_rate_hz <= 0
-            or signal.size < round(MIN_WINDOW_SECONDS * sample_rate_hz)
+            or signal.size < max(2, round(MIN_WINDOW_SECONDS * sample_rate_hz))
             or not np.all(np.isfinite(signal))
         ):
             return self._undetermined(
                 interval_start_utc, interval_end_utc,
-                "spectral_insufficient_signal",
+                "spectral_insufficient_signal", diagnostics,
             )
 
         max_samples = max(2, round(MAX_WINDOW_SECONDS * sample_rate_hz))
@@ -72,16 +82,21 @@ class SpectralBreathingClassifier:
         centered = _linear_detrend(signal)
         robust_range = float(np.quantile(centered, 0.95) - np.quantile(centered, 0.05))
         numerical_floor = np.finfo(float).eps * max(1.0, float(np.max(np.abs(signal))))
+        diagnostics.update(
+            analyzed_samples=signal.size, detrended_range=robust_range,
+            energy_floor=float(numerical_floor),
+        )
         if robust_range <= numerical_floor:
             return self._undetermined(
-                analysis_start, interval_end_utc, "spectral_low_energy"
+                analysis_start, interval_end_utc, "spectral_low_energy", diagnostics,
             )
 
         envelope = _rms_envelope(centered, sample_rate_hz)
         reference = float(np.quantile(envelope, 0.75))
+        diagnostics["rms_reference"] = reference
         if reference <= numerical_floor:
             return self._undetermined(
-                analysis_start, interval_end_utc, "spectral_low_energy"
+                analysis_start, interval_end_utc, "spectral_low_energy", diagnostics,
             )
         silent = envelope < 0.15 * reference
         edge = min(silent.size // 4, max(1, round(0.75 * sample_rate_hz)))
@@ -99,9 +114,10 @@ class SpectralBreathingClassifier:
         )
         respiratory_power = float(np.sum(power[respiratory_band]))
         wider_power = float(np.sum(power[wider_band]))
+        diagnostics.update(respiratory_power=respiratory_power, wider_band_power=wider_power)
         if respiratory_power <= numerical_floor or wider_power <= numerical_floor:
             return self._undetermined(
-                analysis_start, interval_end_utc, "spectral_low_energy"
+                analysis_start, interval_end_utc, "spectral_low_energy", diagnostics,
             )
 
         band_indices = np.flatnonzero(respiratory_band)
@@ -114,7 +130,26 @@ class SpectralBreathingClassifier:
         concentration = float(np.sum(power[peak_band]) / respiratory_power)
         spectral_quality = float(np.clip(respiratory_power / wider_power, 0.0, 1.0))
         modulation_score, envelope_cv = _envelope_modulation(envelope, sample_rate_hz)
-        gasping_score = _gasping_score(centered, envelope, sample_rate_hz)
+        gasping_score = _gasping_score(centered, envelope, sample_rate_hz, diagnostics)
+        diagnostics.update(
+            peak_frequency_hz=peak_frequency,
+            respiratory_rate_bpm=respiratory_rate,
+            spectral_quality=spectral_quality,
+            peak_concentration=concentration,
+            longest_pause_s=longest_pause,
+            modulation_score=modulation_score,
+            envelope_cv=envelope_cv,
+            gasping_score=gasping_score,
+            bradypnea_limit_bpm=self._bradypnea_limit_bpm,
+            tachypnea_limit_bpm=self._tachypnea_limit_bpm,
+            apnea_pause_limit_s=APNEA_PAUSE_SECONDS,
+            periodic_modulation_min=PERIODIC_MODULATION_MIN,
+            periodic_envelope_cv_min=PERIODIC_ENVELOPE_CV_MIN,
+            dyspnea_quality_min=DYSPNEA_QUALITY_MIN,
+            dyspnea_concentration_limit=DYSPNEA_CONCENTRATION_LIMIT,
+            spectral_quality_min=SPECTRAL_QUALITY_MIN,
+            peak_concentration_min=PEAK_CONCENTRATION_MIN,
+        )
 
         if gasping_score > 0.0:
             return self._result(
@@ -122,6 +157,7 @@ class SpectralBreathingClassifier:
                 min(0.92, 0.55 + 0.37 * gasping_score),
                 analysis_start,
                 interval_end_utc,
+                diagnostics,
             )
         if longest_pause >= APNEA_PAUSE_SECONDS:
             return self._result(
@@ -129,25 +165,36 @@ class SpectralBreathingClassifier:
                 min(0.99, 0.65 + 0.35 * longest_pause / 20.0),
                 analysis_start,
                 interval_end_utc,
+                diagnostics,
             )
-        if modulation_score >= 0.45 and envelope_cv >= 0.30:
+        if (
+            modulation_score >= PERIODIC_MODULATION_MIN
+            and envelope_cv >= PERIODIC_ENVELOPE_CV_MIN
+        ):
             return self._result(
                 BreathingClass.PERIODIC,
                 min(0.95, 0.45 + 0.35 * modulation_score + 0.20 * envelope_cv),
                 analysis_start,
                 interval_end_utc,
+                diagnostics,
             )
-        if spectral_quality >= 0.65 and concentration < 0.45:
-            irregularity = float(np.clip((0.45 - concentration) / 0.30, 0.0, 1.0))
+        if (
+            spectral_quality >= DYSPNEA_QUALITY_MIN
+            and concentration < DYSPNEA_CONCENTRATION_LIMIT
+        ):
+            irregularity = float(np.clip(
+                (DYSPNEA_CONCENTRATION_LIMIT - concentration) / 0.30, 0.0, 1.0
+            ))
             return self._result(
                 BreathingClass.DYSPNEA,
                 min(0.85, 0.50 + 0.25 * irregularity + 0.10 * envelope_cv),
                 analysis_start,
                 interval_end_utc,
+                diagnostics,
             )
-        if spectral_quality < 0.45 or concentration < 0.35:
+        if spectral_quality < SPECTRAL_QUALITY_MIN or concentration < PEAK_CONCENTRATION_MIN:
             return self._undetermined(
-                analysis_start, interval_end_utc, "spectral_irregular_pattern"
+                analysis_start, interval_end_utc, "spectral_irregular_pattern", diagnostics,
             )
         if respiratory_rate > self._tachypnea_limit_bpm:
             margin = (respiratory_rate - self._tachypnea_limit_bpm) / 15.0
@@ -167,7 +214,7 @@ class SpectralBreathingClassifier:
             0.95,
         ))
         return self._result(
-            breathing_class, confidence, analysis_start, interval_end_utc
+            breathing_class, confidence, analysis_start, interval_end_utc, diagnostics,
         )
 
     def _result(
@@ -176,6 +223,7 @@ class SpectralBreathingClassifier:
         confidence: float,
         start: datetime,
         end: datetime,
+        diagnostics: dict[str, float | int],
     ) -> BreathingClassificationResult:
         return BreathingClassificationResult(
             breathing_class,
@@ -184,10 +232,12 @@ class SpectralBreathingClassifier:
             end,
             self.algorithm_version,
             "experimental_spectral_classifier",
+            tuple(diagnostics.items()),
         )
 
     def _undetermined(
-        self, start: datetime, end: datetime, reason: str
+        self, start: datetime, end: datetime, reason: str,
+        diagnostics: dict[str, float | int],
     ) -> BreathingClassificationResult:
         return BreathingClassificationResult(
             BreathingClass.UNDETERMINED,
@@ -196,6 +246,7 @@ class SpectralBreathingClassifier:
             end,
             self.algorithm_version,
             reason,
+            tuple(diagnostics.items()),
         )
 
 
@@ -255,7 +306,8 @@ def _longest_true_run(values: np.ndarray) -> int:
 
 
 def _gasping_score(
-    values: np.ndarray, envelope: np.ndarray, sample_rate_hz: float
+    values: np.ndarray, envelope: np.ndarray, sample_rate_hz: float,
+    diagnostics: dict[str, float | int],
 ) -> float:
     """Return a heuristic score for sparse, high-crest-factor breath bursts."""
     maximum = float(np.max(envelope))
@@ -272,6 +324,12 @@ def _gasping_score(
     median_burst = (
         float(np.median(bursts)) / sample_rate_hz if bursts else float("inf")
     )
+    diagnostics.update(
+        gasping_bursts=len(bursts), gasping_inactive_fraction=inactive_fraction,
+        gasping_longest_gap_s=longest_gap, gasping_crest_factor=crest_factor,
+    )
+    if bursts:
+        diagnostics["gasping_median_burst_s"] = median_burst
     if not (
         2 <= len(bursts) <= 12
         and inactive_fraction >= 0.45

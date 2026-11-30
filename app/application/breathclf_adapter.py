@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import Lock
 from typing import Any
 import os
 
@@ -76,6 +77,7 @@ class BreathClfClassifier:
         self.model_path = Path(model_path) if model_path else default_breath_model_path()
         self._bundle: _LoadedBundle | None = None
         self._load_error: str | None = None
+        self._load_lock = Lock()
 
     @property
     def algorithm_version(self) -> str:
@@ -103,28 +105,47 @@ class BreathClfClassifier:
                 interval_start_utc,
                 interval_end_utc,
                 "breathclf_model_unavailable",
+                (("model_load_error", self._load_error or "unknown"),),
             )
+        duration = (bundle.n_timesteps - 1) / bundle.sample_rate_hz
+        diagnostics = (
+            ("model_method", bundle.method_key),
+            ("model_patient_type", bundle.patient_type),
+            ("model_window_samples", bundle.n_timesteps),
+            ("model_sample_rate_hz", bundle.sample_rate_hz),
+            ("model_window_s", duration),
+        )
         curve = self._prepare_curve(values, sample_rate_hz, bundle)
         if curve is None:
             return self._undetermined(
                 interval_start_utc,
                 interval_end_utc,
                 "breathclf_insufficient_signal",
+                diagnostics,
             )
         try:
-            probabilities = np.asarray(bundle.model.predict_proba(curve[None, :]), dtype=float)
-            column = int(np.argmax(probabilities[0]))
-            raw_label = int(np.asarray(bundle.model.classes_)[column])
+            probabilities = np.asarray(bundle.model.predict_proba(curve[None, :]), dtype=float)[0]
+            labels = np.asarray(bundle.model.classes_, dtype=int)
+            column = int(np.argmax(probabilities))
+            raw_label = int(labels[column])
             class_name = bundle.class_names[raw_label]
             breathing_class = _CLASS_MAP[class_name.casefold().strip()]
-            confidence = float(probabilities[0, column])
-        except Exception:
+            confidence = float(probabilities[column])
+        except Exception as error:
             return self._undetermined(
                 interval_start_utc,
                 interval_end_utc,
                 "breathclf_inference_failed",
+                diagnostics + (("model_inference_error", str(error)),),
             )
-        duration = (bundle.n_timesteps - 1) / bundle.sample_rate_hz
+        class_probabilities = tuple(
+            (
+                f"probability.{_CLASS_MAP[bundle.class_names[label].casefold().strip()].value}",
+                float(probability),
+            )
+            for label, probability in zip(labels, probabilities)
+            if 0 <= label < len(bundle.class_names)
+        )
         return BreathingClassificationResult(
             breathing_class=breathing_class,
             confidence=max(0.0, min(1.0, confidence)),
@@ -135,12 +156,13 @@ class BreathClfClassifier:
             interval_end_utc=interval_end_utc,
             algorithm_version=self.algorithm_version,
             reason="experimental_model_not_clinically_validated",
+            diagnostics=diagnostics + class_probabilities,
         )
 
     def visualization(
         self, values: np.ndarray, sample_rate_hz: float
     ) -> BreathingModelVisualization | None:
-        bundle = self._ensure_bundle()
+        bundle = self._ensure_bundle(wait=False)
         if bundle is None:
             return None
         curve = self._prepare_curve(values, sample_rate_hz, bundle)
@@ -164,12 +186,20 @@ class BreathClfClassifier:
             current_score=current,
         )
 
-    def _ensure_bundle(self) -> _LoadedBundle | None:
-        if self._bundle is not None or self._load_error is not None:
+    def _ensure_bundle(self, *, wait: bool = True) -> _LoadedBundle | None:
+        if not self._load_lock.acquire(blocking=wait):
+            return None
+        try:
+            if self._bundle is None and self._load_error is None:
+                self._load_bundle()
             return self._bundle
+        finally:
+            self._load_lock.release()
+
+    def _load_bundle(self) -> None:
         if not self.model_path.is_file():
             self._load_error = f"model file not found: {self.model_path}"
-            return None
+            return
         try:
             import joblib
 
@@ -205,7 +235,6 @@ class BreathClfClassifier:
             )
         except Exception as error:
             self._load_error = f"{type(error).__name__}: {error}"
-        return self._bundle
 
     @staticmethod
     def _prepare_curve(
@@ -228,7 +257,8 @@ class BreathClfClassifier:
         return np.interp(target_time, source_time, signal)
 
     def _undetermined(
-        self, start: datetime, end: datetime, reason: str
+        self, start: datetime, end: datetime, reason: str,
+        diagnostics: tuple[tuple[str, float | int | str], ...],
     ) -> BreathingClassificationResult:
         return BreathingClassificationResult(
             BreathingClass.UNDETERMINED,
@@ -237,4 +267,5 @@ class BreathClfClassifier:
             end,
             self.algorithm_version,
             reason,
+            diagnostics,
         )

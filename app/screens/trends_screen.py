@@ -12,9 +12,11 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QPainterPath
 
 from ..application import (
+    DEFAULT_DISPLAY_DECIMAL_PLACES,
     EngineeringSettings, EngineeringSettingsService, EventMarkerService,
     MonitoringData, TrendService,
 )
+from ..ui_text import format_display_number
 from ..domain import EventCategory, StudyStatus
 from ..application.monitoring import DISPLAY_WINDOW_SEC, DISPLAY_SAMPLES, BREATHS_IN_WINDOW
 from ..waveform_draw import draw_filled_waveform
@@ -76,7 +78,7 @@ _TREND_COLORS = (
 
 
 # ── Channel definitions ───────────────────────────────────────────────────────
-_GLOBAL_CH = [("Σ LI", AERATION_COLOR_T)]
+_GLOBAL_CH = [("T", AERATION_COLOR_T)]
 _RIGHT_CH  = [
     ("R",     AERATION_COLOR_R),
     ("ROI_1", AERATION_ROI_R[0]),
@@ -890,7 +892,7 @@ class _GlobalTab(QWidget):
         lay.setSpacing(4)
 
         self.left  = _LeftPanel(_GLOBAL_CH)
-        self.right = _RightPanel([("Σ LI", AERATION_COLOR_T)])
+        self.right = _RightPanel(_GLOBAL_CH)
         lay.addWidget(self.left,  stretch=_LEFT_STRETCH)
         lay.addWidget(_vsep())
         lay.addWidget(self.right, stretch=_RIGHT_STRETCH)
@@ -1078,7 +1080,7 @@ class _AllTrendsTab(QWidget):
             f"color:{C['text_dim']};font-size:{_TREND_LABEL}px;font-weight:bold;background:transparent;"
         )
         bc_lay.addWidget(dz)
-        self.main_bar = _BarRow("Σ LI", AERATION_COLOR_T, seed=9001)
+        self.main_bar = _BarRow("T", AERATION_COLOR_T, seed=9001)
         bc_lay.addWidget(self.main_bar, stretch=1)
         hrs = QLabel(t("trends_time"))
         hrs.setAlignment(Qt.AlignCenter)
@@ -1211,7 +1213,7 @@ class _MetricValueTable(QTableWidget):
         self._rendered_times = np.asarray([], dtype=float)
         self._rendered_series: list[np.ndarray] = []
         self._rendered_axis_range: tuple[float, float] | None = None
-        self._decimal_places = 0
+        self._decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._follow_latest = True
         self._programmatic_scroll = False
         self.setObjectName("trend_values_table")
@@ -1327,14 +1329,6 @@ class _MetricValueTable(QTableWidget):
             self._programmatic_scroll = False
         self._set_follow_latest(scrollbar.value() >= scrollbar.maximum())
 
-    def _format_value(self, value: float) -> str:
-        if not np.isfinite(value):
-            return "—"
-        rounded = round(float(value), self._decimal_places)
-        if rounded == 0:
-            rounded = 0.0
-        return f"{rounded:.{self._decimal_places}f}"
-
     def set_decimal_places(self, decimal_places: int) -> None:
         if decimal_places == self._decimal_places:
             return
@@ -1345,9 +1339,7 @@ class _MetricValueTable(QTableWidget):
                 if item is None:
                     continue
                 value = item.data(Qt.UserRole)
-                item.setText(
-                    "—" if value is None else self._format_value(float(value))
-                )
+                item.setText(format_display_number(value, self._decimal_places))
 
     def set_series(
         self,
@@ -1385,7 +1377,7 @@ class _MetricValueTable(QTableWidget):
             for row, values in enumerate(arrays):
                 for column in range(column_count):
                     value = values[column] if column < len(values) else np.nan
-                    item = QTableWidgetItem(self._format_value(float(value)))
+                    item = QTableWidgetItem(format_display_number(value, self._decimal_places))
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                     item.setData(
                         Qt.UserRole,
@@ -1680,7 +1672,7 @@ class TrendsScreen(QWidget):
         self._trend_downsampling_mode = "manual_adult"
         self._trend_chart_mode = "bars"
         self._waveform_fill_enabled = True
-        self._trend_decimal_places = 0
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._hidden_trend_metrics: tuple[str, ...] = ()
         self._hidden_aeration_metrics: tuple[str, ...] = ()
         self._unsubscribe_engineering = None
@@ -1712,7 +1704,7 @@ class TrendsScreen(QWidget):
         self._trend_downsampling_mode = settings.trend_downsampling_mode
         self._trend_chart_mode = settings.trend_chart_mode
         self._waveform_fill_enabled = settings.waveform_fill_enabled
-        self._trend_decimal_places = settings.trend_decimal_places
+        self._display_decimal_places = settings.display_decimal_places
         self._hidden_trend_metrics = settings.hidden_trend_metrics
         self._hidden_aeration_metrics = settings.hidden_aeration_metrics
         if hasattr(self, "stack"):
@@ -1722,7 +1714,7 @@ class TrendsScreen(QWidget):
                 wave.set_chart_mode(self._trend_chart_mode)
                 wave.set_fill_enabled(self._waveform_fill_enabled)
             for tab in self._trend_tabs():
-                tab.set_decimal_places(self._trend_decimal_places)
+                tab.set_decimal_places(self._display_decimal_places)
             self._view_key = None
             self._refresh()
 
@@ -1784,7 +1776,7 @@ class TrendsScreen(QWidget):
             wave.set_chart_mode(self._trend_chart_mode)
             wave.set_fill_enabled(self._waveform_fill_enabled)
         for tab in self._trend_tabs():
-            tab.set_decimal_places(self._trend_decimal_places)
+            tab.set_decimal_places(self._display_decimal_places)
         outer.addWidget(self.stack, stretch=1)
 
         self.bottom = _BottomBar()
@@ -1822,7 +1814,7 @@ class TrendsScreen(QWidget):
             wave.set_chart_mode(self._trend_chart_mode)
             wave.set_fill_enabled(self._waveform_fill_enabled)
         for tab in self._trend_tabs():
-            tab.set_decimal_places(self._trend_decimal_places)
+            tab.set_decimal_places(self._display_decimal_places)
 
     def _trend_tabs(self) -> tuple[_MetricChartsTab, ...]:
         return self.tab_global, self.tab_regional, self.tab_all

@@ -10,6 +10,8 @@ import re
 from typing import TypeAlias
 from uuid import UUID, uuid4
 
+from ..measurement_patterns import ADJACENT_PATTERN, PROTOCOL_IDS
+
 
 CURRENT_FORMAT_VERSION = 1
 ROI_COUNT = 8
@@ -166,6 +168,7 @@ class AcquisitionSettings:
     custom_color_high: str = "#ffc857"
     pathology_detection: bool = True
     format_version: int = CURRENT_FORMAT_VERSION
+    measurement_pattern: str = ADJACENT_PATTERN
 
     def __post_init__(self) -> None:
         _validate_format_version(self.format_version)
@@ -208,6 +211,8 @@ class AcquisitionSettings:
             "adjacent_reversed",
         }:
             raise ValueError("unsupported measurement_sequence")
+        if not isinstance(self.measurement_pattern, str) or self.measurement_pattern not in PROTOCOL_IDS:
+            raise ValueError("unsupported measurement_pattern")
         if not isinstance(self.two_color_visualization, bool):
             raise TypeError("two_color_visualization must be bool")
         from ..color_maps import CUSTOM_COLOR_MAP_ID, color_map_by_id

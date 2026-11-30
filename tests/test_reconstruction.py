@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import numpy as np
 from app.application import EventBus, MonitoringService
 from app.data_sources import JSONMeasurementDataSource, RawMeasurementFrame
 from app.domain import AcquisitionSettings, DataQuality
+from app.measurement_patterns import DISJOINT_ADJACENT_16_PROTOCOL_ID, DISJOINT_ADJACENT_PATTERN
 from app.reconstruction import (
     CompleteElectrodeModel,
     DEFAULT_MEASUREMENT_PROTOCOL,
@@ -72,6 +74,38 @@ class ReconstructionCoreTest(unittest.TestCase):
         reconstructor = RawFrameReconstructor(settings)
         self.assertIn("sternum_ccw", reconstructor.diagnostics.protocol_id)
         self.assertIn("adjacent_reversed", reconstructor.diagnostics.protocol_id)
+
+    def test_disjoint_pattern_reconstructs_native_and_selected_channels_identically(self):
+        protocol = MeasurementProtocol.disjoint_adjacent_16()
+        pairs = [(number, number + 1) for number in range(1, 16, 2)]
+        expected = [(drive, measure) for drive in pairs for measure in pairs if drive != measure]
+        self.assertEqual([(c.drive_pair, c.measurement_pair) for c in protocol.channels], expected)
+
+        settings = AcquisitionSettings(measurement_pattern=DISJOINT_ADJACENT_PATTERN)
+        from_208 = RawFrameReconstructor(settings, geometry=self.profile)
+        from_56 = RawFrameReconstructor(settings, geometry=self.profile)
+        model_56 = CompleteElectrodeModel(self.mesh, self.profile, protocol)
+        background = np.full(self.mesh.element_count, self.profile.background_conductivity_s_m)
+        altered = background.copy()
+        altered[:20] *= 1.5
+        source_frames = []
+        native_frames = []
+        for index, conductivity in enumerate((background, background, background, altered)):
+            timestamp = NOW + timedelta(milliseconds=40 * index)
+            full = self.model.solve(conductivity, current_amperes=0.001).measurements
+            native = model_56.solve(conductivity, current_amperes=0.001).measurements
+            frame = RawMeasurementFrame(index, timestamp, tuple(full))
+            source_frames.append(frame)
+            native_frames.append(replace(frame,
+                channel_values=tuple(native), protocol_id=DISJOINT_ADJACENT_16_PROTOCOL_ID,
+            ))
+        from_208.prime_reference(source_frames[:3])
+        from_56.prime_reference(native_frames[:3])
+        result = from_208.process(source_frames[-1])
+        native_result = from_56.process(native_frames[-1])
+        self.assertEqual(from_208.diagnostics.active_channel_count, 56)
+        self.assertGreater(np.max(np.abs(result.reconstructed_delta_z)), 0.0)
+        np.testing.assert_allclose(result.reconstructed_delta_z, native_result.reconstructed_delta_z, atol=1e-12)
 
     def test_ellipse_profile_changes_mesh_and_reconstruction_diagnostics(self):
         profile = ellipse_profile(

@@ -15,6 +15,7 @@ from app.data_sources import (
     TimestampSource,
 )
 from app.domain import AcquisitionSettings
+from app.measurement_patterns import DISJOINT_ADJACENT_16_PROTOCOL_ID, DISJOINT_ADJACENT_PATTERN
 
 
 NOW = datetime(2026, 10, 25, 12, 0, tzinfo=timezone.utc)
@@ -110,6 +111,37 @@ class DeviceDataSourceTest(unittest.TestCase):
         source, _transport = self.make_source([ack("hello", version=2)])
         with self.assertRaises(DeviceProtocolError):
             source.connect()
+
+    def test_disjoint_pattern_is_sent_and_native_frame_is_decoded(self):
+        payload = frame(0)
+        payload["protocol_id"] = DISJOINT_ADJACENT_16_PROTOCOL_ID
+        payload["channels"] = [1.0] * 56
+        source, transport = self.make_source([ack("hello"), ack("configure"), ack("start"), payload])
+        source.connect()
+        try:
+            source.configure(AcquisitionSettings(measurement_pattern=DISJOINT_ADJACENT_PATTERN))
+            source.start()
+            received = source.read_frame()
+            self.assertEqual(transport.sent[1]["settings"]["measurement_protocol"], DISJOINT_ADJACENT_16_PROTOCOL_ID)
+            self.assertEqual(received.protocol_id, DISJOINT_ADJACENT_16_PROTOCOL_ID)
+            self.assertEqual(len(received.channel_values), 56)
+        finally:
+            source.stop()
+            source.disconnect()
+
+    def test_device_rejects_frames_with_a_different_pattern_than_configured(self):
+        source, _transport = self.make_source(
+            [ack("hello"), ack("configure"), ack("start"), frame(0)]
+        )
+        source.connect()
+        try:
+            source.configure(AcquisitionSettings(measurement_pattern=DISJOINT_ADJACENT_PATTERN))
+            source.start()
+            with self.assertRaisesRegex(DeviceProtocolError, DISJOINT_ADJACENT_16_PROTOCOL_ID):
+                source.read_frame()
+        finally:
+            source.stop()
+            source.disconnect()
 
     def test_gap_and_corrupt_frame_become_events_and_errors(self):
         messages = [ack("hello"), ack("configure"), ack("start"), frame(0), frame(2)]

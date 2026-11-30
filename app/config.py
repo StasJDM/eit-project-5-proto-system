@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 import os
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, TypeVar
 
 
 class ConfigurationError(ValueError):
@@ -23,7 +23,8 @@ _LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 _SIMULATION_SCENARIOS = frozenset(
     {"eupnea", "apnea", "tachypnea", "electrode_loss", "noise", "disconnect"}
 )
-_DEFAULT_FROMFILE_PATH = Path("examples/fromfile/test_3.json")
+_DEFAULT_FROMFILE_PATH = Path("examples/fromfile/test_1.csv")
+_FloatDefault = TypeVar("_FloatDefault", float, None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +38,7 @@ class AppConfig:
     simulation_respiratory_rate_bpm: float = 12.0
     simulation_duration_seconds: float = 300.0
     fromfile_path: Path = _DEFAULT_FROMFILE_PATH
-    fromfile_speed: float = 0.5
+    fromfile_speed: float | None = None
     database_path: Path = Path("data/fromfile/eit.sqlite3")
     raw_data_dir: Path = Path("data/fromfile/frames")
     export_dir: Path = Path("exports")
@@ -107,7 +108,9 @@ class AppConfig:
             _DEFAULT_FROMFILE_PATH,
             diagnostics,
         )
-        fromfile_speed = _positive_float(values, "EIT_FROMFILE_SPEED", 0.5, diagnostics)
+        fromfile_speed = _positive_float(
+            values, "EIT_FROMFILE_SPEED", None, diagnostics
+        )
         if data_mode is DataMode.FROMFILE and not fromfile_path.is_file():
             diagnostics.append(
                 f"EIT_DATA_MODE=fromfile selected but EIT_FROMFILE_PATH={str(fromfile_path)!r} "
@@ -231,9 +234,9 @@ def _positive_int(
 def _positive_float(
     values: Mapping[str, str],
     key: str,
-    default: float,
+    default: _FloatDefault,
     diagnostics: list[str],
-) -> float:
+) -> float | _FloatDefault:
     raw = values.get(key)
     if raw is None:
         return default
@@ -243,7 +246,8 @@ def _positive_float(
             raise ValueError
         return parsed
     except ValueError:
-        diagnostics.append(f"Invalid {key}={raw!r}; using {default}")
+        fallback = str(default) if default is not None else "the default playback rate"
+        diagnostics.append(f"Invalid {key}={raw!r}; using {fallback}")
         return default
 
 

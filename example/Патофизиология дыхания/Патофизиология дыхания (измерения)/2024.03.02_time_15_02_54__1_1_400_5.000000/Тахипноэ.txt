@@ -1,0 +1,44 @@
+Отчёт breathtype.py — stats.csv
+Тип дыхания: Тахипноэ
+Оценка уверенности алгоритма: 74.2%
+Интервал анализа: 0.000–59.960 с от начала воспроизведения
+Частота спектрального пика: 34 в минуту
+Запись зациклена. Стыки повторов могут влиять на оценку частоты и класса.
+Частота кадров задана для анализа: 25 Гц. В файле она отсутствует.
+
+Диагностика
+file=/Users/stas/my/eit/eit_project_5_proto_system/example/Патофизиология дыхания/Патофизиология дыхания (измерения)/2024.03.02_time_15_02_54__1_1_400_5.000000/stats.csv frames=176 channels=208 sample_rate_hz=25 rate_source=fallback duration_s=7.000 method=spectral
+reconstruction=eit-greit-fem-research-1.2.0 protocol=adjacent-16x13-hypothesis-v1 geometry=adult-ellipse-v1 reference_frames=25 active_channels=208
+looped_playback=true original_frames=176 playback_frames=1500 repeated_frames=1324
+class=tachypnea confidence=0.742302 algorithm=spectral-temporal-welch-1.1.0 reason=experimental_spectral_classifier
+interval_start_s=0.000 interval_end_s=59.960 signal_samples=1500 smoothing_samples=5
+input_samples=1500
+min_window_s=30.0
+analyzed_samples=1500
+detrended_range=11356.700161109407
+energy_floor=1.8859824278021973e-12
+rms_reference=3946.88225915429
+respiratory_power=8173765746.431647
+wider_band_power=9157766734.717722
+gasping_bursts=1
+gasping_inactive_fraction=0.0
+gasping_longest_gap_s=0.0
+gasping_crest_factor=2.553269096743789
+gasping_median_burst_s=60.0
+peak_frequency_hz=0.5666666666666667
+respiratory_rate_bpm=34.0
+spectral_quality=0.8925501143684236
+peak_concentration=0.5346424420496336
+longest_pause_s=0.0
+modulation_score=0.0251185221887738
+envelope_cv=0.13982989401699888
+gasping_score=0.0
+bradypnea_limit_bpm=10.0
+tachypnea_limit_bpm=30.0
+apnea_pause_limit_s=10.0
+periodic_modulation_min=0.45
+periodic_envelope_cv_min=0.3
+dyspnea_quality_min=0.65
+dyspnea_concentration_limit=0.45
+spectral_quality_min=0.45
+peak_concentration_min=0.35

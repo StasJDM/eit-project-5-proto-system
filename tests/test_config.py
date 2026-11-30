@@ -1,3 +1,4 @@
+import json
 import time
 import unittest
 from pathlib import Path
@@ -11,6 +12,7 @@ from app.data_sources import (
     SimulationDataSource,
     create_data_source,
 )
+from app.domain import AcquisitionSettings
 
 
 class AppConfigTest(unittest.TestCase):
@@ -20,24 +22,46 @@ class AppConfigTest(unittest.TestCase):
         self.assertEqual(config.data_mode, DataMode.FROMFILE)
         self.assertEqual(
             config.fromfile_path,
-            Path("examples/fromfile/test_3.json"),
+            Path("examples/fromfile/test_1.csv"),
         )
-        self.assertEqual(config.fromfile_speed, 0.5)
+        self.assertIsNone(config.fromfile_speed)
+        self.assertIsNone(AppConfig().fromfile_speed)
         self.assertEqual(config.database_path, Path("data/fromfile/eit.sqlite3"))
         self.assertEqual(config.raw_data_dir, Path("data/fromfile/frames"))
         self.assertEqual(config.log_path, Path("data/fromfile/logs/eit.jsonl"))
         source = create_data_source(config)
         self.assertIsInstance(source, JSONMeasurementDataSource)
-        self.assertEqual(source.playback_speed, 0.5)
-        self.assertEqual(len(source.recording.frames), 92)
+        self.assertEqual(source.frame_rate_hz * source.playback_speed, 11.0)
+        self.assertEqual(len(source.recording.frames), 317)
         self.assertEqual(len(source.recording.frames[0].channel_values), 208)
+        self.assertEqual(source.recording.frames[0].channel_values[0], 0.0968262)
+        self.assertEqual(source.recording.frames[0].channel_values[-1], 0.0785889)
         self.assertEqual(len(source.reconstruction_reference_frames), 25)
+
+    def test_default_file_playback_rate_adapts_to_recorded_rate(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "recording.json"
+            path.write_text(json.dumps({
+                "metadata": {"frame_rate_hz": 50},
+                "0": {"0": [0.1] * 208},
+            }), encoding="utf-8")
+            config = AppConfig.from_env({"EIT_FROMFILE_PATH": str(path)})
+            source = create_data_source(config)
+            settings = source.reconstruction_settings(AcquisitionSettings())
+
+            self.assertEqual(settings.sample_rate_hz, 50)
+            self.assertEqual(settings.sample_rate_hz * source.playback_speed, 11)
+            source.connect()
+            source.configure(settings)
+            source.start()
+            first = source.read_frame()
+            second = source.read_frame()
+            self.assertEqual((second.timestamp_utc - first.timestamp_utc).total_seconds(), 0.02)
 
     def test_default_recording_builds_and_streams(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             config = AppConfig.from_env({
-                "EIT_FROMFILE_SPEED": "100",
                 "EIT_DATABASE_PATH": str(root / "db.sqlite3"),
                 "EIT_RAW_DATA_DIR": str(root / "frames"),
                 "EIT_EXPORT_DIR": str(root / "exports"),

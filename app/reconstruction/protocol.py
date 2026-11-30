@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import math
 from typing import Any, Mapping
+
+from ..measurement_patterns import ADJACENT_16_PROTOCOL_ID, DISJOINT_ADJACENT_16_PROTOCOL_ID
 
 
 class ProtocolDefinitionError(ValueError):
@@ -365,7 +367,7 @@ class MeasurementProtocol:
         )
 
         protocol_id = (
-            "adjacent-16x13-hypothesis-v1"
+            ADJACENT_16_PROTOCOL_ID
             if electrode_order == "right_ccw"
             and measurement_sequence == "adjacent_fixed"
             else f"adjacent-16x13-{electrode_order}-{measurement_sequence}-hypothesis-v1"
@@ -391,6 +393,26 @@ class MeasurementProtocol:
                 f"номинально: {electrode_description}; применимость к JSON "
                 "не подтверждена"
             ),
+        )
+
+    @classmethod
+    def disjoint_adjacent_16(cls, *, electrode_order: str = "right_ccw") -> "MeasurementProtocol":
+        """Use the eight pairs (1,2), (3,4), …, (15,16) for both roles."""
+        adjacent = cls.adjacent_16_hypothesis(electrode_order=electrode_order)
+        selected = (
+            channel for channel in adjacent.channels
+            if channel.drive_pair[0] % 2 == 1 and channel.measurement_pair[0] % 2 == 1
+        )
+        return replace(
+            adjacent,
+            protocol_id=(DISJOINT_ADJACENT_16_PROTOCOL_ID if electrode_order == "right_ccw"
+                         else f"{DISJOINT_ADJACENT_16_PROTOCOL_ID}-{electrode_order}"),
+            display_name="Непересекающиеся пары 8×7",
+            channels=tuple(replace(channel, index=index) for index, channel in enumerate(selected)),
+            drive_pattern="8 непересекающихся смежных токовых пар",
+            measurement_pattern="7 остальных смежных пар из того же набора",
+            excluded_channel_rule="исключается текущая токовая пара",
+            channel_order_description="сначала токовая пара, затем измерительная, от (1,2) до (15,16)",
         )
 
 

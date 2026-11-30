@@ -10,6 +10,9 @@ Structure:
   └───────────────────────────────────────────┴─────────────────────────────┘
 """
 
+import logging
+from concurrent.futures import ThreadPoolExecutor
+
 from PySide6.QtWidgets import (
     QDialog, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget,
     QMessageBox, QPushButton, QLabel, QComboBox, QSlider,
@@ -21,6 +24,7 @@ from .application import (
     ElectrodeQualityBlockedError, EngineeringSettings, EventMarkerError, EventType,
     StudyLifecycleError,
 )
+from .application.breathing_classification import BreathingClassificationResult
 from .domain import StudyStatus
 from .i18n import i18n, t
 from .styles import (
@@ -28,6 +32,7 @@ from .styles import (
     stop_button_style,
 )
 from .styles import stylesheet
+from .technical_logging import get_logger, technical_event
 from .session_timers import SessionTimers, fmt_duration
 from .widgets.header_bar import HeaderBar
 from .widgets.nav_panel import NavPanel
@@ -45,6 +50,13 @@ from .screens.export_data_screen  import ExportDataScreen
 from .screens.reports_screen      import ReportsScreen
 from .screens.debug_screen        import DebugScreen
 from .screens.event_marker_dialog import EventMarkerDialog
+
+
+_logger = get_logger("breathing")
+_BREATHING_CHANGE_CONFIRMATIONS = 3
+_BREATHING_INSUFFICIENT_REASONS = {
+    "spectral_insufficient_signal", "breathclf_insufficient_signal",
+}
 
 
 class _PlaybackBar(QWidget):
@@ -253,6 +265,7 @@ class MainWindow(QMainWindow):
             SystemInfoScreen(
                 self._container.config,
                 self._container.engineering_settings,
+                eit_settings=self._container.eit_settings,
             ),
         )
         self._register(
@@ -290,6 +303,21 @@ class MainWindow(QMainWindow):
         self._playback_ui_timer = QTimer(self)
         self._playback_ui_timer.timeout.connect(self._playback_bar.sync)
         self._playback_ui_timer.start(200)
+
+        self._breathing_executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="eit-breathing",
+        )
+        self._breathing_job = None
+        self._breathing_request = None
+        self._breathing_result: BreathingClassificationResult | None = None
+        self._breathing_candidate = None
+        self._breathing_done_timer = QTimer(self)
+        self._breathing_done_timer.setInterval(50)
+        self._breathing_done_timer.timeout.connect(self._poll_breathing_result)
+        self._breathing_timer = QTimer(self)
+        self._breathing_timer.timeout.connect(self._update_breathing_result)
+        self._breathing_timer.start(1000)
+        self._update_breathing_result()
 
         self._switch_screen("main")
         i18n.language_changed.connect(
@@ -332,6 +360,9 @@ class MainWindow(QMainWindow):
 
     def _apply_interface_settings(self, settings: EngineeringSettings) -> None:
         self._apply_background_color(settings.application_background_color)
+        self._screens["debug"].set_decimal_places(settings.display_decimal_places)
+        self._screens["export"].set_decimal_places(settings.display_decimal_places)
+        self._screens["reports"].set_decimal_places(settings.display_decimal_places)
         self._visible_tabs = set(settings.visible_tabs)
         for key in self._screens:
             self._nav.set_item_visible(key, key in self._visible_tabs)
@@ -366,6 +397,7 @@ class MainWindow(QMainWindow):
         """Apply persisted per-screen element visibility without rebuilding screens."""
         visible = settings.is_element_visible
         set_visible = self._set_widgets_visible
+        self.header.set_breath_type_visible(visible("main.breathing_type"))
 
         patient = self._screens["patient"]
         set_visible(visible("patient.card"), patient._box_card)
@@ -504,6 +536,8 @@ class MainWindow(QMainWindow):
 
         system = self._screens["system"]
         set_visible(visible("system.title"), system._lbl_title)
+        set_visible(visible("system.eit_measurement_pattern"), system._eit_measurement_group)
+        set_visible(visible("system.display_rounding"), system._display_rounding_group)
         system._tabs.setTabVisible(0, visible("system.information"))
         if not visible("system.information") and system._tabs.currentIndex() == 0:
             system._tabs.setCurrentIndex(1)
@@ -639,6 +673,7 @@ class MainWindow(QMainWindow):
                 self, t("study_action_error_title"), t("study_invalid_transition")
             )
         self._sync_study_controls()
+        self._update_breathing_result()
 
     def _prepare_study_for_immediate_start(self) -> None:
         lifecycle = self._container.study_lifecycle
@@ -691,6 +726,78 @@ class MainWindow(QMainWindow):
         if isinstance(patient, PatientScreen):
             patient.refresh_history()
 
+    def _update_breathing_result(self) -> None:
+        service = self._container.breathing_classification
+        if service is None:
+            return
+        monitoring = self._container.monitoring
+        signal = monitoring.read_breathing_signal()
+        live = monitoring.is_running and not monitoring.read_only
+        if signal is None:
+            self._breathing_request = None
+            self._show_breathing_result(
+                None, identifying=live and monitoring.awaiting_breathing_signal,
+            )
+            return
+        context = (monitoring.breathing_signal_revision, service.classifier_revision)
+        previous = self._breathing_request
+        if previous is None or previous[:2] != context:
+            self._breathing_request = None
+            self._show_breathing_result(None, identifying=live)
+        request = (*context, signal[-1])
+        if self._breathing_job is None and request != self._breathing_request:
+            self._breathing_request = request
+            future = self._breathing_executor.submit(service.classify, *signal)
+            self._breathing_job = (request, future)
+            self._breathing_done_timer.start()
+
+    def _poll_breathing_result(self) -> None:
+        request, future = self._breathing_job
+        if not future.done():
+            return
+        self._breathing_job = None
+        self._breathing_done_timer.stop()
+        monitoring = self._container.monitoring
+        service = self._container.breathing_classification
+        context = (monitoring.breathing_signal_revision, service.classifier_revision)
+        if request != self._breathing_request or request[:2] != context:
+            self._update_breathing_result()
+            return
+        if monitoring.read_breathing_signal() is None:
+            self._update_breathing_result()
+            return
+        try:
+            result = future.result()
+        except Exception as exc:
+            technical_event(
+                _logger, logging.ERROR, "breathing.classification_failed",
+                error_type=type(exc).__name__,
+            )
+            self._show_breathing_result(None)
+            return
+        live = monitoring.is_running and not monitoring.read_only
+        identifying = live and result.reason in _BREATHING_INSUFFICIENT_REASONS
+        published = self._breathing_result
+        if (
+            live and published is not None
+            and published.reason not in _BREATHING_INSUFFICIENT_REASONS
+            and result.breathing_class != published.breathing_class
+        ):
+            candidate_class, count = self._breathing_candidate or (None, 0)
+            count = count + 1 if candidate_class == result.breathing_class else 1
+            self._breathing_candidate = (result.breathing_class, count)
+            if count < _BREATHING_CHANGE_CONFIRMATIONS:
+                return
+        self._show_breathing_result(result, identifying=identifying)
+
+    def _show_breathing_result(
+        self, result: BreathingClassificationResult | None, *, identifying: bool = False,
+    ) -> None:
+        self._breathing_result = result
+        self._breathing_candidate = None
+        self.header.set_breathing_result(result, identifying=identifying)
+        self._screens["analysis"].set_breathing_result(result)
+
     def _on_playback_changed(self, _event):
         active = (
             self._container.playback_service is not None
@@ -718,6 +825,9 @@ class MainWindow(QMainWindow):
         ):
             event.ignore()
             return
+        self._breathing_timer.stop()
+        self._breathing_done_timer.stop()
+        self._breathing_executor.shutdown(wait=False, cancel_futures=True)
         if self._owns_container:
             self._container.shutdown()
         if hasattr(self, "_unsubscribe_study"):

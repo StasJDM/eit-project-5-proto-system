@@ -6,7 +6,7 @@ No clinically validated classifier is bundled. The service therefore returns
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Protocol, Sequence
@@ -41,6 +41,7 @@ class BreathingClassificationResult:
     interval_end_utc: datetime
     algorithm_version: str
     reason: str | None = None
+    diagnostics: tuple[tuple[str, float | int | str], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +100,7 @@ class BreathingClassificationService:
         *,
         allow_experimental: bool = False,
     ) -> None:
-        self._classifier = classifier
-        self._allow_experimental = allow_experimental
+        self._selection = (classifier, allow_experimental, 0)
         self._manual: ManualBreathingAssessment | None = None
 
     def set_classifier(
@@ -110,9 +110,16 @@ class BreathingClassificationService:
         allow_experimental: bool | None = None,
     ) -> None:
         """Switch the active classifier without changing manual assessments."""
-        self._classifier = classifier
-        if allow_experimental is not None:
-            self._allow_experimental = bool(allow_experimental)
+        previous, previous_experimental, revision = self._selection
+        experimental = (
+            previous_experimental if allow_experimental is None else bool(allow_experimental)
+        )
+        if classifier is not previous or experimental != previous_experimental:
+            self._selection = (classifier, experimental, revision + 1)
+
+    @property
+    def classifier_revision(self) -> int:
+        return self._selection[2]
 
     @property
     def manual_assessment(self) -> ManualBreathingAssessment | None:
@@ -129,11 +136,11 @@ class BreathingClassificationService:
             raise ValueError("classification interval must be timezone-aware")
         if interval_end_utc < interval_start_utc:
             raise ValueError("classification interval is reversed")
-        classifier = self._classifier
+        classifier, allow_experimental, _ = self._selection
         if classifier is None or (
             not classifier.clinically_validated
             and not (
-                self._allow_experimental
+                allow_experimental
                 and bool(getattr(classifier, "operational", False))
             )
         ):
@@ -156,7 +163,7 @@ class BreathingClassificationService:
     def visualization(
         self, values: Sequence[float], sample_rate_hz: float
     ) -> BreathingModelVisualization | None:
-        classifier = self._classifier
+        classifier, _, _ = self._selection
         provider = getattr(classifier, "visualization", None)
         if provider is None:
             return None

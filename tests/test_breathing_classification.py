@@ -107,6 +107,9 @@ class BreathingClassificationTest(unittest.TestCase):
         self.assertIs(result.breathing_class, BreathingClass.EUPNEA)
         self.assertAlmostEqual(result.confidence, 0.92)
         self.assertEqual(result.reason, "experimental_model_not_clinically_validated")
+        diagnostics = dict(result.diagnostics)
+        self.assertEqual(diagnostics["probability.eupnea"], result.confidence)
+        self.assertEqual(diagnostics["model_window_s"], 59.9)
         self.assertIsNotNone(visualization)
         self.assertEqual(visualization.current_score.shape, (3,))
 
@@ -133,6 +136,7 @@ class BreathingClassificationTest(unittest.TestCase):
                 result = classifier.classify(values, fs, NOW, NOW + timedelta(seconds=60))
                 self.assertIs(result.breathing_class, expected)
                 self.assertGreater(result.confidence, 0.5)
+                self.assertAlmostEqual(dict(result.diagnostics)["respiratory_rate_bpm"], rate)
 
     def test_spectral_classifier_detects_periodic_modulation_and_apnea(self):
         classifier = SpectralBreathingClassifier()
@@ -150,6 +154,8 @@ class BreathingClassificationTest(unittest.TestCase):
         apnea[time >= 47.0] = 0.0
         apnea_result = classifier.classify(apnea, fs, NOW, NOW + timedelta(seconds=60))
         self.assertIs(apnea_result.breathing_class, BreathingClass.APNEA)
+        diagnostics = dict(apnea_result.diagnostics)
+        self.assertGreaterEqual(diagnostics["longest_pause_s"], diagnostics["apnea_pause_limit_s"])
 
     def test_spectral_classifier_rejects_short_or_flat_signal(self):
         classifier = SpectralBreathingClassifier()

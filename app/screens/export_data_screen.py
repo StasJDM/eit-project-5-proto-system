@@ -11,11 +11,12 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
+from ..application.engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES
 from ..application.exporting import EXPORT_CATEGORIES, ExportError, StudyExportService
 from ..i18n import i18n, t
 from ..styles import C, FONT_BASE, FONT_TITLE, configure_action_btn, yellow_btn_style
 from ..technical_logging import get_logger, technical_event
-from ..ui_text import study_conclusion_text, study_status_text
+from ..ui_text import format_display_number, study_conclusion_text, study_status_text
 
 
 _logger = get_logger("export")
@@ -116,6 +117,7 @@ class ExportDataScreen(QWidget):
     def __init__(self, service: StudyExportService | None = None, default_directory: Path | None = None, parent=None):
         super().__init__(parent)
         self._service = service
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._default_directory = Path(default_directory or "exports")
         self._active_fmt = "JSON"
         self._history_rows: list[_StudyRow] = []
@@ -219,6 +221,11 @@ class ExportDataScreen(QWidget):
             button.style().unpolish(button)
             button.style().polish(button)
 
+    def set_decimal_places(self, decimal_places: int) -> None:
+        if decimal_places != self._display_decimal_places:
+            self._display_decimal_places = decimal_places
+            self._update_estimate()
+
     def _update_estimate(self):
         if self._service is None:
             self._estimate.setText("")
@@ -227,7 +234,7 @@ class ExportDataScreen(QWidget):
             estimate = self._service.estimate(self.selected_study_ids(), self.selected_categories())
             self._estimate.setText(t("exp_estimate").format(
                 count=estimate.study_count,
-                size=_human_size(estimate.estimated_bytes),
+                size=_human_size(estimate.estimated_bytes, self._display_decimal_places),
             ))
             self._privacy.setVisible(estimate.contains_personal_data)
         except ExportError:
@@ -277,10 +284,9 @@ class ExportDataScreen(QWidget):
         self._btn_generate.setText(t("exp_btn_generate"))
 
 
-def _human_size(value: int) -> str:
+def _human_size(value: int, decimal_places: int) -> str:
     amount = float(value)
     for unit in ("B", "KB", "MB", "GB"):
         if amount < 1024 or unit == "GB":
-            return f"{amount:.1f} {unit}"
+            return f"{format_display_number(amount, decimal_places)} {unit}"
         amount /= 1024
-    return f"{amount:.1f} ГБ"

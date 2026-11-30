@@ -58,9 +58,9 @@ class EngineeringSettingsTest(unittest.TestCase):
         service = EngineeringSettingsService(repository, bus)
         self.assertEqual(service.current.peak_detection_method, "mad_mean")
         self.assertEqual(service.current.trend_chart_mode, "bars")
-        self.assertEqual(service.current.breathing_identification_method, "model")
+        self.assertEqual(service.current.breathing_identification_method, "spectral")
         self.assertTrue(service.current.waveform_fill_enabled)
-        self.assertEqual(service.current.trend_decimal_places, 0)
+        self.assertEqual(service.current.display_decimal_places, 0)
 
         visible_tabs = tuple(tab for tab in INTERFACE_TABS if tab != "trends")
         visible_elements = tuple(
@@ -83,10 +83,10 @@ class EngineeringSettingsTest(unittest.TestCase):
             peep_silent_threshold_percent=12,
             peep_analysis_interval_seconds=20,
             peep_gravity_angle_degrees=30,
-            breathing_identification_method="spectral",
+            breathing_identification_method="model",
             application_background_color="#123456",
             waveform_fill_enabled=False,
-            trend_decimal_places=2,
+            display_decimal_places=2,
             hidden_trend_metrics=("eeli_au", "tvi_au", "roi_1_percent"),
             hidden_aeration_metrics=("total_percent", "right_left_ratio"),
         ))
@@ -103,10 +103,10 @@ class EngineeringSettingsTest(unittest.TestCase):
         self.assertEqual(restored.peep_silent_threshold_percent, 12)
         self.assertEqual(restored.peep_analysis_interval_seconds, 20)
         self.assertEqual(restored.peep_gravity_angle_degrees, 30)
-        self.assertEqual(restored.breathing_identification_method, "spectral")
+        self.assertEqual(restored.breathing_identification_method, "model")
         self.assertEqual(restored.application_background_color, "#123456")
         self.assertFalse(restored.waveform_fill_enabled)
-        self.assertEqual(restored.trend_decimal_places, 2)
+        self.assertEqual(restored.display_decimal_places, 2)
         self.assertEqual(
             restored.hidden_trend_metrics,
             ("eeli_au", "tvi_au", "roi_1_percent"),
@@ -153,9 +153,9 @@ class EngineeringSettingsTest(unittest.TestCase):
                 hidden_aeration_metrics=("total_percent", "total_percent")
             )
         for invalid in (-1, 4, 1.5, True):
-            with self.subTest(trend_decimal_places=invalid):
+            with self.subTest(display_decimal_places=invalid):
                 with self.assertRaises(ValueError):
-                    EngineeringSettings(trend_decimal_places=invalid)
+                    EngineeringSettings(display_decimal_places=invalid)
         for invalid in (9, 121, 10.5, True):
             with self.subTest(graph_display_period_seconds=invalid):
                 with self.assertRaises(ValueError):
@@ -320,9 +320,13 @@ class EngineeringSettingsTest(unittest.TestCase):
                 screen._trend_downsampling_combo.findData("manual_infant")
             )
             self.assertEqual(screen._trend_chart_mode_combo.currentData(), "bars")
-            self.assertEqual(screen._trend_rounding_spin.value(), 0)
-            self.assertGreaterEqual(screen._trend_rounding_spin.minimumHeight(), 48)
-            screen._trend_rounding_spin.setValue(2)
+            self.assertEqual(screen._display_rounding_spin.value(), 0)
+            self.assertGreaterEqual(screen._display_rounding_spin.minimumHeight(), 48)
+            screen._display_rounding_up.click()
+            screen._display_rounding_up.click()
+            screen._display_rounding_up.click()
+            self.assertFalse(screen._display_rounding_up.isEnabled())
+            screen._display_rounding_down.click()
             for code in ("eeli_au", "tvi_au", "roi_1_percent"):
                 screen._trend_visibility_checks[code].setChecked(False)
             for code in ("total_percent", "right_left_ratio"):
@@ -360,7 +364,7 @@ class EngineeringSettingsTest(unittest.TestCase):
                 service.current.trend_downsampling_mode, "manual_infant"
             )
             self.assertEqual(service.current.trend_chart_mode, "lines")
-            self.assertEqual(service.current.trend_decimal_places, 2)
+            self.assertEqual(service.current.display_decimal_places, 2)
             self.assertEqual(
                 service.current.hidden_trend_metrics,
                 ("eeli_au", "tvi_au", "roi_1_percent"),
@@ -640,7 +644,7 @@ class EngineeringSettingsTest(unittest.TestCase):
         old_payload["interface_elements_version"] = 1
         old_payload.pop("trend_chart_mode")
         old_payload.pop("waveform_fill_enabled")
-        old_payload.pop("trend_decimal_places")
+        old_payload.pop("display_decimal_places")
         old_payload["visible_tabs"].remove("peep")
         old_payload["visible_elements"] = [
             element
@@ -662,7 +666,29 @@ class EngineeringSettingsTest(unittest.TestCase):
         self.assertNotIn("analysis.peep_tab", service.current.visible_elements)
         self.assertEqual(service.current.trend_chart_mode, "bars")
         self.assertTrue(service.current.waveform_fill_enabled)
-        self.assertEqual(service.current.trend_decimal_places, 0)
+        self.assertEqual(service.current.display_decimal_places, 0)
+
+    def test_existing_visibility_settings_show_status_bar_breathing_type_by_default(self):
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 7
+        payload["visible_elements"].remove("main.breathing_type")
+        payload["visible_elements"].remove("main.global_waveform")
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertTrue(migrated.is_element_visible("main.breathing_type"))
+        self.assertFalse(migrated.is_element_visible("main.global_waveform"))
+
+    def test_trend_rounding_preference_migrates_to_global_display_precision(self):
+        payload = EngineeringSettings().to_payload()
+        payload.pop("display_decimal_places")
+        payload["trend_decimal_places"] = 3
+        payload["interface_elements_version"] = 9
+        payload["visible_elements"].remove("system.display_rounding")
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertEqual(migrated.display_decimal_places, 3)
+        self.assertTrue(migrated.is_element_visible("system.display_rounding"))
+        self.assertNotIn("trend_decimal_places", migrated.to_payload())
 
     def test_four_roi_metrics_and_waveform_panels_use_four_regions(self):
         fs = 25.0

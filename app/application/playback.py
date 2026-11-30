@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 from uuid import UUID
@@ -94,9 +94,16 @@ class StudyPlaybackService:
     def open_file(self, path: str | Path, *, speed: float = 1.0) -> None:
         """Open an external JSON, CSV or XLSX recording for reconstruction."""
         source = JSONMeasurementDataSource(path, playback_speed=speed)
+        preferred = self._live_settings_provider()
+        settings = replace(
+            source.suggested_settings,
+            electrode_order=preferred.electrode_order,
+            measurement_sequence=preferred.measurement_sequence,
+            measurement_pattern=preferred.measurement_pattern,
+        )
         self._monitoring.replace_source(
             source,
-            source.suggested_settings,
+            settings,
             mode=MonitoringMode.PLAYBACK,
         )
         self._source = source

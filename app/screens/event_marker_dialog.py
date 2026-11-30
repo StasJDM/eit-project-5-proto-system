@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QDialog, QGridLayout, QPushButton, QVBoxLayout
 
 from ..domain import Event
 from ..i18n import t
-from ..styles import C, FONT_BTN
+from ..styles import C
 
 
 _TYPE_BUTTONS = (
@@ -50,7 +50,7 @@ class EventMarkerDialog(QDialog):
             QPushButton {{
                 background:{C['bg_card']}; color:{C['text']};
                 border:2px solid {C['border_light']}; border-radius:10px;
-                padding:14px; font-size:{FONT_BTN}px; font-weight:bold;
+                padding:14px; font-size:28px; font-weight:bold;
             }}
             QPushButton:pressed {{
                 background:{C['blue_dark']}; border-color:{C['blue_light']};

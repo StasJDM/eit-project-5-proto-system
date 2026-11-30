@@ -14,7 +14,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..application import EITSettingsService, EngineeringSettings, EngineeringSettingsService
+from ..application import (
+    DEFAULT_DISPLAY_DECIMAL_PLACES, EITSettingsService,
+    EngineeringSettings, EngineeringSettingsService,
+)
+from ..ui_text import format_display_number
+from ..widgets.metric_value_label import MetricValueLabel
 from ..i18n import i18n, t
 from ..styles import AERATION_COLOR_T, C
 from ..widgets.lung_viz import LungVizWidget
@@ -57,7 +62,8 @@ class _MetricCard(QFrame):
         value_row = QHBoxLayout()
         value_row.setSpacing(8)
         value_row.addStretch()
-        self.value = QLabel("—")
+        self.value = MetricValueLabel()
+        self.value.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         self.value.setAlignment(Qt.AlignCenter)
         self.value.setStyleSheet(
             f"color:{C['text']};font-size:46px;font-weight:800;"
@@ -78,14 +84,8 @@ class _MetricCard(QFrame):
         self.unit.setText(t(self._unit_key) if self._unit_key else "")
         self.unit.setVisible(bool(self._unit_key))
 
-    def set_value(self, value, *, decimals: int = 1) -> None:
-        if value is None:
-            text = "—"
-        elif isinstance(value, float):
-            text = f"{value:.{decimals}f}"
-        else:
-            text = str(value)
-        self.value.setText(text)
+    def set_value(self, value: float | None, decimal_places: int) -> None:
+        self.value.setText(format_display_number(value, decimal_places))
 
 
 class ExpressMonitoringScreen(LiveScreen):
@@ -101,6 +101,7 @@ class ExpressMonitoringScreen(LiveScreen):
     ):
         super().__init__(parent)
         self._monitoring = monitoring
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._engineering_settings = engineering_settings
         self._display_window_sec = float(
             engineering_settings.current.graph_display_period_seconds
@@ -185,12 +186,13 @@ class ExpressMonitoringScreen(LiveScreen):
             self._unsubscribe_eit = eit_settings.subscribe(self._apply_eit_settings)
             self._apply_eit_settings(eit_settings.current)
 
-        self.start_refresh(100)
+        self.start_refresh(100, lung_maps=(self.lung_viz,))
         i18n.language_changed.connect(self.retranslate)
         self._on_paint()
 
     def _apply_engineering_settings(self, settings: EngineeringSettings) -> None:
         self._display_window_sec = float(settings.graph_display_period_seconds)
+        self._display_decimal_places = settings.display_decimal_places
         self.plethysmogram.set_fill_enabled(settings.waveform_fill_enabled)
         self.lung_viz.set_section_profile(
             getattr(self._monitoring, "section_profile", settings.section_profile)
@@ -249,12 +251,11 @@ class ExpressMonitoringScreen(LiveScreen):
             getattr(snap, "reconstruction_map", None),
             getattr(snap, "absolute_conductivity_map", None),
         )
-        self.metric_rr.set_value(None if snap.rr is None else round(snap.rr), decimals=0)
-        self.metric_tvi.set_value(snap.tvi)
-        self.metric_mvi.set_value(snap.mvi)
-        self.metric_eeli.set_value(snap.eeli)
-        self.metric_eili.set_value(snap.eili)
-        self.metric_rl.set_value(snap.lr_ratio)
+        for card, value in (
+            (self.metric_rr, snap.rr), (self.metric_tvi, snap.tvi), (self.metric_mvi, snap.mvi),
+            (self.metric_eeli, snap.eeli), (self.metric_eili, snap.eili), (self.metric_rl, snap.lr_ratio),
+        ):
+            card.set_value(value, self._display_decimal_places)
         self.plethysmogram.update_all(
             view.waveforms,
             snap.rr,
@@ -262,6 +263,7 @@ class ExpressMonitoringScreen(LiveScreen):
             r_pct=snap.r_pct,
             l_pct=snap.l_pct,
             trends={"global": snap.trend_global},
+            decimal_places=self._display_decimal_places,
         )
 
     def retranslate(self, *_args) -> None:

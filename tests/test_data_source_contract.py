@@ -19,6 +19,7 @@ from app.data_sources import (
     load_tabular_measurement_recording,
     parse_json_measurement_recording,
 )
+from app.measurement_patterns import DISJOINT_ADJACENT_16_PROTOCOL_ID, DISJOINT_ADJACENT_PATTERN
 
 
 START = datetime(2026, 10, 25, 10, 0, tzinfo=timezone.utc)
@@ -66,11 +67,32 @@ class DataSourceContractTest(unittest.TestCase):
             (recording.frames[1].timestamp_utc - START).total_seconds(), 0.04
         )
 
-    def test_tabular_rows_must_contain_exactly_208_numeric_values(self):
+    def test_tabular_rows_must_contain_a_supported_number_of_values(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "bad.csv"
             path.write_text(";".join(["1"] * 207), encoding="utf-8")
             with self.assertRaisesRegex(TabularMeasurementFormatError, "207 values"):
+                load_tabular_measurement_recording(path)
+
+    def test_native_disjoint_recordings_and_mixed_width_rejection(self):
+        native = [0.25] * 56
+        recording = parse_json_measurement_recording({"0": native})
+        self.assertEqual(recording.protocol_id, DISJOINT_ADJACENT_16_PROTOCOL_ID)
+        self.assertEqual(recording.frames[0].channel_values, tuple(native))
+        with self.assertRaisesRegex(JSONMeasurementFormatError, "expected 56"):
+            parse_json_measurement_recording({"0": native, "1": frame()})
+        with self.assertRaisesRegex(JSONMeasurementFormatError, "does not match"):
+            parse_json_measurement_recording({"0": native, "protocol": "adjacent"})
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "disjoint.csv"
+            row = ";".join(map(str, native))
+            path.write_text(row, encoding="utf-8")
+            source = JSONMeasurementDataSource(path)
+            self.assertEqual(source.suggested_settings.measurement_pattern, DISJOINT_ADJACENT_PATTERN)
+            self.assertEqual(source.recording.frames[0].channel_values, tuple(native))
+            path.write_text(row + "\n" + ";".join(["1"] * 208), encoding="utf-8")
+            with self.assertRaisesRegex(TabularMeasurementFormatError, "expected 56"):
                 load_tabular_measurement_recording(path)
 
     def test_all_bundled_fromfile_examples_satisfy_the_strict_contract(self):

@@ -17,6 +17,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QFont
 
 from ..application import (
+    DEFAULT_DISPLAY_DECIMAL_PLACES,
     EITSettingsService, EngineeringSettings, EngineeringSettingsService, EventMarkerService,
     MonitoringData, MonitoringView,
 )
@@ -24,14 +25,16 @@ from ..domain import DataQuality
 from ..session_timers import SessionTimers
 from ..widgets.duration_counters import DurationCounterPair
 from ..widgets.lung_viz import LungVizWidget
+from ..widgets.metric_value_label import MetricValueLabel
 from ..widgets.waveform_panel import WaveformPanel
 from ..styles import (
     C, FONT_SMALL, FONT_LABEL, FONT_MEDICAL_VALUE, start_button_style,
     stop_button_style,
 )
 from ..i18n import t, i18n
+from ..ui_text import format_display_number
 
-# How often we repaint the screen (100 ms = 10 fps — enough for visual smoothness)
+# Waveforms and numerical parameters are refreshed at 10 Hz.
 PAINT_MS  = 100
 MAIN_LEFT_PANEL_MIN_WIDTH = 380
 MAIN_LEFT_PANEL_WIDTH = 450
@@ -132,15 +135,12 @@ class _ParamBox(QFrame):
         self._lbl_title.setStyleSheet(f"color:{C['text_dim']};font-size:{FONT_LABEL}px;")
         lay.addWidget(self._lbl_title)
 
-        lay.addStretch(1)
-
-        self._lbl_val = QLabel("—")
+        self._lbl_val = MetricValueLabel()
         self._lbl_val.setAlignment(Qt.AlignVCenter | Qt.AlignRight)
-        self._lbl_val.setMinimumWidth(68)
         self._lbl_val.setStyleSheet(
             f"color:{C['text']};font-size:{FONT_MEDICAL_VALUE}px;font-weight:bold;"
         )
-        lay.addWidget(self._lbl_val)
+        lay.addWidget(self._lbl_val, stretch=1)
 
         self._lbl_unit = None
         if unit:
@@ -157,13 +157,8 @@ class _ParamBox(QFrame):
         if self._lbl_unit is not None:
             self._lbl_unit.setText(unit)
 
-    def set_value(self, v, reason: str | None = None):
-        if v is None:
-            self._lbl_val.setText("—")
-        elif isinstance(v, float):
-            self._lbl_val.setText(f"{v:.1f}")
-        else:
-            self._lbl_val.setText(str(v))
+    def set_value(self, value: float | None, decimal_places: int):
+        self._lbl_val.setText(format_display_number(value, decimal_places))
         # Карточки обновляются часто, поэтому длинная системная подсказка может
         # неожиданно закрыть графики. Причина качества остаётся видимой в
         # отдельном индикаторе над монитором.
@@ -300,18 +295,14 @@ class LeftPanel(QWidget):
         f.setStyleSheet(f"color: {C['border']}; margin: 2px 0;")
         return f
 
-    def update_params(self, snap):
-        self.box_t.set_value(snap.t_pct, snap.quality_reason)
-        self.box_r.set_value(snap.r_pct, snap.status_for("r_pct").reason)
-        self.box_l.set_value(snap.l_pct, snap.status_for("l_pct").reason)
-        self.box_lr.set_value(snap.lr_ratio, snap.status_for("rl_ratio").reason)
-        self.box_vd.set_value(snap.vd_ratio, snap.status_for("vd_ratio").reason)
-        self.box_tvi.set_value(snap.tvi, snap.status_for("tvi").reason)
-        self.box_mvi.set_value(snap.mvi, snap.status_for("mvi").reason)
-        rr_value = None if snap.rr is None else f"{snap.rr:.0f}"
-        self.box_rr.set_value(rr_value, snap.status_for("rr").reason)
-        self.box_eeli.set_value(snap.eeli, snap.status_for("eeli").reason)
-        self.box_eili.set_value(snap.eili, snap.status_for("eili").reason)
+    def update_params(self, snap, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
+        for box, value in (
+            (self.box_t, snap.t_pct), (self.box_r, snap.r_pct), (self.box_l, snap.l_pct),
+            (self.box_lr, snap.lr_ratio), (self.box_vd, snap.vd_ratio),
+            (self.box_tvi, snap.tvi), (self.box_mvi, snap.mvi), (self.box_rr, snap.rr),
+            (self.box_eeli, snap.eeli), (self.box_eili, snap.eili),
+        ):
+            box.set_value(value, decimal_places)
         self.lung_viz.update_state(
             snap.phase,
             snap.roi_pct,
@@ -340,6 +331,7 @@ class MainScreen(LiveScreen):
     ):
         super().__init__(parent)
         self._monitoring = monitoring
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._marker_service = marker_service
         self._engineering_settings = engineering_settings
         if display_window_sec is None:
@@ -375,6 +367,7 @@ class MainScreen(LiveScreen):
             show_velocity=True,
             roi_count=(engineering_settings.current.roi_count if engineering_settings else 8),
             bottom_left_widget=self.left.counters,
+            show_time_labels=False,
         )
         # On the main monitor RR belongs to the numerical-parameter panel.
         # Hide the former graph-side column and its velocity-row spacer so the
@@ -397,7 +390,7 @@ class MainScreen(LiveScreen):
         lay.addWidget(self.waves, stretch=1)
 
         # ── Timers ────────────────────────────────────────────────────────────
-        self.start_refresh(PAINT_MS)
+        self.start_refresh(PAINT_MS, lung_maps=(self.left.lung_viz,))
 
         timers = SessionTimers.instance(self)
         timers.updated.connect(self._on_timers_updated)
@@ -423,6 +416,7 @@ class MainScreen(LiveScreen):
 
     def _apply_engineering_settings(self, settings: EngineeringSettings) -> None:
         self._display_window_sec = float(settings.graph_display_period_seconds)
+        self._display_decimal_places = settings.display_decimal_places
         self.waves.set_roi_count(settings.roi_count)
         self.waves.set_fill_enabled(settings.waveform_fill_enabled)
         self.left.lung_viz.set_section_profile(
@@ -512,7 +506,7 @@ class MainScreen(LiveScreen):
     def _render(self, view: MonitoringView):
         snap = view.snapshot
         waves = view.waveforms
-        self.left.update_params(snap)
+        self.left.update_params(snap, decimal_places=self._display_decimal_places)
         self.waves.update_all(
             waves, snap.rr, snap.roi_pct,
             r_pct=snap.r_pct, l_pct=snap.l_pct,
@@ -522,6 +516,7 @@ class MainScreen(LiveScreen):
                 "l": snap.trend_l,
                 "rois": snap.roi_trends,
             },
+            decimal_places=self._display_decimal_places,
         )
         events = (
             self._marker_service.list_for_current_study()

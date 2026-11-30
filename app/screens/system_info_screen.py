@@ -4,15 +4,16 @@ Row 11 (Date and time) updates every second via QTimer.
 Row 12 (Interface language) has an inline «Change language» button.
 """
 
+from dataclasses import replace
 from datetime import datetime
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QDialog, QButtonGroup, QRadioButton, QTabWidget, QGridLayout,
     QCheckBox, QSpinBox, QGroupBox, QScrollArea, QComboBox, QStackedWidget,
-    QSlider, QColorDialog,
+    QSlider, QColorDialog, QScroller, QStyledItemDelegate,
 )
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QValidator
 
 from ..config import AppConfig, DataMode
@@ -27,9 +28,10 @@ from ..application import (
     MAX_PEEP_ANALYSIS_INTERVAL_SECONDS,
     MIN_PEEP_SILENT_THRESHOLD_PERCENT,
     MAX_PEEP_SILENT_THRESHOLD_PERCENT,
-    MIN_TREND_DECIMAL_PLACES,
-    MAX_TREND_DECIMAL_PLACES,
+    MIN_DISPLAY_DECIMAL_PLACES,
+    MAX_DISPLAY_DECIMAL_PLACES,
     DEFAULT_APPLICATION_BACKGROUND_COLOR,
+    EITSettingsService,
     EngineeringSettings,
     EngineeringSettingsService,
 )
@@ -37,6 +39,8 @@ from ..styles import (
     C, FONT_BASE, FONT_SMALL, FONT_TITLE, FONT_LABEL, FONT_VALUE, FONT_BTN,
 )
 from ..i18n import t, i18n, LANGUAGES
+from ..domain import AcquisitionSettings
+from ..measurement_patterns import ADJACENT_PATTERN, DISJOINT_ADJACENT_PATTERN
 from ..widgets.section_profile_editor import SectionProfileEditor
 
 
@@ -379,10 +383,13 @@ class SystemInfoScreen(QWidget):
         config: AppConfig | None = None,
         engineering_settings: EngineeringSettingsService | None = None,
         parent=None,
+        *,
+        eit_settings: EITSettingsService | None = None,
     ):
         super().__init__(parent)
         self._config = config or AppConfig.from_env()
         self._engineering_settings = engineering_settings
+        self._eit_settings = eit_settings
         self.setStyleSheet(f"background-color:{C['bg_main']};")
 
         outer = QVBoxLayout(self)
@@ -490,7 +497,16 @@ class SystemInfoScreen(QWidget):
         )
         outer.addWidget(self._engineering_sections, stretch=1)
 
-        layout = QVBoxLayout(self._engineering_general_tab)
+        general_outer = QVBoxLayout(self._engineering_general_tab)
+        general_outer.setContentsMargins(0, 0, 0, 0)
+        general_scroll = QScrollArea()
+        general_scroll.setFrameShape(QFrame.NoFrame)
+        general_scroll.setWidgetResizable(True)
+        QScroller.grabGesture(general_scroll.viewport(), QScroller.TouchGesture)
+        general_content = QWidget()
+        general_scroll.setWidget(general_content)
+        general_outer.addWidget(general_scroll)
+        layout = QVBoxLayout(general_content)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(20)
 
@@ -605,6 +621,29 @@ class SystemInfoScreen(QWidget):
         identification_row.addStretch()
         layout.addLayout(identification_row)
 
+        self._eit_measurement_group = QGroupBox(t("sys_element_system_eit_measurement_pattern"))
+        measurement_layout = QVBoxLayout(self._eit_measurement_group)
+        measurement_layout.setSpacing(8)
+        self._eit_measurement_pattern = QComboBox()
+        self._eit_measurement_pattern.setObjectName("eit_measurement_pattern")
+        self._eit_measurement_pattern.setStyleSheet(_visibility_combo_style())
+        self._eit_measurement_pattern.setMinimumHeight(48)
+        self._eit_measurement_pattern.setItemDelegate(QStyledItemDelegate(self._eit_measurement_pattern))
+        self._eit_measurement_pattern.setAccessibleName(self._eit_measurement_group.title())
+        self._eit_measurement_pattern.addItem(t("eit_pattern_adjacent"), ADJACENT_PATTERN)
+        self._eit_measurement_pattern.addItem(t("eit_pattern_disjoint_adjacent"), DISJOINT_ADJACENT_PATTERN)
+        for index in range(self._eit_measurement_pattern.count()):
+            self._eit_measurement_pattern.setItemData(index, QSize(0, 48), Qt.SizeHintRole)
+        measurement_layout.addWidget(self._eit_measurement_pattern)
+        self._eit_measurement_hint = QLabel(t("eit_pattern_hint"))
+        self._eit_measurement_hint.setWordWrap(True)
+        measurement_layout.addWidget(self._eit_measurement_hint)
+        layout.addWidget(self._eit_measurement_group)
+        if self._eit_settings is not None:
+            self._load_eit_measurement_pattern(self._eit_settings.current)
+            unsubscribe = self._eit_settings.subscribe(self._load_eit_measurement_pattern)
+            self.destroyed.connect(lambda *_args: unsubscribe())
+
         self._engineering_hint = QLabel(t("sys_engineering_hint"))
         self._engineering_hint.setWordWrap(True)
         self._engineering_hint.setStyleSheet(f"color:{C['text_dim']};")
@@ -713,21 +752,6 @@ class SystemInfoScreen(QWidget):
         chart_row.addWidget(self._trend_chart_mode_combo)
         chart_row.addStretch()
         layout.addLayout(chart_row)
-
-        rounding_row = QHBoxLayout()
-        self._trend_rounding_label = QLabel(
-            t("sys_engineering_trend_rounding")
-        )
-        rounding_row.addWidget(self._trend_rounding_label)
-        self._trend_rounding_spin = QSpinBox()
-        self._trend_rounding_spin.setRange(
-            MIN_TREND_DECIMAL_PLACES, MAX_TREND_DECIMAL_PLACES
-        )
-        self._trend_rounding_spin.setSingleStep(1)
-        self._trend_rounding_spin.setMinimumSize(140, 48)
-        rounding_row.addWidget(self._trend_rounding_spin)
-        rounding_row.addStretch()
-        layout.addLayout(rounding_row)
 
         point_row = QHBoxLayout()
         self._trend_point_mode_label = QLabel(t("sys_engineering_trend_point_mode"))
@@ -1200,9 +1224,58 @@ class SystemInfoScreen(QWidget):
             _visibility_checkbox_style() + "QCheckBox { min-height: 30px; }"
         )
         layout.addWidget(self._waveform_fill_check)
+
+        self._display_rounding_group = QWidget()
+        rounding_layout = QVBoxLayout(self._display_rounding_group)
+        rounding_layout.setContentsMargins(0, 0, 0, 0)
+        rounding_layout.setSpacing(8)
+        self._display_rounding_label = QLabel()
+        self._display_rounding_label.setWordWrap(True)
+        rounding_layout.addWidget(self._display_rounding_label)
+        steps = QHBoxLayout()
+        steps.setSpacing(8)
+        self._display_rounding_down = QPushButton("−")
+        self._display_rounding_up = QPushButton("+")
+        self._display_rounding_spin = QSpinBox()
+        self._display_rounding_spin.setRange(
+            MIN_DISPLAY_DECIMAL_PLACES, MAX_DISPLAY_DECIMAL_PLACES
+        )
+        self._display_rounding_spin.setButtonSymbols(QSpinBox.NoButtons)
+        self._display_rounding_spin.setAlignment(Qt.AlignCenter)
+        self._display_rounding_spin.setFixedSize(92, 48)
+        for button, step in (
+            (self._display_rounding_down, self._display_rounding_spin.stepDown),
+            (self._display_rounding_up, self._display_rounding_spin.stepUp),
+        ):
+            button.setFixedSize(56, 48)
+            button.clicked.connect(step)
+        steps.addWidget(self._display_rounding_down)
+        steps.addWidget(self._display_rounding_spin)
+        steps.addWidget(self._display_rounding_up)
+        steps.addStretch()
+        rounding_layout.addLayout(steps)
+        self._display_rounding_spin.valueChanged.connect(self._sync_display_rounding_steps)
+        self._sync_display_rounding_steps(self._display_rounding_spin.value())
+        self._retranslate_display_rounding()
+        layout.addWidget(self._display_rounding_group)
         layout.addStretch()
 
+    def _sync_display_rounding_steps(self, value: int) -> None:
+        self._display_rounding_down.setEnabled(value > MIN_DISPLAY_DECIMAL_PLACES)
+        self._display_rounding_up.setEnabled(value < MAX_DISPLAY_DECIMAL_PLACES)
+
+    def _retranslate_display_rounding(self) -> None:
+        label = t("sys_element_system_display_rounding")
+        self._display_rounding_label.setText(label)
+        self._display_rounding_spin.setAccessibleName(label)
+        self._display_rounding_down.setAccessibleName(t("sys_display_rounding_decrease"))
+        self._display_rounding_up.setAccessibleName(t("sys_display_rounding_increase"))
+
     def _load_engineering_settings(self, settings: EngineeringSettings) -> None:
+        self._eit_measurement_group.setVisible(settings.is_element_visible("system.eit_measurement_pattern"))
+        self._display_rounding_group.setVisible(
+            settings.is_element_visible("system.display_rounding")
+        )
         for mode, checkbox in self._mode_checks.items():
             checkbox.setChecked(mode in settings.work_modes)
         self._roi_spin.setValue(settings.roi_count)
@@ -1227,7 +1300,7 @@ class SystemInfoScreen(QWidget):
             settings.trend_chart_mode
         )
         self._trend_chart_mode_combo.setCurrentIndex(max(0, chart_mode_index))
-        self._trend_rounding_spin.setValue(settings.trend_decimal_places)
+        self._display_rounding_spin.setValue(settings.display_decimal_places)
         self._hidden_trend_metrics_draft = set(settings.hidden_trend_metrics)
         self._rebuild_trend_visibility_checks(settings.roi_count)
         self._hidden_aeration_metrics_draft = set(
@@ -1258,6 +1331,11 @@ class SystemInfoScreen(QWidget):
         if not checked and not any(box.isChecked() for box in self._mode_checks.values()):
             self._mode_checks[mode].setChecked(True)
 
+    def _load_eit_measurement_pattern(self, settings: AcquisitionSettings) -> None:
+        self._eit_measurement_pattern.setCurrentIndex(
+            self._eit_measurement_pattern.findData(settings.measurement_pattern)
+        )
+
     def _save_engineering_settings(self) -> None:
         if self._section_profile_editor.has_unsaved_changes:
             return
@@ -1278,7 +1356,7 @@ class SystemInfoScreen(QWidget):
                 self._trend_downsampling_combo.currentData()
             ),
             trend_chart_mode=str(self._trend_chart_mode_combo.currentData()),
-            trend_decimal_places=self._trend_rounding_spin.value(),
+            display_decimal_places=self._display_rounding_spin.value(),
             hidden_trend_metrics=self._selected_hidden_trend_metrics(),
             hidden_aeration_metrics=self._selected_hidden_aeration_metrics(),
             peep_silent_threshold_percent=self._peep_threshold_spin.value(),
@@ -1302,6 +1380,15 @@ class SystemInfoScreen(QWidget):
         )
         if self._engineering_settings is not None:
             self._engineering_settings.save(settings)
+        self._eit_measurement_group.setVisible(settings.is_element_visible("system.eit_measurement_pattern"))
+        self._display_rounding_group.setVisible(
+            settings.is_element_visible("system.display_rounding")
+        )
+        if self._eit_settings is not None:
+            current = self._eit_settings.current
+            pattern = self._eit_measurement_pattern.currentData()
+            if pattern != current.measurement_pattern:
+                self._eit_settings.save(replace(current, measurement_pattern=pattern))
         self._section_profile_editor.load(
             settings.section_profile, settings.custom_section_profiles
         )
@@ -1507,6 +1594,11 @@ class SystemInfoScreen(QWidget):
             description_label.setText(t(description_key))
         self._section_profile_editor.retranslate()
         self._mode_group.setTitle(t("sys_engineering_modes"))
+        self._eit_measurement_group.setTitle(t("sys_element_system_eit_measurement_pattern"))
+        self._eit_measurement_pattern.setAccessibleName(self._eit_measurement_group.title())
+        self._eit_measurement_pattern.setItemText(0, t("eit_pattern_adjacent"))
+        self._eit_measurement_pattern.setItemText(1, t("eit_pattern_disjoint_adjacent"))
+        self._eit_measurement_hint.setText(t("eit_pattern_hint"))
         for mode, key in (
             ("adult", "sys_mode_adult"),
             ("infant", "sys_mode_infant"),
@@ -1544,7 +1636,7 @@ class SystemInfoScreen(QWidget):
         )
         self._trend_chart_mode_combo.setItemText(0, t("sys_trend_chart_bars"))
         self._trend_chart_mode_combo.setItemText(1, t("sys_trend_chart_lines"))
-        self._trend_rounding_label.setText(t("sys_engineering_trend_rounding"))
+        self._retranslate_display_rounding()
         self._trend_visibility_title.setText(
             t("sys_engineering_trend_visibility")
         )

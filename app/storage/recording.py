@@ -224,6 +224,11 @@ class AcquisitionRecordingWriter:
                 _write_manifest(self._manifest_path, self._manifest)
             elif self._manifest["frame_kind"] != kind:
                 raise RecordingError("frame kind changed inside one recording")
+            elif isinstance(frame, RawMeasurementFrame) and (
+                frame.protocol_id != self._manifest["protocol_id"]
+                or len(frame.channel_values) != self._manifest["channel_count"]
+            ):
+                raise RecordingError("measurement protocol changed inside one recording")
             self._buffer.append(frame)
             self._last_sequence = frame.sequence_number
             if len(self._buffer) >= self._store.chunk_size:

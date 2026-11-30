@@ -6,7 +6,8 @@
 
 | Файл | Кадры | Источник | Назначение |
 |---|---:|---|---|
-| `2x_circle_r0.15_20260608_211810.json` | 1 | project 3, `2x_circle_r0.15_20260608_211810/output.json` | Два круглых объекта; файл по умолчанию |
+| `test_1.csv` | 317 | | Запись по умолчанию, 208 каналов на кадр |
+| `2x_circle_r0.15_20260608_211810.json` | 1 | project 3, `2x_circle_r0.15_20260608_211810/output.json` | Два круглых объекта |
 | `project3_single_circle_r0.20_1_frame.json` | 1 | project 3, `1x_circle_r0.20_20260608_211758/output.json` | Один круглый объект |
 | `project3_homogeneous_5_frames.json` | 5 | project 3, `homogeneous_20260609_124635/output.json` | Однородный фантом |
 | `project2_single_object_5_frames.json` | 5 | project 2, `examples/actual/1object_greit/single_object.json` | Синтетический одиночный объект |

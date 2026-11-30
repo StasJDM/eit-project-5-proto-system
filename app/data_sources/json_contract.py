@@ -10,12 +10,16 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from ..domain import DataQuality
+from ..measurement_patterns import (
+    ADJACENT_16_PROTOCOL_ID, ADJACENT_CHANNEL_COUNT,
+    DISJOINT_ADJACENT_16_PROTOCOL_ID, DISJOINT_ADJACENT_CHANNEL_COUNT,
+    PROTOCOL_IDS, PROTOCOL_IDS_BY_CHANNEL_COUNT,
+)
 from .base import TimestampSource
 
 
-ADJACENT_16_PROTOCOL_ID = "adjacent-16x13-hypothesis-v1"
 ELECTRODE_COUNT = 16
-CHANNEL_COUNT = ELECTRODE_COUNT * (ELECTRODE_COUNT - 3)
+CHANNEL_COUNT = ADJACENT_CHANNEL_COUNT
 _ROOT_METADATA_KEYS = {"param", "metadata", "_metadata", "protocol", "schema_version"}
 
 
@@ -41,8 +45,10 @@ class RawMeasurementFrame:
             raise ValueError("timestamp_utc must be timezone-aware")
         if self.timestamp_utc.utcoffset() != timezone.utc.utcoffset(self.timestamp_utc):
             raise ValueError("timestamp_utc must be expressed in UTC")
-        if len(self.channel_values) != CHANNEL_COUNT:
-            raise ValueError(f"channel_values must contain exactly {CHANNEL_COUNT} values")
+        expected = (DISJOINT_ADJACENT_CHANNEL_COUNT
+                    if self.protocol_id == DISJOINT_ADJACENT_16_PROTOCOL_ID else CHANNEL_COUNT)
+        if len(self.channel_values) != expected:
+            raise ValueError(f"channel_values must contain exactly {expected} values")
         if any(
             isinstance(value, bool) or not isinstance(value, (int, float))
             for value in self.channel_values
@@ -132,18 +138,8 @@ def _parse_recording(
 
     metadata = _metadata(payload)
     electrode_count = _optional_int(metadata.get("n_electrodes"), ELECTRODE_COUNT)
-    channel_count = _optional_int(metadata.get("n_channels"), CHANNEL_COUNT)
-    if electrode_count != ELECTRODE_COUNT or channel_count != CHANNEL_COUNT:
-        raise JSONMeasurementFormatError(
-            f"only the observed {ELECTRODE_COUNT}-electrode/{CHANNEL_COUNT}-channel contract is supported"
-        )
-    pattern = metadata.get("current_pattern") or metadata.get("protocol")
-    if pattern not in (None, "", "adjacent", ADJACENT_16_PROTOCOL_ID):
-        raise JSONMeasurementFormatError(f"unsupported measurement pattern: {pattern!r}")
-    protocol_value = payload.get("protocol")
-    if isinstance(protocol_value, dict):
-        protocol_value = protocol_value.get("id")
-    protocol_id = str(protocol_value or ADJACENT_16_PROTOCOL_ID)
+    if electrode_count != ELECTRODE_COUNT:
+        raise JSONMeasurementFormatError("only 16-electrode recordings are supported")
 
     frame_items: list[tuple[int, Any]] = []
     for key, value in payload.items():
@@ -160,6 +156,20 @@ def _parse_recording(
         missing = sorted(set(range(numbers[-1] + 1)).difference(numbers))
         raise JSONMeasurementFormatError(f"frame sequence must be contiguous from 0; missing={missing[:10]}")
 
+    first_values = _frame_values(*frame_items[0])
+    channel_count = _optional_int(metadata.get("n_channels"), len(first_values))
+    protocol_id = PROTOCOL_IDS_BY_CHANNEL_COUNT.get(channel_count)
+    if protocol_id is None:
+        raise JSONMeasurementFormatError(f"unsupported channel count: {channel_count}; expected 56 or 208")
+    root_protocol = payload.get("protocol")
+    if isinstance(root_protocol, dict):
+        root_protocol = root_protocol.get("id")
+    for declared in (root_protocol, metadata.get("current_pattern"), metadata.get("protocol")):
+        if declared is None or declared == "":
+            continue
+        if not isinstance(declared, str) or PROTOCOL_IDS.get(declared, declared) != protocol_id:
+            raise JSONMeasurementFormatError(f"measurement protocol {declared!r} does not match {channel_count} channels")
+
     frame_rate_hz, frame_rate_source = _frame_rate(metadata, len(frame_items), fallback_frame_rate_hz)
     timestamp_source = TimestampSource.SYNTHESIZED
     recorded_at = metadata.get("recorded_at")
@@ -171,7 +181,7 @@ def _parse_recording(
         RawMeasurementFrame(
             sequence_number=number,
             timestamp_utc=start + timedelta(seconds=number / frame_rate_hz),
-            channel_values=_frame_values(number, value),
+            channel_values=_frame_values(number, value, channel_count),
             protocol_id=protocol_id,
             timestamp_source=timestamp_source,
             simulated=simulated,
@@ -214,14 +224,14 @@ def _metadata(payload: Mapping[str, Any]) -> dict[str, Any]:
     return dict(value)
 
 
-def _frame_values(sequence: int, value: Any) -> tuple[float, ...]:
+def _frame_values(sequence: int, value: Any, channel_count: int | None = None) -> tuple[float, ...]:
     if isinstance(value, dict) and set(value) == {"0"}:
         value = value["0"]
     if not isinstance(value, list):
         raise JSONMeasurementFormatError(f"frame {sequence} must be an array or {{'0': array}}")
-    if len(value) != CHANNEL_COUNT:
+    if channel_count is not None and len(value) != channel_count:
         raise JSONMeasurementFormatError(
-            f"frame {sequence} has {len(value)} channels; expected {CHANNEL_COUNT}"
+            f"frame {sequence} has {len(value)} channels; expected {channel_count}"
         )
     result: list[float] = []
     for channel, item in enumerate(value):

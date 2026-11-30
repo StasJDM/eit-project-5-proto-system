@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timezone
+from functools import partial
 
 from PySide6.QtCore import QDateTime, QTimeZone, Qt
 from PySide6.QtGui import QFont
@@ -14,9 +15,11 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 
+from ..application.engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES
 from ..application.reporting import MedicalReportService, ReportError
 from ..i18n import i18n, t
 from ..styles import C, FONT_BASE, FONT_TITLE, configure_action_btn, yellow_btn_style
+from ..ui_text import format_display_number
 
 
 class _SectionBox(QWidget):
@@ -76,6 +79,7 @@ class ReportsScreen(QWidget):
     def __init__(self, report_service: MedicalReportService | None = None, parent=None):
         super().__init__(parent)
         self._service = report_service
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._selected_report = None
         self._rows: list[_ReportRow] = []
         self.setStyleSheet(f"background:{C['bg_main']};")
@@ -232,12 +236,22 @@ class ReportsScreen(QWidget):
         self._refresh_rows()
         self._view(report)
 
+    def set_decimal_places(self, decimal_places: int) -> None:
+        if decimal_places != self._display_decimal_places:
+            self._display_decimal_places = decimal_places
+            self._view(self._selected_report)
+
     def _view(self, report):
         if report is None or self._service is None:
             return
         self._selected_report = report
         try:
-            self._preview.setPlainText(self._service.render_text(report))
+            self._preview.setPlainText(self._service.render_text(
+                report,
+                format_number=partial(
+                    format_display_number, decimal_places=self._display_decimal_places,
+                ),
+            ))
         except ReportError:
             QMessageBox.warning(
                 self, t("study_action_error_title"), t("rep_preview_error")

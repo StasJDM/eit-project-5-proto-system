@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 import logging
 from threading import RLock
@@ -14,7 +15,10 @@ from typing import Protocol
 import numpy as np
 
 from ..config import DataMode
-from ..data_sources import DataSource, DataSourceError, DataSourceState, RawMeasurementFrame
+from ..data_sources import (
+    DataSource, DataSourceError, DataSourceState, JSONMeasurementDataSource,
+    RawMeasurementFrame,
+)
 from ..domain import AcquisitionSettings, DataQuality, EITFrame, ReconstructionMap
 from ..reconstruction.processor import RawFrameReconstructor, ReconstructionDiagnostics
 from ..reconstruction.geometry import GeometryProfile, geometry_profile
@@ -33,6 +37,8 @@ FS = 25
 DISPLAY_WINDOW_SEC = 60
 DISPLAY_SAMPLES = FS * DISPLAY_WINDOW_SEC
 BREATHS_IN_WINDOW = 12
+_DISPLAY_DELTA_SAMPLES = 5
+_DISPLAY_DELTA_SPAN = timedelta(milliseconds=160)
 _logger = get_logger("monitoring")
 
 
@@ -143,6 +149,9 @@ class MonitoringData(Protocol):
     def advance(self) -> SourceFrame: ...
     def get_waveforms(self, window_sec: float = DISPLAY_WINDOW_SEC) -> dict[str, object]: ...
     def read_view(self, window_sec: float = DISPLAY_WINDOW_SEC) -> MonitoringView: ...
+    def read_lung_maps(
+        self,
+    ) -> tuple[GeometryProfile, ReconstructionMap | None, ReconstructionMap | None]: ...
     def configure_aeration_analysis(
         self, *, window_seconds: float, cycle_count: int | None = None
     ) -> None: ...
@@ -168,6 +177,8 @@ class MonitoringService:
         self._source = source
         self._event_bus = event_bus
         self._settings = settings or AcquisitionSettings()
+        if isinstance(source, JSONMeasurementDataSource):
+            self._settings = source.reconstruction_settings(self._settings)
         self._buffer_seconds = buffer_seconds
         self._roi_count = roi_count
         self._peak_detection_method = peak_detection_method
@@ -193,9 +204,12 @@ class MonitoringService:
             self._settings, geometry=self._geometry_profile
         )
         self._lock = RLock()
+        self._breathing_signal_revision = 0
         self._started = False
         self._latest_frame: SourceFrame | None = None
         self._latest_reconstructed_frame: EITFrame | None = None
+        self._display_delta_history: deque[EITFrame] = deque(maxlen=_DISPLAY_DELTA_SAMPLES)
+        self._display_delta_map: ReconstructionMap | None = None
         self._pipeline: AcquisitionPipeline | None = None
         self._frame_handlers: list[Callable[[SourceFrame], None]] = []
         self._trend_sample_handlers: list[Callable[[TrendSample], None]] = []
@@ -338,6 +352,8 @@ class MonitoringService:
         """Apply validated settings to the source, preserving its run state."""
         if not isinstance(settings, AcquisitionSettings):
             raise TypeError("settings must be AcquisitionSettings")
+        if isinstance(self._source, JSONMeasurementDataSource):
+            settings = self._source.reconstruction_settings(settings)
         was_running = self._source.state is DataSourceState.RUNNING
         if was_running:
             self._stop_pipeline()
@@ -351,6 +367,7 @@ class MonitoringService:
         self._settings = settings
         capacity = max(1, int(self._buffer_seconds * settings.sample_rate_hz))
         with self._lock:
+            self._breathing_signal_revision += 1
             self._aeration = AerationProcessor(
                 AerationAlgorithmParameters(
                     sample_rate_hz=settings.sample_rate_hz,
@@ -363,6 +380,7 @@ class MonitoringService:
                 settings, geometry=self._geometry_profile
             )
             self._prime_reconstruction_reference()
+            self._display_delta_history.clear()
         self._publish_state()
         if was_running:
             self._source.start()
@@ -387,6 +405,7 @@ class MonitoringService:
             if self.is_running:
                 self._pending_geometry_profile = profile
                 return False
+            self._breathing_signal_revision += 1
             self._geometry_profile = profile
             self._pending_geometry_profile = None
             self._raw_reconstructor = RawFrameReconstructor(
@@ -394,6 +413,8 @@ class MonitoringService:
             )
             self._prime_reconstruction_reference()
             self._latest_reconstructed_frame = None
+            self._display_delta_history.clear()
+            self._display_delta_map = None
         return True
 
     def set_aeration_configuration(
@@ -413,6 +434,7 @@ class MonitoringService:
                 return
             self._roi_count = roi_count
             self._peak_detection_method = peak_detection_method
+            self._breathing_signal_revision += 1
             self._aeration = AerationProcessor(
                 parameters,
                 capacity=max(1, int(self._buffer_seconds * self._settings.sample_rate_hz)),
@@ -440,6 +462,8 @@ class MonitoringService:
         start: bool = True,
     ) -> None:
         """Atomically replace the acquisition source and reset presentation data."""
+        if isinstance(source, JSONMeasurementDataSource):
+            settings = source.reconstruction_settings(settings)
         self.stop()
         self._source = source
         self._settings = settings
@@ -542,11 +566,68 @@ class MonitoringService:
             return self._aeration.waveforms(window_sec)
 
     @property
+    def breathing_signal_revision(self) -> int:
+        """Changes when the buffer that supplies the classifier is cleared."""
+        return self._breathing_signal_revision
+
+    @property
+    def awaiting_breathing_signal(self) -> bool:
+        with self._lock:
+            return (
+                self.is_running
+                and self._settings.pathology_detection
+                and self._latest_reconstructed_frame is None
+                and self._stream_state_locked() != "lost"
+            )
+
+    def read_breathing_signal(self) -> tuple[np.ndarray, float, datetime, datetime] | None:
+        """Read the recent global curve with its sampling rate and source timestamps."""
+        with self._lock:
+            frame = self._latest_reconstructed_frame
+            if (
+                frame is None
+                or not self._settings.pathology_detection
+                or self._stream_state_locked() in {"empty", "lost"}
+            ):
+                return None
+            values = self._aeration.global_waveform(DISPLAY_WINDOW_SEC)
+            if not values.size:
+                return None
+            rate = self._aeration.parameters.sample_rate_hz
+            end = frame.timestamp_utc
+            start = end - timedelta(seconds=(values.size - 1) / rate)
+            return values, rate, start, end
+
+    @property
     def latest_delta_map(self) -> ReconstructionMap | None:
         """Read just the immutable map needed to latch a hidden widget's scale."""
         with self._lock:
             frame = self._latest_reconstructed_frame
             return frame.reconstructed_delta_z if frame is not None else None
+
+    def read_lung_maps(
+        self,
+    ) -> tuple[GeometryProfile, ReconstructionMap | None, ReconstructionMap | None]:
+        """Read the temporally averaged ΔZ and latest σ for display."""
+        with self._lock:
+            frame = self._latest_reconstructed_frame
+            if frame is None:
+                return self._geometry_profile, None, None
+
+            if self._display_delta_map is None:
+                if len(self._display_delta_history) < 2:
+                    self._display_delta_map = frame.reconstructed_delta_z
+                else:
+                    mean = np.mean(
+                        [sample.reconstructed_delta_z for sample in self._display_delta_history],
+                        axis=0,
+                    )
+                    self._display_delta_map = tuple(map(tuple, mean.tolist()))
+            return (
+                self._geometry_profile,
+                self._display_delta_map,
+                frame.absolute_conductivity,
+            )
 
     def configure_aeration_analysis(
         self, *, window_seconds: float, cycle_count: int | None = None
@@ -762,8 +843,8 @@ class MonitoringService:
         self._pipeline.start()
 
     def _reset_buffers(self) -> None:
-        capacity = max(1, int(self._buffer_seconds * self._settings.sample_rate_hz))
         with self._lock:
+            self._breathing_signal_revision += 1
             if self._pending_geometry_profile is not None and not self.is_running:
                 self._geometry_profile = self._pending_geometry_profile
                 self._pending_geometry_profile = None
@@ -776,6 +857,8 @@ class MonitoringService:
             self._prime_reconstruction_reference()
             self._latest_frame = None
             self._latest_reconstructed_frame = None
+            self._display_delta_history.clear()
+            self._display_delta_map = None
             self._last_frame_monotonic = None
 
     def _prime_reconstruction_reference(self) -> None:
@@ -786,6 +869,26 @@ class MonitoringService:
     def _stop_pipeline(self) -> None:
         if self._pipeline is not None:
             self._pipeline.stop()
+
+    def _remember_delta_for_display(self, frame: EITFrame) -> None:
+        history = self._display_delta_history
+        if history:
+            previous = history[-1]
+            previous_map = previous.reconstructed_delta_z
+            delta = frame.reconstructed_delta_z
+            if (
+                frame.sequence_number != previous.sequence_number + 1
+                or frame.timestamp_utc < previous.timestamp_utc
+                or frame.belt_index != previous.belt_index
+                or frame.quality is not previous.quality
+                or len(delta) != len(previous_map)
+                or len(delta[0]) != len(previous_map[0])
+            ):
+                history.clear()
+        while history and frame.timestamp_utc - history[0].timestamp_utc > _DISPLAY_DELTA_SPAN:
+            history.popleft()
+        history.append(frame)
+        self._display_delta_map = None
 
     def _accept_frame(self, frame: SourceFrame) -> None:
         trend_sample = None
@@ -810,6 +913,7 @@ class MonitoringService:
                     ) from exc
             if reconstructed is not None:
                 self._latest_reconstructed_frame = reconstructed
+                self._remember_delta_for_display(reconstructed)
                 self._peep.process(
                     reconstructed.reconstructed_delta_z,
                     reconstructed.global_impedance,

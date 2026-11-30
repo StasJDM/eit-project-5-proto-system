@@ -8,14 +8,17 @@ visually consistent with the monitor UI.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
-from PySide6.QtCore import Qt, QRectF, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtCore import Qt, QRectF, QTimer, Signal
+from PySide6.QtGui import (
+    QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+)
 from PySide6.QtWidgets import QWidget
 
 from ..i18n import i18n, t
 from ..color_maps import DEFAULT_COLOR_MAP_ID, resolve_color_map
+from ..domain import ReconstructionMap
 from ..styles import C
 from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
@@ -25,6 +28,8 @@ _THORAX_CONTOUR_MAX_WIDTH = 5.0
 _ORIENTATION_FONT_COMPACT_PX = 15
 _ORIENTATION_FONT_MIN_PX = 20
 _ORIENTATION_FONT_MAX_PX = 28
+# Check for new frames more often than the 25 Hz source produces them.
+_LIVE_MAP_POLL_MS = 10
 
 
 class LungVizWidget(QWidget):
@@ -34,12 +39,12 @@ class LungVizWidget(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(150, 150)
+        self.setMinimumSize(180, 150)
         self._phase = 0.0
         self._roi_vals: tuple[float, ...] = (0.0,) * 8
         self._delta_reconstruction: tuple[tuple[float, ...], ...] | None = None
         self._absolute_conductivity: tuple[tuple[float, ...], ...] | None = None
-        self._display_mode = "absolute"
+        self._display_mode = "delta"
         self._color_limit: float | None = None
         self._two_color_visualization = True
         self._color_map_id = DEFAULT_COLOR_MAP_ID
@@ -53,6 +58,13 @@ class LungVizWidget(QWidget):
         self._image = QImage()
         self._rendered_element_count = 0
         self._section_profile = geometry_profile("adult_ellipse")
+        self._read_maps: Callable[
+            [], tuple[GeometryProfile, ReconstructionMap | None, ReconstructionMap | None]
+        ] | None = None
+        self._map_timer = QTimer(self)
+        self._map_timer.setTimerType(Qt.PreciseTimer)
+        self._map_timer.setInterval(_LIVE_MAP_POLL_MS)
+        self._map_timer.timeout.connect(self._refresh_live_maps)
         self._fullscreen_activation_enabled = False
         self._update_tooltip()
         i18n.language_changed.connect(self._on_language_changed)
@@ -106,10 +118,12 @@ class LungVizWidget(QWidget):
         self._update_tooltip()
 
     def _update_tooltip(self) -> None:
-        tooltip = t("lung_reconstruction_tooltip")
-        if self._fullscreen_activation_enabled:
-            tooltip += "\n" + t("lung_fullscreen_open_tooltip")
-        self.setToolTip(tooltip)
+        key = (
+            "lung_fullscreen_open_tooltip"
+            if self._fullscreen_activation_enabled
+            else "lung_reconstruction_tooltip"
+        )
+        self.setToolTip(t(key))
 
     @property
     def color_map_id(self) -> str:
@@ -148,6 +162,35 @@ class LungVizWidget(QWidget):
         self._geometry_key = self._image_key = None
         self.update()
 
+    def follow_live_maps(
+        self,
+        read_maps: Callable[
+            [], tuple[GeometryProfile, ReconstructionMap | None, ReconstructionMap | None]
+        ],
+    ) -> None:
+        self._read_maps = read_maps
+        if self.isVisible():
+            self._refresh_live_maps()
+            self._map_timer.start()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._read_maps is not None:
+            self._refresh_live_maps()
+            self._map_timer.start()
+
+    def hideEvent(self, event) -> None:
+        self._map_timer.stop()
+        super().hideEvent(event)
+
+    def _refresh_live_maps(self) -> None:
+        if self._read_maps is None:
+            return
+        profile, delta, absolute = self._read_maps()
+        self.set_section_profile(profile)
+        if self._update_maps(delta, absolute):
+            self.update()
+
     def _profile_extent(self) -> float:
         extent = 0.0
         for index in range(128):
@@ -181,16 +224,43 @@ class LungVizWidget(QWidget):
         reconstruction_map: Sequence[Sequence[float]] | None = None,
         absolute_conductivity_map: Sequence[Sequence[float]] | None = None,
     ) -> None:
+        previous_roi_count = len(self._roi_vals)
         self._phase = max(0.0, min(1.0, phase)) if phase is not None else 0.0
         self._roi_vals = tuple(
             float(value) if value is not None else 0.0 for value in roi_vals
         )
+        if self._read_maps is None:
+            map_changed = self._update_maps(reconstruction_map, absolute_conductivity_map)
+        else:
+            # A live widget gets its display maps from the frame timer.
+            self.observe_delta_scale(reconstruction_map, absolute_conductivity_map is not None)
+            map_changed = False
+        if map_changed or len(self._roi_vals) != previous_roi_count:
+            self.update()
+
+    def _update_maps(
+        self,
+        reconstruction_map: Sequence[Sequence[float]] | None,
+        absolute_conductivity_map: Sequence[Sequence[float]] | None,
+    ) -> bool:
+        if (reconstruction_map is self._delta_reconstruction
+                and absolute_conductivity_map is self._absolute_conductivity):
+            if reconstruction_map is None and absolute_conductivity_map is None:
+                self._color_limit = None
+            return False
+        previous_map = self._displayed_map()
+        previous_mode = self.display_mode
+        previous_limit = self._color_limit
         if reconstruction_map is not self._delta_reconstruction:
             self._delta_reconstruction = self._validated_map(reconstruction_map)
         if absolute_conductivity_map is not self._absolute_conductivity:
             self._absolute_conductivity = self._validated_map(absolute_conductivity_map)
         self.observe_delta_scale(self._delta_reconstruction, self._absolute_conductivity is not None)
-        self.update()
+        return (
+            previous_map is not self._displayed_map()
+            or previous_mode != self.display_mode
+            or previous_limit != self._color_limit
+        )
 
     def observe_delta_scale(self, delta_map, has_absolute=False) -> None:
         """Latch the first nonzero delta range even while this view is hidden."""
@@ -284,38 +354,49 @@ class LungVizWidget(QWidget):
         painter.fillRect(self.rect(), QColor(C["bg_panel"]))
 
         compact = self.width() < 190 or self.height() < 190
-        title_h = 22 if compact else 30
         roi_label_gutter = 42 if compact else 54
         roi_line_extension = 7 if compact else 10
         outer_side_margin = 4 if compact else 8
         side_reserve = roi_label_gutter + roi_line_extension + outer_side_margin
-        estimated_map_width = max(1, self.width() - 2 * side_reserve)
+        absolute = self._effective_display_mode() == "absolute"
+        legend_font = QFont("Arial")
+        legend_font.setPixelSize(12 if compact else 14)
+        legend_metrics = QFontMetricsF(legend_font, painter.device())
+        legend_width = math.ceil(max(
+            legend_metrics.boundingRect("σ−").width(),
+            legend_metrics.boundingRect("σ+").width(),
+            9,
+        )) + 4
+        legend_reserve = legend_width + 6
+        estimated_map_width = max(1, self.width() - 2 * side_reserve - legend_reserve)
         landmark_font_size = self._orientation_font_size(
             estimated_map_width,
             compact,
         )
         landmark_box_size = landmark_font_size + (7 if compact else 9)
         top_landmark_h = landmark_box_size + 8
-        bottom_h = landmark_box_size + (27 if compact else 34)
+        bottom_h = landmark_box_size + (22 if compact else 24)
 
         painter.setPen(QColor(C["text_dim"]))
         painter.setFont(QFont("Arial", 10 if compact else 13, QFont.Bold))
-        painter.drawText(
-            0, 0, self.width(), title_h,
-            Qt.AlignCenter,
-            t(
-                "lung_absolute_conductivity_map"
-                if self._effective_display_mode() == "absolute"
-                else "lung_reconstruction_map"
-            ),
+        title = t(
+            "lung_absolute_conductivity_map" if absolute else "lung_reconstruction_map"
         )
+        title_rect = QRectF(4, 0, self.width() - 8, self.height())
+        title_flags = Qt.AlignCenter | Qt.TextWordWrap
+        title_h = max(
+            22 if compact else 30,
+            math.ceil(painter.boundingRect(title_rect, title_flags, title).height()) + 4,
+        )
+        title_rect.setHeight(title_h)
+        painter.drawText(title_rect, title_flags, title)
 
         available_h = max(
             1,
             self.height() - title_h - top_landmark_h - bottom_h,
         )
-        map_size = max(1, min(self.width() - 2 * side_reserve, available_h))
-        map_left = (self.width() - map_size) // 2
+        map_size = min(estimated_map_width, available_h)
+        map_left = (self.width() + legend_reserve - map_size) // 2
         map_top = title_h + top_landmark_h + (available_h - map_size) // 2
         map_rect = QRectF(map_left, map_top, map_size, map_size)
 
@@ -333,7 +414,17 @@ class LungVizWidget(QWidget):
         )
         self._draw_orientation(painter, map_rect, compact)
         self._draw_patient_table(painter, map_rect, compact)
-        self._draw_legend(painter, map_rect, compact)
+        legend_height = min(180.0, max(32.0, map_size * 0.8))
+        legend_area = QRectF(
+            map_left - side_reserve - legend_reserve,
+            map_rect.center().y() - legend_height / 2,
+            legend_width,
+            legend_height,
+        )
+        self._draw_legend(
+            painter, legend_area, legend_font, math.ceil(legend_metrics.height()),
+            absolute,
+        )
 
     def _draw_map(self, painter: QPainter, rect: QRectF) -> None:
         self._rendered_element_count = 0
@@ -600,14 +691,10 @@ class LungVizWidget(QWidget):
         painter.restore()
 
     def _patient_table_rect(self, rect: QRectF, compact: bool) -> QRectF:
-        legend_y = self.height() - (10 if compact else 16)
         font_size = self._orientation_font_size(rect.width(), compact)
         box_size = font_size + (7 if compact else 9)
         thickness = 5.0 if compact else 7.0
         top = rect.bottom() + 4 + box_size + 4
-        top = min(top, legend_y - thickness - 3)
-        if top <= rect.bottom() + 4:
-            return QRectF()
         width = min(360.0, rect.width() * 0.78)
         return QRectF(
             rect.center().x() - width / 2,
@@ -634,31 +721,30 @@ class LungVizWidget(QWidget):
         painter.drawRoundedRect(table, radius, radius)
         painter.restore()
 
-    def _draw_legend(self, painter: QPainter, rect: QRectF, compact: bool) -> None:
-        legend_w = min(rect.width() * 0.62, 150.0)
-        legend_h = 5.0 if compact else 7.0
-        legend_x = rect.center().x() - legend_w / 2
-        legend_y = self.height() - (10 if compact else 16)
-        steps = max(12, int(legend_w))
-        painter.setPen(Qt.NoPen)
-        for index in range(steps):
-            fraction = index / max(steps - 1, 1)
-            if self._effective_display_mode() == "absolute":
-                value = math.exp(-1.5 + 3.0 * fraction)
-            else:
-                value = (-1.0 + 2.0 * fraction) * (self._color_limit or 1e-9)
-            painter.setBrush(self._element_color(value))
-            painter.drawRect(QRectF(
-                legend_x + legend_w * index / steps,
-                legend_y,
-                legend_w / steps + 0.5,
-                legend_h,
-            ))
-        painter.setPen(QColor(C["text_lo"]))
-        painter.setFont(QFont("Arial", 7 if compact else 8))
-        left_label = "σ−" if self._effective_display_mode() == "absolute" else "−"
-        right_label = "σ+" if self._effective_display_mode() == "absolute" else "+"
-        painter.drawText(QRectF(legend_x - 24, legend_y - 5, 22, 14), Qt.AlignRight, left_label)
+    def _draw_legend(
+        self,
+        painter: QPainter,
+        area: QRectF,
+        font: QFont,
+        label_height: float,
+        absolute: bool,
+    ) -> None:
+        center_x = area.center().x()
+        bar = QRectF(center_x - 4.5, area.top(), 9.0, area.height())
+        gradient = QLinearGradient(center_x, bar.bottom(), center_x, bar.top())
+        limit = self._color_limit or 1e-9
+        stops = (math.exp(-1.5), 1.0, math.exp(1.5)) if absolute else (-limit, 0.0, limit)
+        for position, value in zip((0.0, 0.5, 1.0), stops):
+            gradient.setColorAt(position, self._element_color(value))
+        painter.fillRect(bar, gradient)
+        painter.setPen(QColor(C["text"]))
+        painter.setFont(font)
+        low_label, high_label = ("σ−", "σ+") if absolute else ("−", "+")
         painter.drawText(
-            QRectF(legend_x + legend_w + 2, legend_y - 5, 22, 14), Qt.AlignLeft, right_label
+            QRectF(area.left(), bar.top() - label_height - 3, area.width(), label_height),
+            Qt.AlignCenter, high_label,
+        )
+        painter.drawText(
+            QRectF(area.left(), bar.bottom() + 3, area.width(), label_height),
+            Qt.AlignCenter, low_label,
         )

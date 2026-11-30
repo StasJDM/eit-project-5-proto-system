@@ -20,7 +20,10 @@ from ..i18n import t, i18n
 from ..session_timers import SessionTimers
 from ..widgets.duration_counters import DurationCounterBar
 from ..widgets.chart_zoom import attach_chart_zoom
-from ..application import ElectrodeQualityService, StudyLifecycleError
+from ..application import (
+    DEFAULT_DISPLAY_DECIMAL_PLACES, ElectrodeQualityService, StudyLifecycleError,
+)
+from ..ui_text import format_display_number
 from ..domain import CalibrationStatus
 
 _EMPTY_SIGNAL: list[float] = [0.0] * 16
@@ -209,6 +212,7 @@ class DebugScreen(QWidget):
     ):
         super().__init__(parent)
         self._quality_service = quality_service
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self.setStyleSheet(f"background-color:{C['bg_main']};")
 
         outer = QVBoxLayout(self)
@@ -324,6 +328,9 @@ class DebugScreen(QWidget):
         for key, lbl in self._legend_lbls:
             lbl.setText(t(key))
 
+    def set_decimal_places(self, decimal_places: int) -> None:
+        self._display_decimal_places = decimal_places
+
     def refresh_quality(self) -> None:
         if self._quality_service is None:
             return
@@ -331,7 +338,9 @@ class DebugScreen(QWidget):
         levels = [0.0 if item.level is None else item.level for item in snapshot.contacts]
         self._diagram.set_signals(levels)
         self._chart.set_signals(levels)
-        percent = round(snapshot.usable_measurement_ratio * 100)
+        percent = format_display_number(
+            snapshot.usable_measurement_ratio * 100, self._display_decimal_places,
+        )
         key = "sq_status_ready" if snapshot.start_allowed else "sq_status_blocked"
         self._quality_status.setText(t(key).format(percent=percent))
 

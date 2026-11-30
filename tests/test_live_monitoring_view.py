@@ -1,6 +1,10 @@
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 
@@ -8,16 +12,23 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtTest import QTest
+from PySide6.QtCore import QPoint, QRectF, Qt
+from PySide6.QtTest import QSignalSpy, QTest
 
 from app.application import (
     EngineeringSettings, EngineeringSettingsService, EventBus, MonitoringService,
     MonitoringSnapshot, MonitoringView,
 )
-from app.data_sources import SimulationDataSource
-from app.domain import DataQuality
+from app.application.peep import PeepResult
+from app.config import AppConfig
+from app.data_sources import SimulationDataSource, create_data_source
+from app.domain import DataQuality, EITFrame
+from app.reconstruction.geometry import geometry_profile
+from app.screens.analysis_screen import AnalysisScreen
+from app.screens.express_monitoring_screen import ExpressMonitoringScreen
 from app.screens.main_screen import MainScreen
+from app.screens.peep_screen import PeepScreen
+from app.screens.trends_screen import TrendsScreen
 from app.widgets.lung_viz import LungVizWidget
 from app.widgets.waveform_panel import (
     RegionalWaveformPanel, WaveformPanel, _relative_markers,
@@ -88,6 +99,10 @@ class LiveMonitoringViewTest(unittest.TestCase):
                 frozen.snapshot.reconstruction_map,
                 frozen_again.snapshot.reconstruction_map,
             )
+            _, delta, absolute = service.read_lung_maps()
+            self.assertIsNotNone(delta)
+            self.assertIs(delta, service.read_lung_maps()[1])
+            self.assertIs(absolute, frozen.snapshot.absolute_conductivity_map)
 
             service.stop()
             cleared = service.read_view(window_sec=2.0)
@@ -95,6 +110,42 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.assertEqual(cleared.snapshot.quality, DataQuality.UNAVAILABLE)
             self.assertEqual(cleared.waveforms["global"].size, 0)
             self.assertIsNone(cleared.snapshot.reconstruction_map)
+            self.assertEqual(service.read_lung_maps()[1:], (None, None))
+        finally:
+            service.stop()
+
+    def test_delta_display_averages_recent_frames_and_restarts_after_a_gap(self):
+        service = MonitoringService(SimulationDataSource(seed=19), EventBus())
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        def accept_sample(number, offset_ms, value):
+            frame = EITFrame(
+                sequence_number=number,
+                timestamp_utc=start + timedelta(milliseconds=offset_ms),
+                belt_index=0,
+                global_impedance=value,
+                roi_impedance=(value,) * 8,
+                reconstructed_delta_z=((value, -value),),
+                absolute_conductivity=((value, value),),
+                quality=DataQuality.VALID,
+                simulated=True,
+            )
+            service._accept_frame(frame)
+            return frame
+
+        try:
+            for number in range(6):
+                frame = accept_sample(number, number * 40, float(number))
+            _, delta, absolute = service.read_lung_maps()
+            self.assertEqual(delta, ((3.0, -3.0),))
+            self.assertIs(delta, service.read_lung_maps()[1])
+            self.assertIs(absolute, frame.absolute_conductivity)
+            self.assertIs(service.snapshot.reconstruction_map, frame.reconstructed_delta_z)
+
+            frame = accept_sample(6, 600, 20.0)
+            self.assertIs(service.read_lung_maps()[1], frame.reconstructed_delta_z)
+            frame = accept_sample(8, 680, 30.0)
+            self.assertIs(service.read_lung_maps()[1], frame.reconstructed_delta_z)
         finally:
             service.stop()
 
@@ -122,6 +173,9 @@ class LiveMonitoringViewTest(unittest.TestCase):
         screen = MainScreen(monitoring, display_window_sec=12.5)
         try:
             self.assertEqual(monitoring.requested_windows, [12.5])
+            bar = screen.waves.monitoring_moment_bar
+            self.assertFalse(bar.isHidden())
+            self.assertEqual(bar.height(), 18)
             self.assertIn("качество в норме", screen._quality_banner.text())
             self.assertNotIn("источник сообщил низкое качество", screen._quality_banner.toolTip())
             self.assertNotIn("source_quality_degraded", screen._quality_banner.toolTip())
@@ -143,6 +197,127 @@ class LiveMonitoringViewTest(unittest.TestCase):
             settings.save(EngineeringSettings(graph_display_period_seconds=90))
             screen._on_paint()
             self.assertEqual(monitoring.requested_windows[-1], 90.0)
+        finally:
+            screen.close()
+
+    def test_one_decimal_setting_applies_across_monitoring_and_trends(self):
+        signal = np.array([0.0, 1.0, 0.0])
+        snapshot = MonitoringSnapshot(
+            rr=15.126, t_pct=100.0, r_pct=57.1259, l_pct=42.8741,
+            roi_pct=(12.1789,) * 8, tvi=-0.0001, peep=PeepResult(fls_percent=61.2345),
+        )
+        monitoring = StaticMonitoring(MonitoringView(
+            snapshot=snapshot,
+            waveforms={"time": signal, "global": signal, "rois": [signal] * 8},
+        ))
+        settings = EngineeringSettingsService(MemorySettingsRepository(), EventBus())
+        main = MainScreen(monitoring, engineering_settings=settings)
+        express = ExpressMonitoringScreen(monitoring, engineering_settings=settings)
+        analysis = AnalysisScreen(monitoring, engineering_settings=settings)
+        peep = PeepScreen(monitoring, engineering_settings=settings)
+        trends = TrendsScreen(monitoring, engineering_settings=settings)
+        try:
+            settings.save(EngineeringSettings(display_decimal_places=3))
+            for screen in (main, express, analysis, peep):
+                screen._on_paint()
+
+            self.assertEqual(main.left.box_rr._lbl_val.text(), "15.126")
+            self.assertEqual(main.left.box_tvi._lbl_val.text(), "0.000")
+            self.assertEqual(main.waves.rows_r[0].lbl_pct.text(), "12.179")
+            self.assertEqual(express.metric_rr.value.text(), "15.126")
+            self.assertEqual(analysis._global_tab._left.bx_rr._v.text(), "15.126")
+            self.assertEqual(peep._tab.bx_fls._v.text(), "61.234")
+
+            analysis._switch_tab(1)
+            analysis._on_paint()
+            self.assertEqual(analysis._reg_tab.bx_r._v.text(), "57.126")
+
+            table = trends.tab_global.table
+            table.set_series([np.array([15.126]) for _ in table.metrics], [0.0], (0.0, 1.0))
+            self.assertEqual(table.item(0, 0).text(), "15.126")
+            self.assertEqual(table.item(0, 0).data(Qt.UserRole), 15.126)
+            self.assertEqual(snapshot.rr, 15.126)
+        finally:
+            for screen in (main, express, analysis, peep, trends):
+                screen.close()
+
+    def test_main_screen_time_strip_is_passive_during_looping_playback(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        recording = Path(directory.name) / "loop.csv"
+        recording.write_text(
+            "\n".join(";".join([str(value)] * 208) for value in (0.1, 0.2, 0.3, 0.4)),
+            encoding="utf-8",
+        )
+        source = create_data_source(AppConfig.from_env({"EIT_FROMFILE_PATH": str(recording)}))
+        monitoring = MonitoringService(source, EventBus())
+        screen = MainScreen(monitoring)
+        try:
+            screen.resize(1280, 800)
+            screen.show()
+            monitoring.start()
+            monitoring.prime(len(source.recording.frames) + 1)
+            monitoring.suspend()
+            self.app.processEvents()
+            screen._on_paint()
+            bar = screen.waves.monitoring_moment_bar
+            y = bar.height() // 2
+            self.assertTrue(bar.isVisible())
+            self.assertEqual(bar.height(), 18)
+            self.assertIsNotNone(bar.current_seconds)
+            position = source.position_seconds
+            self.assertGreater(position, source.duration_seconds)
+
+            QTest.mouseClick(bar, Qt.LeftButton, pos=QPoint(3, y))
+            QTest.mousePress(bar, Qt.LeftButton, pos=QPoint(bar.width() - 12, y))
+            QTest.mouseMove(bar, QPoint(3, y))
+            QTest.mouseRelease(bar, Qt.LeftButton, pos=QPoint(3, y))
+
+            self.assertEqual(source.position_seconds, position)
+            self.assertFalse(monitoring.is_running)
+        finally:
+            monitoring.stop()
+            screen.close()
+
+    def test_visible_lung_map_refreshes_between_monitoring_view_reads(self):
+        monitoring = StaticMonitoring(MonitoringView(
+            snapshot=MonitoringSnapshot(),
+            waveforms={"time": [], "global": [], "rois": [[] for _ in range(8)]},
+        ))
+        profile = geometry_profile("adult_ellipse")
+        monitoring.read_lung_maps = Mock(return_value=(profile, None, None))
+        screen = MainScreen(monitoring)
+        screen._paint_timer.stop()
+        screen.show()
+        widget = screen.left.lung_viz
+        try:
+            reads = len(monitoring.requested_windows)
+            timer = QSignalSpy(widget._map_timer.timeout)
+            delta, absolute = ((1.0, -1.0),), ((0.5, 1.5),)
+            monitoring.read_lung_maps.return_value = (profile, delta, absolute)
+            self.assertTrue(timer.wait(500))
+            self.assertIs(widget._displayed_map(), delta)
+            self.assertEqual(len(monitoring.requested_windows), reads)
+            # The regular snapshot still carries the original, unsmoothed map.
+            monitoring.view = MonitoringView(
+                snapshot=MonitoringSnapshot(reconstruction_map=((10.0, -10.0),)),
+                waveforms=monitoring.view.waveforms,
+            )
+            screen._on_paint()
+            self.assertIs(widget._displayed_map(), delta)
+
+            widget.hide()
+            monitoring.read_lung_maps.reset_mock()
+            self.assertFalse(widget._map_timer.isActive())
+            QTest.qWait(40)
+            monitoring.read_lung_maps.assert_not_called()
+
+            # The first visible paint uses the current frame when re-enabled.
+            next_delta = ((2.0, -2.0),)
+            monitoring.read_lung_maps.return_value = (profile, next_delta, absolute)
+            widget.show()
+            self.assertIs(widget._displayed_map(), next_delta)
+            self.assertEqual(widget.delta_color_limit, 1.0)
         finally:
             screen.close()
 
@@ -170,7 +345,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
         widget.render(image)
         try:
             self.assertEqual(widget.reconstruction_shape, (64, 64))
-            self.assertEqual(widget.display_mode, "absolute")
+            self.assertEqual(widget.display_mode, "delta")
             self.assertTrue(widget.patient_left_is_screen_left)
             self.assertEqual(widget.delta_color_limit, fixed_limit)
             self.assertGreater(widget.rendered_element_count, 64 * 64 // 2)
@@ -185,6 +360,8 @@ class LiveMonitoringViewTest(unittest.TestCase):
                 ),
             )
             self.assertFalse(image.isNull())
+            QTest.mouseClick(widget, Qt.LeftButton)
+            self.assertEqual(widget.display_mode, "absolute")
             QTest.mouseClick(widget, Qt.LeftButton)
             self.assertEqual(widget.display_mode, "delta")
         finally:
@@ -270,6 +447,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.app.processEvents()
 
             bar = panel.monitoring_moment_bar
+            self.assertEqual(bar.height(), 38)
             self.assertEqual(bar.start_seconds, 65.0)
             self.assertEqual(bar.current_seconds, 67.0)
             image = bar.grab().toImage()

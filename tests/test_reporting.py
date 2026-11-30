@@ -72,6 +72,9 @@ class ReportingTest(unittest.TestCase):
         ))
         self.assertEqual(self.repositories.reports.get(report.id).snapshot_json, original)
         self.assertNotIn("Позднее событие", self.service.render_text(report.id))
+        preview = self.service.render_text(report.id, format_number=lambda value: f"{value:.2f}")
+        self.assertIn("RR: 16.00", preview)
+        self.assertIn("R/L: 1.50", preview)
 
     def test_period_is_validated_against_session(self):
         with self.assertRaises(ReportError):

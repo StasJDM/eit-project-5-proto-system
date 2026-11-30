@@ -42,6 +42,7 @@
 | **Верхняя панель (HeaderBar)** | | | | |
 | `hdr_adult` | 👤 Взрослый | 👤 Adult | 👤 成人 | 👤 Người lớn |
 | `hdr_alarm` | ⚠  СИГНАЛ ТРЕВОГИ | ⚠  ALARM | ⚠  警报 | ⚠  BÁO ĐỘNG |
+| `hdr_breath_identifying` | Идентификация типа дыхания в процессе | Identifying breathing type | 正在识别呼吸类型 | Đang xác định kiểu thở |
 | `hdr_breath_normal` | ТИП ДЫХАНИЯ: НОРМАЛЬНОЕ | BREATHING TYPE: NORMAL | 呼吸类型：正常 | LOẠI THỞ: BÌNH THƯỜNG |
 | `hdr_child` | 🧒 Ребёнок | 🧒 Child | 🧒 儿童 | 🧒 Trẻ em |
 | `hdr_live` | ЭФИР | LIVE | 实时 | TRỰC TIẾP |
@@ -63,7 +64,7 @@
 | **Визуализация лёгких (LungVizWidget)** | | | | |
 | `lung_breath_cycle` | Дыхательный цикл | Breathing cycle | 呼吸周期 | Chu kỳ thở |
 | `lung_reconstruction_map` | Карта реконструкции ΔZ | Reconstructed ΔZ map | 重建 ΔZ 图 | Bản đồ tái tạo ΔZ |
-| `lung_reconstruction_tooltip` | Каждая ячейка соответствует одному элементу реконструкции | Each cell represents one reconstruction element | 每个单元格对应一个重建元素 | Mỗi ô tương ứng với một phần tử tái tạo |
+| `lung_reconstruction_tooltip` | Нажмите на карту, чтобы переключиться между ΔZ и относительной проводимостью σ. | Tap the map to switch between ΔZ and relative conductivity σ. | 点击图像可在 ΔZ 和相对电导率 σ 之间切换。 | Chạm vào bản đồ để chuyển đổi giữa ΔZ và độ dẫn điện tương đối σ. |
 | `lung_fullscreen_open_tooltip` | Нажмите, чтобы развернуть на всё окно | Tap to expand to the whole window | 点击展开至整个窗口 | Chạm để mở rộng ra toàn cửa sổ |
 | `lung_fullscreen_close` | Закрыть развёрнутый просмотр | Close expanded view | 关闭展开视图 | Đóng chế độ xem mở rộng |
 | **Панель кривых (WaveformPanel)** | | | | |
@@ -347,6 +348,7 @@
 | **Экран «Системная информация»** | | | | |
 | `sys_device_id` | ID устройства: | Device ID: | 设备ID: | ID thiết bị: |
 | `sys_element_main_mvi` | Отображать MVi | Show MVi | 显示 MVi | Hiển thị MVi |
+| `sys_element_main_breathing_type` | Тип дыхания в верхней панели | Breathing type in status bar | 状态栏中的呼吸类型 | Loại thở trên thanh trạng thái |
 | `sys_engineering_graph_period` | Период отображения данных на графиках: | Data display period on charts: | 图表数据的显示时段： | Khoảng thời gian hiển thị dữ liệu trên biểu đồ: |
 | `sys_engineering_graph_period_value` | {seconds} с | {seconds} s | {seconds} 秒 | {seconds} giây |
 | `sys_engineering_tab_appearance` | Внешний вид | Appearance | 外观 | Giao diện |

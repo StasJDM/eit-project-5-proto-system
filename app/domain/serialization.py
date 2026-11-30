@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Any, TypeAlias
 from uuid import UUID
 
+from ..measurement_patterns import ADJACENT_PATTERN
 from .models import (
     CURRENT_FORMAT_VERSION,
     AcquisitionSettings,
@@ -60,6 +61,7 @@ def serialize_model(model: DomainModel) -> dict[str, Any]:
             "sample_rate_hz": model.sample_rate_hz,
             "electrode_order": model.electrode_order,
             "measurement_sequence": model.measurement_sequence,
+            "measurement_pattern": model.measurement_pattern,
             "two_color_visualization": model.two_color_visualization,
             "color_map_id": model.color_map_id,
             "custom_color_low": model.custom_color_low,
@@ -250,6 +252,7 @@ def deserialize_model(data: dict[str, Any]) -> DomainModel:
             sample_rate_hz=_number(data, "sample_rate_hz"),
             electrode_order=data.get("electrode_order", "right_ccw"),
             measurement_sequence=data.get("measurement_sequence", "adjacent_fixed"),
+            measurement_pattern=data.get("measurement_pattern", ADJACENT_PATTERN),
             two_color_visualization=data.get("two_color_visualization", True),
             color_map_id=data.get("color_map_id", "medical_blue_amber"),
             custom_color_low=data.get("custom_color_low", "#29b6d1"),

@@ -3,6 +3,7 @@ import zipfile
 import json
 import time
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,6 +14,7 @@ from app.config import AppConfig, DataMode
 from app.container import ApplicationContainer
 from app.data_sources import RawMeasurementFrame
 from app.domain import DataQuality, EITFrame, Patient
+from app.measurement_patterns import DISJOINT_ADJACENT_16_PROTOCOL_ID
 from app.storage import (
     AcquisitionRecordingStore,
     InsufficientDiskSpaceError,
@@ -84,6 +86,22 @@ class AcquisitionRecordingTest(unittest.TestCase):
                 writer.append(item)
             writer.close()
             self.assertEqual(store.load(study_id, session_id), expected)
+
+    def test_native_disjoint_recording_preserves_channels_and_rejects_protocol_change(self):
+        with TemporaryDirectory() as directory:
+            store = AcquisitionRecordingStore(directory, simulated=False, minimum_free_bytes=0)
+            ids = uuid4(), uuid4()
+            writer = store.open_writer(*ids, frame_rate_hz=25.0)
+            native = replace(
+                raw_frame(0),
+                channel_values=tuple(map(float, range(56))),
+                protocol_id=DISJOINT_ADJACENT_16_PROTOCOL_ID,
+            )
+            writer.append(native)
+            with self.assertRaisesRegex(RecordingError, "protocol changed"):
+                writer.append(raw_frame(1))
+            writer.close()
+            self.assertEqual(store.load(*ids), (native,))
 
     def test_recorded_block_extracts_each_required_array_once(self):
         with TemporaryDirectory() as directory:

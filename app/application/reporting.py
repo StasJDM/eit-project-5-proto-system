@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timezone
 import hashlib
@@ -107,7 +108,13 @@ class MedicalReportService:
             raise ReportError("report snapshot is unavailable")
         return json.loads(value.snapshot_json)
 
-    def render_text(self, report: Report | UUID) -> str:
+    def render_text(
+        self,
+        report: Report | UUID,
+        *,
+        format_number: Callable[[float | None], str] | None = None,
+    ) -> str:
+        display = format_number or _display
         snapshot = self.snapshot(report)
         patient = snapshot["patient"]
         summary = snapshot["summary"]
@@ -121,11 +128,11 @@ class MedicalReportService:
             f"Период: {snapshot['period_start_utc']} — {snapshot['period_end_utc']}",
             "",
             "Показатели:",
-            f"RR: {_display(summary.get('respiratory_rate_bpm_mean'))} вд/мин",
-            f"Глобальная аэрация: {_display(summary.get('global_value_mean'))} а.е.",
-            f"R/L: {_display(summary.get('right_left_ratio'))}",
+            f"RR: {display(summary.get('respiratory_rate_bpm_mean'))} вд/мин",
+            f"Глобальная аэрация: {display(summary.get('global_value_mean'))} а.е.",
+            f"R/L: {display(summary.get('right_left_ratio'))}",
             f"Тип дыхания: {snapshot['breathing']['type']}",
-            "ROI: " + ", ".join(_display(value) for value in summary.get("roi_means", [])),
+            "ROI: " + ", ".join(display(value) for value in summary.get("roi_means", [])),
             "",
             "События:",
         ]

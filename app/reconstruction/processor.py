@@ -18,6 +18,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ..domain import AcquisitionSettings, DataQuality, EITFrame
+from ..measurement_patterns import (
+    ADJACENT_16_PROTOCOL_ID, DISJOINT_ADJACENT_16_PROTOCOL_ID,
+    DISJOINT_ADJACENT_PATTERN,
+)
 from .forward import CompleteElectrodeModel
 from .geometry import GeometryProfile, geometry_profile
 from .greit import GreitConfig, GreitReconstructor
@@ -26,9 +30,6 @@ from .protocol import MeasurementProtocol
 
 if TYPE_CHECKING:
     from ..data_sources.json_contract import RawMeasurementFrame
-
-
-ADJACENT_16_PROTOCOL_ID = "adjacent-16x13-hypothesis-v1"
 
 
 RECONSTRUCTION_ALGORITHM_VERSION = "eit-greit-fem-research-1.2.0"
@@ -47,7 +48,7 @@ class ReconstructionDiagnostics:
 
 
 class RawFrameReconstructor:
-    """Convert raw 208-channel frames to synchronized reconstructed EIT frames."""
+    """Convert raw frames to synchronized reconstructed EIT frames."""
 
     def __init__(
         self,
@@ -66,15 +67,30 @@ class RawFrameReconstructor:
         )
         self._reference_samples: list[np.ndarray] = []
         self._reference: np.ndarray | None = None
-        self._channel_weights = np.ones(208, dtype=float)
         self._absolute_center: float | None = None
         self._absolute_scale: float | None = None
         self._lock = RLock()
 
-        self._protocol = MeasurementProtocol.adjacent_16_hypothesis(
+        adjacent = MeasurementProtocol.adjacent_16_hypothesis(
             electrode_order=settings.electrode_order,
             measurement_sequence=settings.measurement_sequence,
         )
+        self._protocol = adjacent
+        self._subset_indices: np.ndarray | None = None
+        if settings.measurement_pattern == DISJOINT_ADJACENT_PATTERN:
+            self._protocol = MeasurementProtocol.disjoint_adjacent_16(
+                electrode_order=settings.electrode_order,
+            )
+            adjacent_indices = {
+                (channel.drive_pair, channel.measurement_pair): channel.index
+                for channel in adjacent.channels
+            }
+            self._subset_indices = np.asarray([
+                adjacent_indices[channel.drive_pair, channel.measurement_pair]
+                for channel in self._protocol.channels
+            ], dtype=int)
+        self._channel_count = self._protocol.expected_channel_count
+        self._channel_weights = np.ones(self._channel_count, dtype=float)
         profile = geometry or geometry_profile("adult_ellipse")
         mesh = generate_mesh(profile, self._protocol, mesh_density)
         model = CompleteElectrodeModel(
@@ -100,7 +116,7 @@ class RawFrameReconstructor:
         self._diagnostics = ReconstructionDiagnostics(
             ready=False,
             reference_frame_count=0,
-            active_channel_count=208,
+            active_channel_count=self._channel_count,
             protocol_id=self._protocol.protocol_id,
             geometry_profile_id=profile.profile_id,
         )
@@ -114,13 +130,13 @@ class RawFrameReconstructor:
         with self._lock:
             self._reference_samples.clear()
             self._reference = None
-            self._channel_weights = np.ones(208, dtype=float)
+            self._channel_weights = np.ones(self._channel_count, dtype=float)
             self._absolute_center = None
             self._absolute_scale = None
             self._diagnostics = ReconstructionDiagnostics(
                 ready=False,
                 reference_frame_count=0,
-                active_channel_count=208,
+                active_channel_count=self._channel_count,
                 protocol_id=self._protocol.protocol_id,
                 geometry_profile_id=self._model.profile.profile_id,
             )
@@ -132,19 +148,23 @@ class RawFrameReconstructor:
         """Install a deterministic reference, used by seekable JSON recordings."""
         if len(frames) < 3:
             raise ValueError("at least three frames are required for a reference")
-        samples = [
-            np.asarray(frame.channel_values, dtype=float).copy() for frame in frames
-        ]
+        samples = [self._measurement_values(frame) for frame in frames]
         with self._lock:
             self._reference_samples = samples
             self._prepare_reference()
 
-    def process(self, frame: RawMeasurementFrame) -> EITFrame | None:
-        if frame.protocol_id != ADJACENT_16_PROTOCOL_ID:
-            raise ValueError(
-                f"unsupported reconstruction protocol: {frame.protocol_id!r}"
-            )
+    def _measurement_values(self, frame: RawMeasurementFrame) -> np.ndarray:
         values = np.asarray(frame.channel_values, dtype=float)
+        if frame.protocol_id == ADJACENT_16_PROTOCOL_ID:
+            return values if self._subset_indices is None else values[self._subset_indices]
+        if frame.protocol_id == DISJOINT_ADJACENT_16_PROTOCOL_ID and self._subset_indices is not None:
+            return values
+        raise ValueError(
+            f"input protocol {frame.protocol_id!r} is incompatible with {self._protocol.protocol_id!r}"
+        )
+
+    def process(self, frame: RawMeasurementFrame) -> EITFrame | None:
+        values = self._measurement_values(frame)
         with self._lock:
             if self._reference is None:
                 self._reference_samples.append(values.copy())
@@ -152,7 +172,7 @@ class RawFrameReconstructor:
                     self._diagnostics = ReconstructionDiagnostics(
                         ready=False,
                         reference_frame_count=len(self._reference_samples),
-                        active_channel_count=208,
+                        active_channel_count=self._channel_count,
                         protocol_id=self._protocol.protocol_id,
                         geometry_profile_id=self._model.profile.profile_id,
                         reason="collecting_reference",
@@ -250,22 +270,23 @@ class RawFrameReconstructor:
 
     def _prepare_reference(self) -> None:
         samples = np.vstack(self._reference_samples)
-        self._reference = np.median(samples, axis=0)
+        reference = np.median(samples, axis=0)
         deviations = np.median(
-            np.abs(samples - self._reference[None, :]), axis=0
+            np.abs(samples - reference[None, :]), axis=0
         )
         finite_positive = deviations[np.isfinite(deviations) & (deviations > 0)]
         typical = float(np.median(finite_positive)) if finite_positive.size else 0.0
-        if typical > 0:
-            noisy = deviations > typical * 8.0
-            # Zeroing a channel weight excludes it from the inverse solution.
-            self._channel_weights = (~noisy).astype(float)
-        active = int(np.count_nonzero(self._channel_weights))
-        if active < 104:
-            # Too few measurements for a stable 16-electrode reconstruction.
+        usable = (
+            deviations <= typical * 8.0
+            if typical > 0 else np.ones(self._channel_count, dtype=bool)
+        )
+        active = int(np.count_nonzero(usable))
+        if active < self._channel_count // 2:
             raise ValueError(
-                f"insufficient usable EIT channels for reconstruction: {active}/208"
+                f"insufficient usable EIT channels for reconstruction: {active}/{self._channel_count}"
             )
+        self._reference = reference
+        self._channel_weights = usable.astype(float)
         self._diagnostics = ReconstructionDiagnostics(
             ready=True,
             reference_frame_count=len(self._reference_samples),

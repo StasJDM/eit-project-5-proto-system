@@ -21,7 +21,7 @@ Manifest заменяется атомарно через временный ф�
 - `sequence_number`, `timestamp_utc`, `belt_index`;
 - `quality`, `simulated`.
 
-Для аппаратного `RawMeasurementFrame` сохраняются 208 `channel_values`,
+Для аппаратного `RawMeasurementFrame` сохраняются 208 или 56 `channel_values`,
 `protocol_id` и `timestamp_source`. Для симуляционного `EITFrame` сохраняются
 входящие global/ROI/map значения без изменения числовой точности (`float64`).
 

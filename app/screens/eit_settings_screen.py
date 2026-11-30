@@ -500,6 +500,7 @@ class EITSettingsScreen(QWidget):
             self._diagnosis_catalog.set_classification(classification)
 
     def _settings_from_controls(self) -> AcquisitionSettings:
+        current = self._settings_service.current if self._settings_service else AcquisitionSettings()
         return AcquisitionSettings(
             injection_current_ma=self._row_current._edit.value(),
             injection_frequency_khz=self._row_freq._edit.value(),
@@ -508,6 +509,7 @@ class EITSettingsScreen(QWidget):
             sample_rate_hz=25.0,
             electrode_order=self._row_electrode_order.value(),
             measurement_sequence=self._row_measurement_sequence.value(),
+            measurement_pattern=current.measurement_pattern,
             two_color_visualization=self._grp_color._state == "a",
             color_map_id=self._color_map.value(),
             custom_color_low=self._color_map.custom_colors[0],

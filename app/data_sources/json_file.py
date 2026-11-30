@@ -1,4 +1,4 @@
-"""Read-only playback source for external 208-channel EIT recordings."""
+"""Read-only playback source for external EIT recordings."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..config import DataMode
 from ..domain import AcquisitionSettings, utc_now
+from ..measurement_patterns import DISJOINT_ADJACENT_16_PROTOCOL_ID, DISJOINT_ADJACENT_PATTERN
 from .base import (
     DataSource, DataSourceError, DataSourceState, DeviceDescriptor,
     TimestampSource,
@@ -110,13 +111,20 @@ class JSONMeasurementDataSource(DataSource):
 
     @property
     def suggested_settings(self) -> AcquisitionSettings:
-        return AcquisitionSettings(
+        return self.reconstruction_settings(AcquisitionSettings(
             injection_current_ma=self.recording.excitation_current_ma or 5.0,
             injection_frequency_khz=self.recording.excitation_frequency_khz or 100.0,
             electrode_count=16,
             belt_count=1,
             sample_rate_hz=self.frame_rate_hz,
-        )
+        ))
+
+    def reconstruction_settings(self, settings: AcquisitionSettings) -> AcquisitionSettings:
+        """Use the recording's time base and require its native 56-channel pattern."""
+        settings = replace(settings, sample_rate_hz=self.frame_rate_hz)
+        if self.recording.protocol_id == DISJOINT_ADJACENT_16_PROTOCOL_ID:
+            return replace(settings, measurement_pattern=DISJOINT_ADJACENT_PATTERN)
+        return settings
 
     @property
     def reconstruction_reference_frames(self) -> tuple[RawMeasurementFrame, ...]:
@@ -191,8 +199,7 @@ class JSONMeasurementDataSource(DataSource):
             self._state = DataSourceState.CONFIGURED
             raise JSONPlaybackComplete("JSON measurement playback is complete")
         stream_index = self._index
-        frame_index = stream_index % len(self._frames)
-        frame = self._frames[frame_index]
+        frame = self._frames[stream_index % len(self._frames)]
         if self._loop_playback:
             assert self._stream_started_at_utc is not None
             frame = replace(

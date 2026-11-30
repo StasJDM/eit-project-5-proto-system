@@ -1,4 +1,4 @@
-"""Import row-oriented 208-channel EIT recordings from CSV and XLSX."""
+"""Import row-oriented 208- or 56-channel EIT recordings from CSV and XLSX."""
 
 from __future__ import annotations
 
@@ -10,10 +10,9 @@ import re
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
+from ..measurement_patterns import ADJACENT_CHANNEL_COUNT, PROTOCOL_IDS_BY_CHANNEL_COUNT
 from .base import TimestampSource
 from .json_contract import (
-    ADJACENT_16_PROTOCOL_ID,
-    CHANNEL_COUNT,
     ELECTRODE_COUNT,
     JSONMeasurementRecording,
     RawMeasurementFrame,
@@ -21,7 +20,7 @@ from .json_contract import (
 
 
 class TabularMeasurementFormatError(ValueError):
-    """A CSV/XLSX file is not a row-oriented 208-channel recording."""
+    """A CSV/XLSX file is not a supported row-oriented EIT recording."""
 
 
 _SPREADSHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -52,14 +51,18 @@ def load_tabular_measurement_recording(
     rate = _positive_frame_rate(fallback_frame_rate_hz)
     start = _utc(recording_started_at_utc or modified)
     frames: list[RawMeasurementFrame] = []
+    channel_count = None
     for row_number, cells in rows:
         values = _numeric_row(cells, row_number)
         if values is None:
             continue
-        if len(values) != CHANNEL_COUNT:
+        if len(values) not in PROTOCOL_IDS_BY_CHANNEL_COUNT:
             raise TabularMeasurementFormatError(
-                f"row {row_number} has {len(values)} values; expected {CHANNEL_COUNT}"
+                f"row {row_number} has {len(values)} values; expected 56 or 208"
             )
+        if channel_count is not None and len(values) != channel_count:
+            raise TabularMeasurementFormatError(f"row {row_number} has {len(values)} values; expected {channel_count}")
+        channel_count = len(values)
         if all(value == 0.0 for value in values):
             continue
         sequence = len(frames)
@@ -67,6 +70,7 @@ def load_tabular_measurement_recording(
             sequence_number=sequence,
             timestamp_utc=start + timedelta(seconds=sequence / rate),
             channel_values=values,
+            protocol_id=PROTOCOL_IDS_BY_CHANNEL_COUNT[channel_count],
             timestamp_source=TimestampSource.SYNTHESIZED,
             simulated=simulated,
         ))
@@ -78,8 +82,8 @@ def load_tabular_measurement_recording(
         frame_rate_hz=rate,
         frame_rate_source="fallback",
         electrode_count=ELECTRODE_COUNT,
-        channel_count=CHANNEL_COUNT,
-        protocol_id=ADJACENT_16_PROTOCOL_ID,
+        channel_count=len(frames[0].channel_values),
+        protocol_id=frames[0].protocol_id,
         excitation_frequency_khz=None,
         excitation_current_ma=None,
         raw_param="",
@@ -91,10 +95,16 @@ def _read_csv_rows(path: Path) -> list[tuple[int, list[str | None]]]:
     text = path.read_text(encoding="utf-8-sig")
     first_data_line = next((line for line in text.splitlines() if line.strip()), "")
     delimiter = ";" if ";" in first_data_line else "\t" if "\t" in first_data_line else ","
-    return [
-        (number, list(row))
-        for number, row in enumerate(csv.reader(text.splitlines(), delimiter=delimiter), 1)
-    ]
+    rows: list[tuple[int, list[str | None]]] = []
+    for number, row in enumerate(csv.reader(text.splitlines(), delimiter=delimiter), 1):
+        # The semicolon export can append two empty columns and an auxiliary value.
+        if delimiter == ";" and len(row) == ADJACENT_CHANNEL_COUNT + 3:
+            if not any(cell.strip() for cell in row[ADJACENT_CHANNEL_COUNT:-1]):
+                row = row[:ADJACENT_CHANNEL_COUNT]
+        if delimiter != ",":
+            row = [cell.replace(",", ".") for cell in row]
+        rows.append((number, row))
+    return rows
 
 
 def _read_xlsx_rows(path: Path) -> list[tuple[int, list[str | None]]]:

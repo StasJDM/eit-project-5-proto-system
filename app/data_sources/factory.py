@@ -9,6 +9,9 @@ from .json_file import JSONMeasurementDataSource
 from .simulation import SimulationDataSource
 
 
+_DEFAULT_FROMFILE_PLAYBACK_FPS = 11.0
+
+
 class DataSourceUnavailableError(RuntimeError):
     """Raised when the selected source has no installed adapter."""
 
@@ -23,12 +26,16 @@ def create_data_source(config: AppConfig) -> DataSource:
             duration_seconds=config.simulation_duration_seconds,
         )
     if config.data_mode is DataMode.FROMFILE:
-        return JSONMeasurementDataSource(
+        source = JSONMeasurementDataSource(
             config.fromfile_path,
-            playback_speed=config.fromfile_speed,
             simulated=True,
             restart_on_connect=True,
             loop_playback=True,
         )
+        speed = config.fromfile_speed
+        if speed is None:
+            speed = _DEFAULT_FROMFILE_PLAYBACK_FPS / source.frame_rate_hz
+        source.playback_speed = speed
+        return source
     return DeviceDataSource(config.device_endpoint)
 

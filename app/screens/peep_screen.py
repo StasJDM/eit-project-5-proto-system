@@ -3,7 +3,9 @@
 from .base_screen import LiveScreen
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from ..application import EngineeringSettings, EngineeringSettingsService
+from ..application import (
+    DEFAULT_DISPLAY_DECIMAL_PLACES, EngineeringSettings, EngineeringSettingsService,
+)
 from ..i18n import i18n
 from ..session_timers import SessionTimers
 from .analysis_screen import PAINT_MS, PeepTab
@@ -22,6 +24,7 @@ class PeepScreen(LiveScreen):
         super().__init__(parent)
         self._monitoring = monitoring
         self._analysis_interval_seconds = 15.0
+        self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -47,6 +50,7 @@ class PeepScreen(LiveScreen):
         i18n.language_changed.connect(self._tab.retranslate)
 
     def _apply_engineering_settings(self, settings: EngineeringSettings) -> None:
+        self._display_decimal_places = settings.display_decimal_places
         self._analysis_interval_seconds = float(
             settings.peep_analysis_interval_seconds
         )
@@ -60,7 +64,7 @@ class PeepScreen(LiveScreen):
             waveforms = self._monitoring.get_waveforms(
                 self._analysis_interval_seconds
             )
-        self._tab.update_data(snapshot, waveforms)
+        self._tab.update_data(snapshot, waveforms, decimal_places=self._display_decimal_places)
 
     def sync_start(self, running: bool) -> None:
         self._tab.sync_start(running)

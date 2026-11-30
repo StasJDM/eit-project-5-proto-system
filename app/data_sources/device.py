@@ -13,13 +13,17 @@ from urllib.parse import urlparse
 
 from ..config import DataMode
 from ..domain import AcquisitionSettings, DataQuality
+from ..measurement_patterns import (
+    ADJACENT_16_PROTOCOL_ID, DISJOINT_ADJACENT_PATTERN, PROTOCOL_IDS,
+    PROTOCOL_IDS_BY_CHANNEL_COUNT,
+)
 from .base import (
     DataSource, DataSourceError, DataSourceEvent, DataSourceEventType,
     DataSourceSequenceError, DataSourceState, DataSourceTimeoutError,
     DataSourceTimingPolicy, DeviceDescriptor, FrameSequenceTracker,
     TimestampSource,
 )
-from .json_contract import ADJACENT_16_PROTOCOL_ID, RawMeasurementFrame
+from .json_contract import RawMeasurementFrame
 
 
 PROTOCOL_NAME = "eit-json-stream"
@@ -197,6 +201,10 @@ class DeviceDataSource(DataSource):
     def configure(self, settings: AcquisitionSettings) -> None:
         if self._state not in {DataSourceState.CONNECTED, DataSourceState.CONFIGURED}:
             raise self._error("connect the device before configuring it")
+        if settings.measurement_pattern == DISJOINT_ADJACENT_PATTERN and (
+            settings.electrode_count != 16 or settings.belt_count != 1
+        ):
+            raise DeviceProtocolError("the disjoint pattern requires one 16-electrode belt")
         transport = self._require_transport()
         transport.send({
             "type": "configure",
@@ -207,7 +215,7 @@ class DeviceDataSource(DataSource):
                 "electrode_count": settings.electrode_count,
                 "belt_count": settings.belt_count,
                 "frame_rate_hz": settings.sample_rate_hz,
-                "measurement_protocol": ADJACENT_16_PROTOCOL_ID,
+                "measurement_protocol": PROTOCOL_IDS[settings.measurement_pattern],
             },
         })
         self._expect_ack(
@@ -218,7 +226,7 @@ class DeviceDataSource(DataSource):
         self._set_state(DataSourceState.CONFIGURED)
 
     def start(self) -> None:
-        if self._state is not DataSourceState.CONFIGURED:
+        if self._state is not DataSourceState.CONFIGURED or self._settings is None:
             raise self._error("configure the device before starting it")
         transport = self._require_transport()
         transport.send({"type": "start", "protocol_version": PROTOCOL_VERSION})
@@ -230,7 +238,10 @@ class DeviceDataSource(DataSource):
         self._stop_event.clear()
         self._set_state(DataSourceState.RUNNING)
         self._reader_thread = Thread(
-            target=self._reader_loop, name="eit-device-reader", daemon=True
+            target=self._reader_loop,
+            args=(PROTOCOL_IDS[self._settings.measurement_pattern],),
+            name="eit-device-reader",
+            daemon=True,
         )
         self._reader_thread.start()
 
@@ -270,18 +281,22 @@ class DeviceDataSource(DataSource):
             raise item
         return item
 
-    def _reader_loop(self) -> None:
+    def _reader_loop(self, expected_protocol: str) -> None:
         consecutive_timeouts = 0
         while not self._stop_event.is_set():
             try:
                 payload = self._require_transport().receive(
                     self._timing_policy.read_timeout_seconds
                 )
+                frame = _parse_live_frame(payload)
+                if frame.protocol_id != expected_protocol:
+                    raise DeviceProtocolError(
+                        f"device returned {frame.protocol_id!r}; expected {expected_protocol!r}"
+                    )
                 levels = _parse_electrode_quality(payload)
                 if levels is not None:
                     with self._quality_lock:
                         self._electrode_levels = levels
-                frame = _parse_live_frame(payload)
                 dropped = self._sequence.observe(frame.sequence_number)
                 if dropped:
                     self._emit(
@@ -394,7 +409,9 @@ def _parse_live_frame(payload: dict[str, Any]) -> RawMeasurementFrame:
             sequence_number=sequence,
             timestamp_utc=timestamp_utc,
             channel_values=channels,
-            protocol_id=str(payload.get("protocol_id", ADJACENT_16_PROTOCOL_ID)),
+            protocol_id=str(payload.get("protocol_id", PROTOCOL_IDS_BY_CHANNEL_COUNT.get(
+                len(channels), ADJACENT_16_PROTOCOL_ID
+            ))),
             belt_index=int(payload.get("belt_index", 0)),
             quality=quality,
             timestamp_source=TimestampSource.DEVICE,

@@ -2,7 +2,49 @@
 
 from __future__ import annotations
 
+from math import isfinite
+
+from .application.breathing_classification import BreathingClass, BreathingClassificationResult
+from .application.engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES
 from .i18n import t
+
+
+def format_display_number(
+    value: float | None, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES,
+) -> str:
+    if value is None or not isfinite(value):
+        return "—"
+    rounded = round(float(value), decimal_places)
+    return f"{rounded or 0.0:.{decimal_places}f}"
+
+
+_BREATHING_TYPE_KEYS = {
+    BreathingClass.UNDETERMINED: "analysis_bt_undetermined",
+    BreathingClass.EUPNEA: "analysis_bt_eupnea",
+    BreathingClass.TACHYPNEA: "analysis_bt_tachypnea",
+    BreathingClass.BRADYPNEA: "analysis_bt_bradypnea",
+    BreathingClass.APNEA: "analysis_bt_apnea",
+    BreathingClass.PERIODIC: "analysis_bt_periodic",
+    BreathingClass.RESTRICTIVE: "analysis_bt_restrictive",
+    BreathingClass.RETRACTIVE: "analysis_bt_retraction",
+    BreathingClass.GASPING: "analysis_bt_gasping",
+    BreathingClass.DYSPNEA: "analysis_bt_dyspnea",
+    BreathingClass.CENTRAL_APNEA: "analysis_bt_apnea_central",
+    BreathingClass.OBSTRUCTIVE_APNEA: "analysis_bt_apnea_obstructive",
+    BreathingClass.MIXED_APNEA: "analysis_bt_apnea_mixed",
+    BreathingClass.REFLEX_APNEA: "analysis_bt_apnea_reflex",
+}
+
+
+def breathing_type_text(breathing_class: BreathingClass) -> str:
+    return t(_BREATHING_TYPE_KEYS[breathing_class])
+
+
+def is_experimental_breathing_result(result: BreathingClassificationResult) -> bool:
+    return result.reason in {
+        "experimental_model_not_clinically_validated",
+        "experimental_spectral_classifier",
+    }
 
 
 _QUALITY_KEYS = {

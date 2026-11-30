@@ -58,7 +58,11 @@ class BaseScreen(QWidget):
 class LiveScreen(QWidget):
     """Refresh visible data immediately on navigation and on the display timer."""
 
-    def start_refresh(self, interval_ms):
+    def start_refresh(self, interval_ms, *, lung_maps=()):
+        read_maps = getattr(self._monitoring, "read_lung_maps", None)
+        if read_maps is not None:
+            for widget in lung_maps:
+                widget.follow_live_maps(read_maps)
         self._paint_timer = QTimer(self)
         self._paint_timer.timeout.connect(self._refresh_tick)
         self._paint_timer.start(interval_ms)

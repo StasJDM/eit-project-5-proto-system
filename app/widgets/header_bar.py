@@ -5,8 +5,10 @@ Supports runtime language switching via i18n.language_changed.
 
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QPushButton, QFrame, QSizePolicy
 from PySide6.QtCore import Qt, QTimer, QDateTime
+from ..application.breathing_classification import BreathingClass, BreathingClassificationResult
 from ..styles import C, FONT_HEADER, FONT_SMALL, FONT_VALUE
 from ..i18n import t, i18n
+from ..ui_text import breathing_type_text
 
 _HDR_STATUS_MIN_H = 36
 
@@ -21,7 +23,8 @@ def _sep(parent=None):
 class HeaderBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(60)
+        self.setMinimumHeight(60)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
         self.setStyleSheet(f"""
             QWidget {{
                 background-color: {C['bg_header']};
@@ -54,19 +57,22 @@ class HeaderBar(QWidget):
         layout.addWidget(_sep())
 
         # ── Breathing type display ───────────────────────────────────────────
-        self.lbl_breath_type = QLabel(f"  {t('analysis_bt_undetermined')}  ")
+        self._breathing_result: BreathingClassificationResult | None = None
+        self._identifying_breathing_type = False
+        self.lbl_breath_type = QLabel(breathing_type_text(BreathingClass.UNDETERMINED))
         self.lbl_breath_type.setAlignment(Qt.AlignCenter)
         self.lbl_breath_type.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.lbl_breath_type.setWordWrap(True)
         self.lbl_breath_type.setStyleSheet(self._breath_style(False))
         layout.addWidget(self.lbl_breath_type, stretch=1)
 
-        layout.addWidget(_sep())
+        self._breath_separator = _sep()
+        layout.addWidget(self._breath_separator)
 
         # ── Alarm button ─────────────────────────────────────────────────────
         self.btn_alarm = QPushButton(t("hdr_alarm"))
         self.btn_alarm.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         self.btn_alarm.setStyleSheet(self._alarm_style(False))
-        self._alarm_active = False
         layout.addWidget(self.btn_alarm)
 
         layout.addWidget(_sep())
@@ -111,8 +117,7 @@ class HeaderBar(QWidget):
     def retranslate(self):
         self.btn_menu.setToolTip(t("hdr_menu_tooltip"))
         self.btn_alarm.setText(t("hdr_alarm"))
-        if not self._alarm_active:
-            self.lbl_breath_type.setText(f"  {t('analysis_bt_undetermined')}  ")
+        self._render_breath_type()
         self.lbl_mode.setText(
             t("hdr_playback") if self._playback_mode else t("hdr_live")
         )
@@ -135,18 +140,38 @@ class HeaderBar(QWidget):
         """)
 
     def set_alarm(self, active: bool, text: str = ""):
-        self._alarm_active = active
         self.btn_alarm.setStyleSheet(self._alarm_style(active))
         if active:
             self.btn_alarm.setText(f"⚠  {text or t('hdr_alarm')}")
         else:
             self.btn_alarm.setText(t("hdr_alarm"))
 
-    def set_breath_type(self, text: str, is_pathological: bool = False):
-        self.lbl_breath_type.setStyleSheet(self._breath_style(is_pathological))
-        self.lbl_breath_type.setText(f"  {text}  ")
+    def set_breathing_result(
+        self, result: BreathingClassificationResult | None, *, identifying: bool = False,
+    ) -> None:
+        if result != self._breathing_result or identifying != self._identifying_breathing_type:
+            self._breathing_result = result
+            self._identifying_breathing_type = identifying
+            self._render_breath_type()
+
+    def set_breath_type_visible(self, visible: bool) -> None:
+        self.lbl_breath_type.setVisible(visible)
+        self._breath_separator.setVisible(visible)
 
     # ── Private ───────────────────────────────────────────────────────────────
+
+    def _render_breath_type(self) -> None:
+        result = self._breathing_result
+        breathing_class = result.breathing_class if result else BreathingClass.UNDETERMINED
+        text = (
+            t("hdr_breath_identifying") if self._identifying_breathing_type
+            else breathing_type_text(breathing_class)
+        )
+        if self.lbl_breath_type.text() != text:
+            self.lbl_breath_type.setText(text)
+            self.lbl_breath_type.setStyleSheet(self._breath_style(
+                breathing_class not in {BreathingClass.UNDETERMINED, BreathingClass.EUPNEA}
+            ))
 
     def _tick_clock(self):
         self.lbl_time.setText(QDateTime.currentDateTime().toString("HH:mm"))

@@ -8,9 +8,10 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QSizePolicy
 )
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen
 from ..waveform_draw import draw_filled_waveform
 from ..application.monitoring import DISPLAY_SAMPLES
+from ..application.engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES
 from ..styles import (
     C, WAVE_COLORS, AERATION_COLOR_T, AERATION_COLOR_R, AERATION_COLOR_L,
     AERATION_ROI_R, AERATION_ROI_L, SECTION_COLORS,
@@ -18,7 +19,9 @@ from ..styles import (
     FONT_MEDICAL_VALUE,
 )
 from ..i18n import t, i18n
+from ..ui_text import format_display_number
 from .chart_zoom import attach_chart_zoom
+from .metric_value_label import MetricValueLabel
 
 
 # ── Single waveform canvas ───────────────────────────────────────────────────
@@ -33,12 +36,14 @@ class _WaveCanvas(QWidget):
         self._color = QColor(color)
         self._bg    = QColor(C["bg_wave"])
         self._fill_enabled = True
+        self._trace_image = QImage()
         self.setMinimumHeight(44)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
 
     def set_data(self, arr: np.ndarray):
         self._data = arr
+        self._trace_image = QImage()
         self.update()
 
     def set_markers(self, markers: tuple[tuple[float, str], ...]):
@@ -47,44 +52,21 @@ class _WaveCanvas(QWidget):
 
     def set_fill_enabled(self, enabled: bool) -> None:
         self._fill_enabled = bool(enabled)
+        self._trace_image = QImage()
         self.update()
 
     def paintEvent(self, _):
+        if self._trace_image.size() != self.size():
+            self._trace_image = self._render_trace()
         painter = QPainter(self)
+        painter.drawImage(0, 0, self._trace_image)
         painter.setRenderHint(QPainter.Antialiasing)
 
-        w, h = self.width(), self.height()
-        painter.fillRect(0, 0, w, h, self._bg)
-
-        data = self._data
-        n = len(data)
-        if n < 2:
+        if len(self._data) < 2:
             return
 
         mx, my = 2, 5
-        pw = w - 2 * mx
-        ph = h - 2 * my
-
-        lo, hi = float(data.min()), float(data.max())
-        if hi - lo < 1e-9:
-            hi = lo + 1.0
-
-        z_y = my + (1.0 - (0.0 - lo) / (hi - lo)) * ph
-        if my < z_y < my + ph:
-            painter.setPen(QPen(QColor(C["border"]), 1, Qt.DotLine))
-            painter.drawLine(mx, int(z_y), mx + pw, int(z_y))
-
-        xs, ys = [], []
-        for i in range(n):
-            x = mx + (i / (n - 1)) * pw
-            y = my + (1.0 - (data[i] - lo) / (hi - lo)) * ph
-            xs.append(x)
-            ys.append(y)
-
-        draw_filled_waveform(
-            painter, xs, ys, self._color, my + ph,
-            fill_enabled=self._fill_enabled,
-        )
+        pw, ph = self.width() - 2 * mx, self.height() - 2 * my
         marker_pen = QPen(QColor(C["warn"]), 2, Qt.DashLine)
         for position, label in self._markers:
             x = mx + max(0.0, min(1.0, position)) * pw
@@ -99,6 +81,40 @@ class _WaveCanvas(QWidget):
             painter.setPen(QPen(QColor(C["bg_main"])))
             painter.drawText(badge, Qt.AlignCenter, label)
 
+    def _render_trace(self) -> QImage:
+        # Rasterize the trace at logical size to bound the cost on HiDPI displays.
+        # The line still uses every sample; labels and markers draw at native scale.
+        image = QImage(self.size(), QImage.Format_RGB32)
+        image.fill(self._bg)
+        data = self._data
+        n = len(data)
+        if n < 2:
+            return image
+
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.Antialiasing)
+        mx, my = 2, 5
+        pw, ph = self.width() - 2 * mx, self.height() - 2 * my
+
+        lo, hi = float(data.min()), float(data.max())
+        if hi - lo < 1e-9:
+            hi = lo + 1.0
+
+        z_y = my + (1.0 - (0.0 - lo) / (hi - lo)) * ph
+        if my < z_y < my + ph:
+            painter.setPen(QPen(QColor(C["border"]), 1, Qt.DotLine))
+            painter.drawLine(mx, int(z_y), mx + pw, int(z_y))
+
+        xs = (mx + np.arange(n) / (n - 1) * pw).tolist()
+        ys = (my + (1.0 - (data - lo) / (hi - lo)) * ph).tolist()
+        draw_filled_waveform(
+            painter, xs, ys, self._color, my + ph,
+            line_width=0,
+            fill_enabled=self._fill_enabled,
+        )
+        painter.end()
+        return image
+
 
 def _format_monitoring_time(seconds: float) -> str:
     total = max(0, int(round(seconds)))
@@ -110,13 +126,15 @@ def _format_monitoring_time(seconds: float) -> str:
 class _MonitoringMomentBar(QWidget):
     """Horizontal time strip ending at the latest monitoring sample."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, *, show_time_labels: bool):
+        super().__init__()
+        self._show_time_labels = show_time_labels
         self._start_seconds: float | None = None
         self._current_seconds: float | None = None
-        self.setFixedHeight(38)
+        self.setFixedHeight(38 if show_time_labels else 18)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        i18n.language_changed.connect(self.update)
+        if show_time_labels:
+            i18n.language_changed.connect(self.update)
 
     @property
     def start_seconds(self) -> float | None:
@@ -157,6 +175,9 @@ class _MonitoringMomentBar(QWidget):
             painter.setBrush(QBrush(QColor(C["blue_light"])))
             painter.drawEllipse(QRectF(right - 5.0, 1.5, 10.0, 14.0))
 
+        if not self._show_time_labels:
+            return
+
         painter.setPen(QPen(QColor(C["text_dim"]), 1))
         start_text = (
             _format_monitoring_time(self._start_seconds)
@@ -192,7 +213,7 @@ _HDR_FONT  = 22   # было 11 px  (заголовки секций)
 # Глобальная ≈ 60 % от прежней доли (было 4:1 → стало ~7:18 ≈ 28 % полосы)
 _MAIN_GLOBAL_STRETCH   = 7
 _MAIN_REGIONAL_STRETCH = 18
-_MAIN_AGG_STRETCH      = 4    # средний график Σ R / Σ L (было 3)
+_MAIN_AGG_STRETCH      = 4    # сводный график R / L (было 3)
 _MAIN_ROI_STRETCH      = 2    # малые ROI (было 1)
 
 _ROW_SIZES = {
@@ -257,7 +278,7 @@ class _WaveRow(QWidget):
             self._lbl_rr_title.setStyleSheet(
                 f"color: {C['text_dim']}; font-size: {_LBL_DIM * metric_scale}px; background: transparent;"
             )
-            self.lbl_rr_val = QLabel("15")
+            self.lbl_rr_val = MetricValueLabel()
             self.lbl_rr_val.setAlignment(Qt.AlignCenter)
             self.lbl_rr_val.setStyleSheet(
                 f"color: {C['text']}; font-size: {spec['pct_font'] * metric_scale}px; font-weight: bold; background: transparent;"
@@ -292,7 +313,7 @@ class _WaveRow(QWidget):
         lbl_pct_title.setStyleSheet(
             f"color:{C['text_dim']};font-size:{(_LBL_DIM if size != 'compact' else 14) * metric_scale}px;background:transparent;"
         )
-        self.lbl_pct = QLabel("0.0")
+        self.lbl_pct = MetricValueLabel()
         self.lbl_pct.setAlignment(Qt.AlignCenter)
         self.lbl_pct.setStyleSheet(
             f"color:{C['text']};font-size:{pct_font * metric_scale}px;font-weight:bold;background:transparent;"
@@ -316,7 +337,7 @@ class _WaveRow(QWidget):
         self._lbl_trend_title.setStyleSheet(
             f"color:{C['text_dim']};font-size:{dim}px;background:transparent;"
         )
-        self.lbl_trend = QLabel("▲0.0")
+        self.lbl_trend = MetricValueLabel()
         self.lbl_trend.setFixedHeight((pct_font + 6) * metric_scale)
         self.lbl_trend.setAlignment(Qt.AlignCenter)
         self._apply_trend_style(0.0)
@@ -342,11 +363,11 @@ class _WaveRow(QWidget):
     def update_data(self, arr: np.ndarray):
         self.canvas.set_data(arr)
 
-    def update_pct(self, value: float | None):
-        self.lbl_pct.setText("—" if value is None else f"{value:.1f}")
+    def update_pct(self, value: float | None, decimal_places: int):
+        self.lbl_pct.setText(format_display_number(value, decimal_places))
 
-    def update_trend(self, value: float | None):
-        if value is None:
+    def update_trend(self, value: float | None, decimal_places: int):
+        if value is None or not np.isfinite(value):
             self.lbl_trend.setText("—")
             self.lbl_trend.setStyleSheet(f"""
                 background-color:{C['bg_card']};color:{C['text_dim']};
@@ -356,7 +377,7 @@ class _WaveRow(QWidget):
             """)
             return
         arrow = "▲" if value >= 0 else "▼"
-        self.lbl_trend.setText(f"{arrow}{abs(value):.1f}")
+        self.lbl_trend.setText(arrow + format_display_number(abs(value), decimal_places))
         self._apply_trend_style(value)
 
     def _apply_trend_style(self, value: float):
@@ -370,9 +391,9 @@ class _WaveRow(QWidget):
             font-weight:bold;
         """)
 
-    def update_rr(self, rr: float | None):
+    def update_rr(self, rr: float | None, decimal_places: int):
         if self.lbl_rr_val:
-            self.lbl_rr_val.setText("—" if rr is None else f"{rr:.0f}")
+            self.lbl_rr_val.setText(format_display_number(rr, decimal_places))
 
     def retranslate(self):
         if self._lbl_rr_title:
@@ -483,7 +504,7 @@ class RegionalWaveformPanel(QWidget):
         lay.addWidget(hdr)
 
         agg_color = AERATION_COLOR_R if section == "R" else AERATION_COLOR_L
-        agg = _WaveRow(f"Σ {section}", agg_color, size="medium", expand=True)
+        agg = _WaveRow(section, agg_color, size="medium", expand=True)
         lay.addWidget(agg, stretch=3)
 
         roi_colors = AERATION_ROI_R if section == "R" else AERATION_ROI_L
@@ -561,6 +582,8 @@ class RegionalWaveformPanel(QWidget):
         r_pct: float,
         l_pct: float,
         trends: dict | None = None,
+        *,
+        decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES,
     ):
         rois = waves["rois"]
         bands = self._roi_count // 2
@@ -568,25 +591,25 @@ class RegionalWaveformPanel(QWidget):
         l_agg = np.mean(rois[bands:], axis=0)
 
         self._col_r.agg.update_data(r_agg)
-        self._col_r.agg.update_pct(r_pct)
+        self._col_r.agg.update_pct(r_pct, decimal_places)
         self._col_l.agg.update_data(l_agg)
-        self._col_l.agg.update_pct(l_pct)
+        self._col_l.agg.update_pct(l_pct, decimal_places)
         for i, row in enumerate(self._col_r.rois):
             row.update_data(rois[i])
-            row.update_pct(roi_pcts[i])
+            row.update_pct(roi_pcts[i], decimal_places)
         for i, row in enumerate(self._col_l.rois):
             row.update_data(rois[i + bands])
-            row.update_pct(roi_pcts[i + bands])
+            row.update_pct(roi_pcts[i + bands], decimal_places)
 
         if trends:
-            self._col_r.agg.update_trend(trends.get("r", 0.0))
-            self._col_l.agg.update_trend(trends.get("l", 0.0))
+            self._col_r.agg.update_trend(trends.get("r", 0.0), decimal_places)
+            self._col_l.agg.update_trend(trends.get("l", 0.0), decimal_places)
             roi_tr = trends.get("rois", [0.0] * 8)
             for i, row in enumerate(self._col_r.rois):
-                row.update_trend(roi_tr[i] if i < len(roi_tr) else 0.0)
+                row.update_trend(roi_tr[i] if i < len(roi_tr) else 0.0, decimal_places)
             for i, row in enumerate(self._col_l.rois):
                 row.update_trend(
-                    roi_tr[i + bands] if i + bands < len(roi_tr) else 0.0
+                    roi_tr[i + bands] if i + bands < len(roi_tr) else 0.0, decimal_places,
                 )
 
     def retranslate(self):
@@ -621,6 +644,8 @@ class WaveformPanel(QWidget):
         roi_count: int = 8,
         bottom_left_widget: QWidget | None = None,
         parent=None,
+        *,
+        show_time_labels: bool = True,
     ):
         super().__init__(parent)
         self._show_global = show_global
@@ -631,7 +656,7 @@ class WaveformPanel(QWidget):
         self._hidden_aeration_metrics: set[str] = set()
         self._respiratory_rate_metric_visible = True
         self._regional_column_layouts: dict[str, QVBoxLayout] = {}
-        # Главный экран: 9 каналов в ~740 px — компактные ROI + растяжение Σ LI.
+        # Главный экран: 9 каналов в ~740 px — компактные ROI + растяжение графика T.
         self._dense = show_global and show_regional and not expand_global
         self.setStyleSheet(f"background-color:{C['bg_wave']};")
 
@@ -656,7 +681,7 @@ class WaveformPanel(QWidget):
             )
             outer.addWidget(self._hdr_t)
             self.row_global = _WaveRow(
-                "Σ LI", AERATION_COLOR_T, show_rr=True,
+                "T", AERATION_COLOR_T, show_rr=True,
                 expand=expand_global or self._dense,
                 stack_metrics=expand_global,
                 size="large" if self._dense else "normal",
@@ -669,7 +694,7 @@ class WaveformPanel(QWidget):
                 self.row_velocity = _WaveRow(
                     "V", C["blue_light"], show_rr=True, expand=True, size="large"
                 )
-                # Keep the same three metric-column widths as Σ LI, but hide
+                # Keep the same three metric-column widths as the global row, but hide
                 # their contents. This aligns both waveform canvases exactly.
                 for placeholder in (
                     self.row_velocity.rr_box,
@@ -684,7 +709,7 @@ class WaveformPanel(QWidget):
 
         if show_regional:
             if self._dense:
-                # Две колонки: L (средний Σ + малые ROI) | R (средний Σ + малые ROI)
+                # Две колонки со сводным графиком и малыми ROI для каждой стороны.
                 regional = QWidget()
                 self._regional_widget = regional
                 regional.setStyleSheet("background:transparent;")
@@ -710,7 +735,7 @@ class WaveformPanel(QWidget):
                     else:
                         self._hdr_l = hdr
 
-                    agg = _WaveRow(f"Σ {section}", agg_color, size="medium", expand=True)
+                    agg = _WaveRow(section, agg_color, size="medium", expand=True)
                     col_lay.addWidget(agg, stretch=_MAIN_AGG_STRETCH)
                     if section == "R":
                         self.row_r_agg = agg
@@ -737,7 +762,7 @@ class WaveformPanel(QWidget):
                 roi_size = "normal"
                 self._hdr_l = _SectionHeader("wave_l_label", "L")
                 outer.addWidget(self._hdr_l)
-                self.row_l_agg = _WaveRow("Σ L", AERATION_COLOR_L, size="medium")
+                self.row_l_agg = _WaveRow("L", AERATION_COLOR_L, size="medium")
                 outer.addWidget(self.row_l_agg)
                 for i in range(roi_count // 2):
                     row = _WaveRow(
@@ -751,7 +776,7 @@ class WaveformPanel(QWidget):
 
                 self._hdr_r = _SectionHeader("wave_r_label", "R")
                 outer.addWidget(self._hdr_r)
-                self.row_r_agg = _WaveRow("Σ R", AERATION_COLOR_R, size="medium")
+                self.row_r_agg = _WaveRow("R", AERATION_COLOR_R, size="medium")
                 outer.addWidget(self.row_r_agg)
                 for i in range(roi_count // 2):
                     row = _WaveRow(
@@ -763,7 +788,7 @@ class WaveformPanel(QWidget):
         if not expand_global and not self._dense:
             outer.addStretch()
 
-        self.monitoring_moment_bar = _MonitoringMomentBar()
+        self.monitoring_moment_bar = _MonitoringMomentBar(show_time_labels=show_time_labels)
         outer.addWidget(self.monitoring_moment_bar)
 
         self.btn_event = None
@@ -898,6 +923,8 @@ class WaveformPanel(QWidget):
         r_pct: float | None = None,
         l_pct: float | None = None,
         trends: dict | None = None,
+        *,
+        decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES,
     ):
         rois = waves["rois"]
         self.monitoring_moment_bar.set_time_values(waves.get("time", ()))
@@ -907,39 +934,36 @@ class WaveformPanel(QWidget):
 
         if self.row_global is not None:
             self.row_global.update_data(waves["global"])
-            self.row_global.update_pct(100.0 if roi_pcts and any(
-                value is not None for value in roi_pcts
-            ) else None)
-            self.row_global.update_rr(rr)
+            total = 100.0 if roi_pcts and any(value is not None for value in roi_pcts) else None
+            self.row_global.update_pct(total, decimal_places)
+            self.row_global.update_rr(rr, decimal_places)
             if trends:
-                self.row_global.update_trend(trends.get("global", 0.0))
+                self.row_global.update_trend(trends.get("global", 0.0), decimal_places)
         if self.row_velocity is not None:
             self.row_velocity.update_data(waves.get("velocity", np.asarray([])))
 
         if self.row_r_agg is not None:
             self.row_r_agg.update_data(r_agg)
-            if r_pct is not None:
-                self.row_r_agg.update_pct(r_pct)
+            self.row_r_agg.update_pct(r_pct, decimal_places)
             if trends:
-                self.row_r_agg.update_trend(trends.get("r", 0.0))
+                self.row_r_agg.update_trend(trends.get("r", 0.0), decimal_places)
 
         if self.row_l_agg is not None:
             self.row_l_agg.update_data(l_agg)
-            if l_pct is not None:
-                self.row_l_agg.update_pct(l_pct)
+            self.row_l_agg.update_pct(l_pct, decimal_places)
             if trends:
-                self.row_l_agg.update_trend(trends.get("l", 0.0))
+                self.row_l_agg.update_trend(trends.get("l", 0.0), decimal_places)
 
         roi_tr = trends.get("rois", [0.0] * self._roi_count) if trends else [0.0] * self._roi_count
         for i, row in enumerate(self.rows_r):
             row.update_data(rois[i])
-            row.update_pct(roi_pcts[i])
-            row.update_trend(roi_tr[i] if i < len(roi_tr) else 0.0)
+            row.update_pct(roi_pcts[i], decimal_places)
+            row.update_trend(roi_tr[i] if i < len(roi_tr) else 0.0, decimal_places)
         for i, row in enumerate(self.rows_l):
             row.update_data(rois[i + bands])
-            row.update_pct(roi_pcts[i + bands])
+            row.update_pct(roi_pcts[i + bands], decimal_places)
             row.update_trend(
-                roi_tr[i + bands] if i + bands < len(roi_tr) else 0.0
+                roi_tr[i + bands] if i + bands < len(roi_tr) else 0.0, decimal_places,
             )
 
     def retranslate(self):

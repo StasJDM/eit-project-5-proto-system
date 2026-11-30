@@ -1,7 +1,11 @@
 import os
 import unittest
+from concurrent.futures import Future
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Event
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -19,8 +23,10 @@ from PySide6.QtWidgets import (
 from PySide6.QtTest import QTest
 
 from app.main_window import MainWindow
-from app.domain import CalibrationStatus, Patient
+from app.data_sources import SimulationDataSource
+from app.domain import AcquisitionSettings, CalibrationStatus, Patient
 from app.application import ALL_INTERFACE_ELEMENTS, EngineeringSettings, MonitoringSnapshot
+from app.application.breathing_classification import BreathingClass, BreathingClassificationResult
 from app.i18n import LANGUAGES, STRINGS, i18n
 from app.screens.eit_settings_screen import EITSettingsScreen
 from app.screens.event_marker_dialog import EventMarkerDialog
@@ -40,6 +46,163 @@ class UiContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_status_bar_shows_current_breathing_type_without_opening_analysis(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            container = window._container
+            engineering = container.engineering_settings
+            settings = engineering.current
+            self.assertEqual(settings.breathing_identification_method, "spectral")
+            header = window.header.lbl_breath_type
+            analysis = window._screens["analysis"]._path_tab._type_lbl
+            self.assertEqual(header.text(), i18n.t("analysis_bt_undetermined"))
+            self.assertIs(window._stack.currentWidget(), window._screens["main"])
+
+            container.monitoring.replace_source(
+                SimulationDataSource(seed=19, playback_speed=1.0),
+                AcquisitionSettings(),
+            )
+            window._breathing_timer.timeout.emit()
+
+            window.resize(window.minimumSize())
+            window.show()
+            for language in LANGUAGES:
+                with self.subTest(language=language, state="identifying"):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(header.text(), i18n.t("hdr_breath_identifying"))
+                    self.assertLessEqual(header.heightForWidth(header.width()), header.height())
+
+            container.monitoring.prime(5)
+            window._breathing_timer.timeout.emit()
+            self.assertEqual(header.text(), i18n.t("hdr_breath_identifying"))
+
+            container.monitoring.replace_source(
+                SimulationDataSource(seed=19, playback_speed=100.0),
+                AcquisitionSettings(),
+            )
+            container.monitoring.prime(800)
+            window._breathing_timer.timeout.emit()
+            for _ in range(100):
+                if header.text() == i18n.t("analysis_bt_eupnea"):
+                    break
+                QTest.qWait(20)
+
+            for language in LANGUAGES:
+                with self.subTest(language=language, state="classified"):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    detected = i18n.t("analysis_bt_eupnea")
+                    self.assertEqual(header.text(), detected)
+                    self.assertIn(detected, analysis.text())
+                    self.assertLessEqual(header.heightForWidth(header.width()), header.height())
+
+            engineering.save(replace(
+                settings,
+                visible_elements=tuple(
+                    element for element in settings.visible_elements
+                    if element != "main.breathing_type"
+                ),
+            ))
+            self.assertTrue(header.isHidden())
+            engineering.save(settings)
+            self.assertFalse(header.isHidden())
+
+            container.monitoring.stop()
+            window._breathing_timer.timeout.emit()
+            unknown = i18n.t("analysis_bt_undetermined")
+            self.assertEqual(header.text(), unknown)
+            self.assertIn(unknown, analysis.text())
+        finally:
+            window.close()
+            i18n.set_language(previous_language)
+
+    def test_breathing_class_changes_only_after_three_new_matching_results(self):
+        window = MainWindow()
+        window._breathing_timer.stop()
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        try:
+            monitoring = SimpleNamespace(
+                is_running=True, read_only=False, breathing_signal_revision=0,
+            )
+            header = window.header.lbl_breath_type
+            analysis = window._screens["analysis"]._path_tab._type_lbl
+            expected_eupnea = i18n.t("analysis_bt_eupnea")
+            expected_tachypnea = i18n.t("analysis_bt_tachypnea")
+            sequence = (
+                (BreathingClass.EUPNEA, expected_eupnea),
+                (BreathingClass.TACHYPNEA, expected_eupnea),
+                (BreathingClass.EUPNEA, expected_eupnea),
+                (BreathingClass.TACHYPNEA, expected_eupnea),
+                (BreathingClass.TACHYPNEA, expected_eupnea),
+                (BreathingClass.TACHYPNEA, expected_tachypnea),
+            )
+            with patch.object(window._container, "monitoring", monitoring):
+                for index, (breathing_class, expected_label) in enumerate(sequence):
+                    end = start + timedelta(seconds=30 + index)
+                    signal = (np.ones(750), 25.0, start, end)
+                    monitoring.read_breathing_signal = lambda: signal
+                    future = Future()
+                    future.set_result(BreathingClassificationResult(
+                        breathing_class, 0.8, start, end, "test",
+                    ))
+                    with patch.object(window._breathing_executor, "submit", return_value=future) as submit:
+                        window._update_breathing_result()
+                        window._poll_breathing_result()
+                        window._update_breathing_result()
+                        self.assertEqual(submit.call_count, 1)
+                    self.assertEqual(header.text(), expected_label)
+                    self.assertIn(expected_label, analysis.text())
+        finally:
+            window.close()
+
+    def test_slow_breathing_classification_does_not_block_or_reappear_after_stop(self):
+        window = MainWindow()
+        entered, release = Event(), Event()
+        try:
+            container = window._container
+            service = container.breathing_classification
+            engineering = container.engineering_settings
+            engineering.save(replace(engineering.current, breathing_identification_method="spectral"))
+            container.monitoring.replace_source(
+                SimulationDataSource(seed=19, playback_speed=100.0),
+                AcquisitionSettings(),
+            )
+            container.monitoring.prime(800)
+            classify = service.classify
+
+            def delayed_classification(*args):
+                entered.set()
+                if not release.wait(timeout=5):
+                    raise TimeoutError("classification test was not released")
+                return classify(*args)
+
+            with patch.object(service, "classify", side_effect=delayed_classification) as delayed:
+                window._breathing_timer.timeout.emit()
+                self.assertTrue(entered.wait(timeout=2))
+                heartbeat = []
+                QTimer.singleShot(0, lambda: heartbeat.append(release.is_set()))
+                self.app.processEvents()
+                self.assertEqual(heartbeat, [False])
+                window._breathing_timer.timeout.emit()
+                self.assertEqual(delayed.call_count, 1)
+
+                container.monitoring.stop()
+                window._breathing_timer.timeout.emit()
+                release.set()
+                for _ in range(100):
+                    if window._breathing_job is None:
+                        break
+                    QTest.qWait(20)
+                self.assertIsNone(window._breathing_job)
+                self.assertEqual(
+                    window.header.lbl_breath_type.text(), i18n.t("analysis_bt_undetermined")
+                )
+        finally:
+            release.set()
+            window.close()
 
     def test_navigation_and_window_geometry_remain_unchanged(self):
         window = MainWindow()
@@ -640,7 +803,7 @@ class UiContractTest(unittest.TestCase):
                 tvi=4.0,
                 mvi=60.0,
             ))
-            self.assertEqual(panel.box_mvi._lbl_val.text(), "60.0")
+            self.assertEqual(panel.box_mvi._lbl_val.text(), "60")
             labels = [label.text() for label in panel.box_mvi.findChildren(QLabel)]
             self.assertIn("MVi", labels)
             self.assertNotIn("AU", " ".join(labels))

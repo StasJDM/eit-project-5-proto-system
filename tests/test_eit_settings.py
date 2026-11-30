@@ -8,11 +8,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from app.application import EITSettingsService, EventBus, StudyLifecycleService
+from app.application import EITSettingsService, EngineeringSettingsService, EventBus, StudyLifecycleService
 from app.color_maps import COLOR_MAPS, CUSTOM_COLOR_MAP_ID
 from app.config import DataMode
 from app.domain import AcquisitionSettings, Patient
+from app.measurement_patterns import ADJACENT_PATTERN, DISJOINT_ADJACENT_PATTERN
 from app.screens.eit_settings_screen import EITSettingsScreen
+from app.screens.system_info_screen import SystemInfoScreen
 from app.widgets.lung_viz import LungVizWidget
 from app.storage import Database, RepositoryBundle
 
@@ -42,6 +44,7 @@ class EITSettingsTest(unittest.TestCase):
             belt_count=1,
             electrode_order="sternum_cw",
             measurement_sequence="adjacent_rotating",
+            measurement_pattern=DISJOINT_ADJACENT_PATTERN,
             two_color_visualization=False,
             pathology_detection=False,
         )
@@ -63,6 +66,7 @@ class EITSettingsTest(unittest.TestCase):
             {"belt_count": 0},
             {"electrode_order": "unknown"},
             {"measurement_sequence": "unknown"},
+            {"measurement_pattern": "unknown"},
         )
         for values in invalid:
             with self.subTest(values=values), self.assertRaises(ValueError):
@@ -125,6 +129,28 @@ class EITSettingsTest(unittest.TestCase):
             self.assertEqual(screen._settings_from_controls(), self.service.current)
         finally:
             screen.close()
+
+    def test_engineering_can_switch_and_hide_measurement_pattern(self):
+        engineering = EngineeringSettingsService(self.repositories.settings, self.bus)
+        system = SystemInfoScreen(engineering_settings=engineering, eit_settings=self.service)
+        operator = EITSettingsScreen(settings_service=self.service)
+        try:
+            combo = system._eit_measurement_pattern
+            self.assertEqual(combo.currentData(), ADJACENT_PATTERN)
+            combo.setCurrentIndex(combo.findData(DISJOINT_ADJACENT_PATTERN))
+            system._engineering_apply.click()
+            self.assertEqual(self.service.current.measurement_pattern, DISJOINT_ADJACENT_PATTERN)
+            operator._save()
+            self.assertEqual(self.service.current.measurement_pattern, DISJOINT_ADJACENT_PATTERN)
+
+            combo.setCurrentIndex(combo.findData(ADJACENT_PATTERN))
+            system._element_visibility_checks["system.eit_measurement_pattern"].setChecked(False)
+            system._engineering_apply.click()
+            self.assertEqual(self.service.current.measurement_pattern, ADJACENT_PATTERN)
+            self.assertTrue(system._eit_measurement_group.isHidden())
+        finally:
+            operator.close()
+            system.close()
 
     def test_color_mode_palette_and_custom_colors_are_persisted(self):
         expected = AcquisitionSettings(

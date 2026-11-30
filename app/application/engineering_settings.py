@@ -12,7 +12,7 @@ from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
 
 ENGINEERING_SETTINGS_KEY = "engineering_settings"
-INTERFACE_ELEMENTS_VERSION = 6
+INTERFACE_ELEMENTS_VERSION = 10
 WORK_MODES = ("adult", "infant", "ventilation")
 MIN_ROI_COUNT = 2
 MAX_ROI_COUNT = 20
@@ -20,7 +20,7 @@ DEFAULT_ROI_COUNT = 8
 PEAK_DETECTION_METHODS = ("mad_mean", "derivative", "legacy")
 DEFAULT_PEAK_DETECTION_METHOD = "mad_mean"
 BREATHING_IDENTIFICATION_METHODS = ("model", "spectral")
-DEFAULT_BREATHING_IDENTIFICATION_METHOD = "model"
+DEFAULT_BREATHING_IDENTIFICATION_METHOD = "spectral"
 MIN_GRAPH_DISPLAY_PERIOD_SECONDS = 10
 MAX_GRAPH_DISPLAY_PERIOD_SECONDS = 120
 DEFAULT_GRAPH_DISPLAY_PERIOD_SECONDS = 60
@@ -31,9 +31,9 @@ TREND_DOWNSAMPLING_MODES = ("none", "manual_adult", "manual_infant")
 DEFAULT_TREND_DOWNSAMPLING_MODE = "manual_adult"
 TREND_CHART_MODES = ("bars", "lines")
 DEFAULT_TREND_CHART_MODE = "bars"
-MIN_TREND_DECIMAL_PLACES = 0
-MAX_TREND_DECIMAL_PLACES = 3
-DEFAULT_TREND_DECIMAL_PLACES = 0
+MIN_DISPLAY_DECIMAL_PLACES = 0
+MAX_DISPLAY_DECIMAL_PLACES = 3
+DEFAULT_DISPLAY_DECIMAL_PLACES = 0
 BASE_TREND_METRIC_CODES = (
     "eeli_au", "eili_au", "tvi_au", "mli_au", "mvi_au_per_min", "rr_bpm",
     "right_left_ratio", "ventral_dorsal_ratio", "right_percent", "left_percent",
@@ -71,6 +71,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "main.rl", "main.vd", "main.tvi", "main.eeli", "main.eili", "main.mvi",
         "main.global_waveform", "main.regional_waveforms",
         "main.velocity", "main.respiratory_rate", "main.trends", "main.controls",
+        "main.breathing_type",
     ),
     "express_monitoring": (
         "express_monitoring.lung_map",
@@ -102,7 +103,10 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
     "service": (
         "service.title", "service.filters", "service.events", "service.controls",
     ),
-    "system": ("system.title", "system.information"),
+    "system": (
+        "system.title", "system.information", "system.eit_measurement_pattern",
+        "system.display_rounding",
+    ),
     "debug": (
         "debug.duration", "debug.diagram", "debug.chart",
         "debug.status", "debug.controls",
@@ -138,7 +142,7 @@ class EngineeringSettings:
     breathing_identification_method: str = DEFAULT_BREATHING_IDENTIFICATION_METHOD
     application_background_color: str = DEFAULT_APPLICATION_BACKGROUND_COLOR
     waveform_fill_enabled: bool = True
-    trend_decimal_places: int = DEFAULT_TREND_DECIMAL_PLACES
+    display_decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES
     hidden_trend_metrics: tuple[str, ...] = ()
     hidden_aeration_metrics: tuple[str, ...] = ()
 
@@ -178,13 +182,13 @@ class EngineeringSettings:
         if self.trend_chart_mode not in TREND_CHART_MODES:
             raise ValueError("unsupported trend_chart_mode")
         if (
-            isinstance(self.trend_decimal_places, bool)
-            or not isinstance(self.trend_decimal_places, int)
-            or not MIN_TREND_DECIMAL_PLACES
-            <= self.trend_decimal_places
-            <= MAX_TREND_DECIMAL_PLACES
+            isinstance(self.display_decimal_places, bool)
+            or not isinstance(self.display_decimal_places, int)
+            or not MIN_DISPLAY_DECIMAL_PLACES
+            <= self.display_decimal_places
+            <= MAX_DISPLAY_DECIMAL_PLACES
         ):
-            raise ValueError("trend_decimal_places must be an integer from 0 to 3")
+            raise ValueError("display_decimal_places must be an integer from 0 to 3")
         normalized_hidden_metrics = tuple(dict.fromkeys(self.hidden_trend_metrics))
         if normalized_hidden_metrics != self.hidden_trend_metrics:
             raise ValueError("hidden_trend_metrics must be unique")
@@ -290,7 +294,7 @@ class EngineeringSettings:
             "trend_point_mode": self.trend_point_mode,
             "trend_downsampling_mode": self.trend_downsampling_mode,
             "trend_chart_mode": self.trend_chart_mode,
-            "trend_decimal_places": self.trend_decimal_places,
+            "display_decimal_places": self.display_decimal_places,
             "hidden_trend_metrics": list(self.hidden_trend_metrics),
             "hidden_aeration_metrics": list(self.hidden_aeration_metrics),
             "peep_silent_threshold_percent": self.peep_silent_threshold_percent,
@@ -337,7 +341,7 @@ class EngineeringSettings:
             raise ValueError("stored hidden_aeration_metrics must be a string list")
         legacy_peep_visible = "analysis.peep_tab" in visible_elements
         visible_elements = [
-            item for item in visible_elements if item != "analysis.peep_tab"
+            item for item in visible_elements if item not in {"analysis.peep_tab", "main.timeline"}
         ]
         interface_elements_version = payload.get("interface_elements_version", 1)
         if (
@@ -346,7 +350,7 @@ class EngineeringSettings:
         ):
             raise ValueError("stored interface_elements_version must be an integer")
         if (
-            interface_elements_version < INTERFACE_ELEMENTS_VERSION
+            interface_elements_version < 6
             and "main.mvi" not in visible_elements
         ):
             visible_elements.append("main.mvi")
@@ -370,6 +374,12 @@ class EngineeringSettings:
             if "express_monitoring" not in visible_tabs:
                 main_index = visible_tabs.index("main") if "main" in visible_tabs else -1
                 visible_tabs.insert(main_index + 1, "express_monitoring")
+        if interface_elements_version < 7 and "system.eit_measurement_pattern" not in visible_elements:
+            visible_elements.append("system.eit_measurement_pattern")
+        if interface_elements_version < 8 and "main.breathing_type" not in visible_elements:
+            visible_elements.append("main.breathing_type")
+        if interface_elements_version < 10 and "system.display_rounding" not in visible_elements:
+            visible_elements.append("system.display_rounding")
         section_payload = payload.get("section_profile")
         section_profile = (
             geometry_profile("adult_ellipse")
@@ -420,7 +430,10 @@ class EngineeringSettings:
                 DEFAULT_APPLICATION_BACKGROUND_COLOR,
             ),
             payload.get("waveform_fill_enabled", True),
-            payload.get("trend_decimal_places", DEFAULT_TREND_DECIMAL_PLACES),
+            payload.get(
+                "display_decimal_places",
+                payload.get("trend_decimal_places", DEFAULT_DISPLAY_DECIMAL_PLACES),
+            ),
             tuple(hidden_trend_metrics),
             tuple(hidden_aeration_metrics),
         )
