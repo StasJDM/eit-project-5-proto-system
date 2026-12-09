@@ -30,7 +30,10 @@ from ..application.monitoring import DISPLAY_WINDOW_SEC, DISPLAY_SAMPLES, FS
 from ..application.signal_shapes import breath_waveform
 from ..session_timers import SessionTimers
 from ..widgets.duration_counters import DurationCounter, _VALUE_FONT
-from ..widgets.lung_viz import LungVizWidget
+from ..widgets.lung_viz import (
+    LungVizWidget, PEEP_CENTER_COLOR, PEEP_COV_HOM_COLOR, PEEP_FUNCTIONAL_COLOR,
+    PEEP_HORIZON_COLOR, PEEP_SILENT_COLOR,
+)
 from ..widgets.metric_value_label import MetricValueLabel
 from ..widgets.waveform_panel import WaveformPanel, RegionalWaveformPanel
 from ..widgets.chart_zoom import attach_chart_zoom
@@ -228,9 +231,11 @@ class _BottomBar(QWidget):
         self.btn_start.setText(_start_btn_text(running))
         self.btn_start.setStyleSheet(_START_STYLE_RUN if running else "")
 
-    def set_counters(self, eit: str, es: str):
-        self.cnt_eit.set_value(eit)
-        self.cnt_es.set_value(es)
+    def set_counters(
+        self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
+    ):
+        self.cnt_eit.set_value(eit, eit_limit_reached)
+        self.cnt_es.set_value(es, es_limit_reached)
 
     def retranslate(self):
         self.cnt_eit.retranslate()
@@ -634,9 +639,11 @@ class _GlobalLeftPanel(QWidget):
         self.btn_start.setText(_start_btn_text(running))
         self.btn_start.setStyleSheet(_START_STYLE_RUN if running else "")
 
-    def set_counters(self, eit: str, es: str):
-        self.cnt_eit.set_value(eit)
-        self.cnt_es.set_value(es)
+    def set_counters(
+        self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
+    ):
+        self.cnt_eit.set_value(eit, eit_limit_reached)
+        self.cnt_es.set_value(es, es_limit_reached)
 
     def update_params(self, snap, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
         for box, value in (
@@ -728,8 +735,10 @@ class GlobalTab(QWidget):
     def sync_start(self, running: bool):
         self._left.sync_start(running)
 
-    def set_counters(self, eit: str, es: str):
-        self._left.set_counters(eit, es)
+    def set_counters(
+        self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
+    ):
+        self._left.set_counters(eit, es, eit_limit_reached, es_limit_reached)
 
     def update_data(self, snap, waves: dict, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
         self._left.update_params(snap, decimal_places=decimal_places)
@@ -807,8 +816,10 @@ class RegionalTab(QWidget):
     def sync_start(self, running: bool):
         self._bar.sync_start(running)
 
-    def set_counters(self, eit: str, es: str):
-        self._bar.set_counters(eit, es)
+    def set_counters(
+        self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
+    ):
+        self._bar.set_counters(eit, es, eit_limit_reached, es_limit_reached)
 
     def update_data(self, snap, waves: dict, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
         for box, value in (
@@ -1045,8 +1056,10 @@ class PathologyTab(QWidget):
     def sync_start(self, running: bool):
         self._bar.sync_start(running)
 
-    def set_counters(self, eit: str, es: str):
-        self._bar.set_counters(eit, es)
+    def set_counters(
+        self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
+    ):
+        self._bar.set_counters(eit, es, eit_limit_reached, es_limit_reached)
 
     def update_data(self, snap, waves: dict):
         service = self._classification_service
@@ -1172,65 +1185,7 @@ _TAB_IDLE_STYLE = f"""
 """
 
 
-class PeepMapWidget(QWidget):
-    """Silent Spaces image with CoV and HoV overlays from section 9.10."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._result = None
-        self.setMinimumSize(360, 360)
-
-    def set_result(self, result) -> None:
-        self._result = result
-        self.update()
-
-    def paintEvent(self, _event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor(C["bg_panel"]))
-        result = self._result
-        if result is None or not result.available or result.lung_mask is None:
-            painter.setPen(QColor(C["text_dim"]))
-            painter.drawText(self.rect(), Qt.AlignCenter, t("peep_not_available"))
-            return
-        mask = result.lung_mask
-        silent = result.silent_mask
-        rows, columns = len(mask), len(mask[0])
-        side = min(self.width() - 36, self.height() - 64)
-        left = (self.width() - side) / 2.0
-        top = 42.0
-        cell_w, cell_h = side / columns, side / rows
-        painter.setPen(Qt.NoPen)
-        for row in range(rows):
-            for column in range(columns):
-                if not mask[row][column]:
-                    continue
-                painter.setBrush(QColor("#d82d87" if silent[row][column] else "#69727d"))
-                painter.drawRect(
-                    int(left + column * cell_w), int(top + row * cell_h),
-                    max(1, int(cell_w + 0.5)), max(1, int(cell_h + 0.5)),
-                )
-        if result.horizon_line is not None:
-            (x1, y1), (x2, y2) = result.horizon_line
-            painter.setPen(QPen(QColor("#f3f5f7"), 2))
-            painter.drawLine(
-                int(left + (x1 + 0.5) * cell_w), int(top + (y1 + 0.5) * cell_h),
-                int(left + (x2 + 0.5) * cell_w), int(top + (y2 + 0.5) * cell_h),
-            )
-        if result.cov_x_percent is not None and result.cov_y_percent is not None:
-            x = left + result.cov_x_percent / 100.0 * side
-            y = top + result.cov_y_percent / 100.0 * side
-            painter.setPen(QPen(QColor("#ffffff"), 2))
-            painter.setBrush(QColor("#ffffff"))
-            painter.drawEllipse(int(x - 5), int(y - 5), 10, 10)
-        painter.setPen(QColor(C["text"]))
-        painter.drawText(0, 8, self.width(), 24, Qt.AlignCenter, t("peep_silent_spaces"))
-        painter.setPen(QColor(C["text_dim"]))
-        painter.drawText(int(left), int(top - 18), "NSS")
-        painter.drawText(
-            int(left), int(top + side + 8), int(side), 20,
-            Qt.AlignRight, "DSS",
-        )
+_PEEP_COV_HOM_LEGEND_KEY = "peep_legend_cov_hom"
 
 
 class PeepTab(QWidget):
@@ -1243,8 +1198,48 @@ class PeepTab(QWidget):
         layout = QHBoxLayout(content)
         layout.setContentsMargins(18, 14, 18, 14)
         layout.setSpacing(18)
-        self.map_widget = PeepMapWidget()
-        layout.addWidget(self.map_widget, stretch=3)
+        self.map_panel = QWidget()
+        map_layout = QVBoxLayout(self.map_panel)
+        map_layout.setContentsMargins(0, 0, 0, 0)
+        map_layout.setSpacing(8)
+        self.map_widget = LungVizWidget(peep=True)
+        self.map_widget.setMinimumSize(360, 300)
+        map_layout.addWidget(self.map_widget, stretch=1)
+        self.legend = QWidget()
+        self.legend.setObjectName("peep_legend")
+        self.legend.setStyleSheet(
+            f"QWidget#peep_legend {{ background:{C['bg_panel']}; }}"
+        )
+        legend_layout = QGridLayout(self.legend)
+        legend_layout.setContentsMargins(12, 6, 12, 6)
+        legend_layout.setHorizontalSpacing(10)
+        legend_layout.setVerticalSpacing(6)
+        legend_layout.setColumnStretch(1, 1)
+        legend_layout.setColumnStretch(3, 1)
+        self._legend_items = {}
+        for index, (key, color, width, height, radius) in enumerate((
+            ("peep_legend_silent", PEEP_SILENT_COLOR, 18, 14, 2),
+            ("peep_legend_functional", PEEP_FUNCTIONAL_COLOR, 18, 14, 2),
+            ("peep_legend_horizon", PEEP_HORIZON_COLOR, 20, 2, 1),
+            ("peep_legend_center", PEEP_CENTER_COLOR, 10, 10, 5),
+            (_PEEP_COV_HOM_LEGEND_KEY, PEEP_COV_HOM_COLOR, 22, 22, 11),
+        )):
+            row, column = divmod(index, 2)
+            swatch = QFrame()
+            swatch.setFixedSize(width, height)
+            hollow = key == _PEEP_COV_HOM_LEGEND_KEY
+            fill = f"background:transparent;border:3px solid {color};" if hollow else (
+                f"background:{color};border:none;"
+            )
+            swatch.setStyleSheet(f"{fill}border-radius:{radius}px;")
+            label = QLabel()
+            label.setWordWrap(True)
+            label.setStyleSheet(f"color:{C['text']};background:transparent;")
+            legend_layout.addWidget(swatch, row, column * 2, Qt.AlignCenter)
+            legend_layout.addWidget(label, row, column * 2 + 1, 1, 3 if hollow else 1)
+            self._legend_items[key] = (swatch, label)
+        map_layout.addWidget(self.legend)
+        layout.addWidget(self.map_panel, stretch=3)
         metrics = QWidget()
         ml = QVBoxLayout(metrics)
         ml.setSpacing(10)
@@ -1255,13 +1250,6 @@ class PeepTab(QWidget):
         self.bx_cov_h = _PBox("CoV(h), %", 230)
         for box in (self.bx_fls, self.bx_dss, self.bx_nss, self.bx_cov_v, self.bx_cov_h):
             ml.addWidget(box)
-        self._hov_label = QLabel(t("peep_horizon") + " (HoV)")
-        self._cov_label = QLabel(t("peep_center") + " (CoV)")
-        self._details = QLabel()
-        for label in (self._hov_label, self._cov_label, self._details):
-            label.setWordWrap(True)
-            label.setStyleSheet(f"color:{C['text_dim']};font-size:{FONT_SMALL}px;")
-            ml.addWidget(label)
         ml.addStretch()
         layout.addWidget(metrics, stretch=1)
         root.addWidget(content, stretch=1)
@@ -1271,33 +1259,43 @@ class PeepTab(QWidget):
         self.cnt_eit = self._bar.cnt_eit
         self.cnt_es = self._bar.cnt_es
         root.addWidget(self._bar)
+        self.retranslate()
+
+    def set_map_visibility(self, *, silent: bool, legend: bool) -> None:
+        self.map_panel.setVisible(silent)
+        self.legend.setVisible(silent and legend)
+
+    def set_section_profile(self, profile) -> None:
+        self.map_widget.set_section_profile(profile)
+
+    def set_cov_hom_visible(self, visible: bool) -> None:
+        self.map_widget.set_cov_hom_visible(visible)
+        for item in self._legend_items[_PEEP_COV_HOM_LEGEND_KEY]:
+            item.setVisible(visible)
 
     def update_data(
         self, snapshot, _waves, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES,
     ) -> None:
         result = snapshot.peep
-        self.map_widget.set_result(result)
+        self.map_widget.set_peep_result(result)
         for box, value in (
             (self.bx_fls, result.fls_percent), (self.bx_dss, result.dss_percent),
             (self.bx_nss, result.nss_percent), (self.bx_cov_v, result.cov_v_percent),
             (self.bx_cov_h, result.cov_h_percent),
         ):
             box.set_value(value, decimal_places)
-        self._details.setText(
-            f"RTS ≤ {result.silent_threshold_percent:g}% · "
-            f"{result.analysis_interval_seconds:g} {t('analysis_seconds_short')} · "
-            f"g {result.gravity_angle_degrees:g}° · {result.algorithm_version}"
-        )
 
     def sync_start(self, running: bool) -> None:
         self._bar.sync_start(running)
 
-    def set_counters(self, eit: str, es: str) -> None:
-        self._bar.set_counters(eit, es)
+    def set_counters(
+        self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
+    ) -> None:
+        self._bar.set_counters(eit, es, eit_limit_reached, es_limit_reached)
 
     def retranslate(self) -> None:
-        self._hov_label.setText(t("peep_horizon") + " (HoV)")
-        self._cov_label.setText(t("peep_center") + " (CoV)")
+        for key, (_, label) in self._legend_items.items():
+            label.setText(t(key))
 
 
 class AnalysisScreen(LiveScreen):
@@ -1496,9 +1494,9 @@ class AnalysisScreen(LiveScreen):
             if getattr(tab, "btn_event", None) is not None
         )
 
-    def _on_timers_updated(self, eit_str: str, es_str: str):
+    def _on_timers_updated(self, eit: str, es: str, eit_limit_reached: bool, es_limit_reached: bool):
         for tab in self._all_tabs():
-            tab.set_counters(eit_str, es_str)
+            tab.set_counters(eit, es, eit_limit_reached, es_limit_reached)
 
     def retranslate(self):
         self._btn_path.setText(t("analysis_tab_pathology"))

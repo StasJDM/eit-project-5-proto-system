@@ -25,7 +25,7 @@ from .application import (
     StudyLifecycleError,
 )
 from .application.breathing_classification import BreathingClassificationResult
-from .domain import StudyStatus
+from .domain import AcquisitionSettings, StudyStatus
 from .i18n import i18n, t
 from .styles import (
     C, DEFAULT_APPLICATION_BACKGROUND_COLOR, start_button_style,
@@ -140,7 +140,23 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(stylesheet())
         self._application_background_color = DEFAULT_APPLICATION_BACKGROUND_COLOR
 
-        SessionTimers.instance(self).bind(self._container.session_clock)
+        self._session_timers = SessionTimers.instance(self)
+        eit_settings = self._container.eit_settings
+        settings = eit_settings.current if eit_settings else AcquisitionSettings()
+        self._session_timers.bind(
+            self._container.session_clock,
+            eit_limit_minutes=settings.eit_duration_limit_minutes,
+            electrode_usage_limit_minutes=settings.electrode_usage_limit_minutes,
+        )
+        self._unsubscribe_counter_limits = (
+            eit_settings.subscribe(
+                lambda settings: self._session_timers.set_limits(
+                    settings.eit_duration_limit_minutes,
+                    settings.electrode_usage_limit_minutes,
+                )
+            )
+            if eit_settings is not None else None
+        )
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -157,6 +173,8 @@ class MainWindow(QMainWindow):
 
         self.header = HeaderBar()
         left_lay.addWidget(self.header)
+        self._session_timers.alarms_changed.connect(self._show_counter_alarms)
+        self._show_counter_alarms(*self._session_timers.active_alarms)
 
         self._playback_bar = _PlaybackBar(self._container.playback_service, self)
         left_lay.addWidget(self._playback_bar)
@@ -398,6 +416,7 @@ class MainWindow(QMainWindow):
         visible = settings.is_element_visible
         set_visible = self._set_widgets_visible
         self.header.set_breath_type_visible(visible("main.breathing_type"))
+        self.header.set_alarm_visible(visible("main.alarm"))
 
         patient = self._screens["patient"]
         set_visible(visible("patient.card"), patient._box_card)
@@ -473,16 +492,6 @@ class MainWindow(QMainWindow):
             analysis._path_tab._bar,
         )
 
-        peep = self._screens["peep"]
-        set_visible(visible("peep.map"), peep._tab.map_widget)
-        set_visible(
-            visible("peep.metrics"),
-            peep._tab.bx_fls, peep._tab.bx_dss, peep._tab.bx_nss,
-            peep._tab.bx_cov_v, peep._tab.bx_cov_h,
-            peep._tab._hov_label, peep._tab._cov_label, peep._tab._details,
-        )
-        set_visible(visible("peep.controls"), peep._tab._bar)
-
         eit = self._screens["eit_settings"]
         set_visible(
             visible("eit_settings.acquisition"),
@@ -493,6 +502,8 @@ class MainWindow(QMainWindow):
         )
         set_visible(visible("eit_settings.pathology"), eit._grp_pathology)
         set_visible(visible("eit_settings.diagnosis"), eit._grp_diagnosis_catalog)
+        set_visible(visible("eit_settings.duration_limit"), eit._duration_limit)
+        set_visible(visible("eit_settings.electrode_usage_limit"), eit._electrode_usage_limit)
         set_visible(
             visible("eit_settings.controls"),
             eit._btn_start, eit._btn_reset, eit._btn_save,
@@ -721,10 +732,18 @@ class MainWindow(QMainWindow):
             analysis.sync_start(running)
 
     def _on_study_changed(self, _event):
+        self._session_timers.refresh()
         self._sync_study_controls()
         patient = self._screens.get("patient")
         if isinstance(patient, PatientScreen):
             patient.refresh_history()
+
+    def _show_counter_alarms(self, eit_active: bool, es_active: bool) -> None:
+        text_keys = tuple(key for active, key in (
+            (eit_active, "hdr_eit_duration_alarm"),
+            (es_active, "hdr_electrode_usage_alarm"),
+        ) if active)
+        self.header.set_alarm(bool(text_keys), text_keys=text_keys)
 
     def _update_breathing_result(self) -> None:
         service = self._container.breathing_classification
@@ -836,4 +855,7 @@ class MainWindow(QMainWindow):
             self._unsubscribe_playback()
         if hasattr(self, "_unsubscribe_interface_settings"):
             self._unsubscribe_interface_settings()
+        if self._unsubscribe_counter_limits is not None:
+            self._unsubscribe_counter_limits()
+        self._session_timers.alarms_changed.disconnect(self._show_counter_alarms)
         super().closeEvent(event)

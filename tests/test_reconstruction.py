@@ -207,8 +207,12 @@ class RealJSONReconstructionIntegrationTest(unittest.TestCase):
         source.start()
         try:
             # More than two 15-second trend intervals and several source loops.
-            for _index in range(750):
-                monitoring._accept_frame(source.read_frame())
+            for index in range(750):
+                frame = source.read_frame()
+                monitoring._accept_frame(frame)
+                if index == len(source.recording.frames):
+                    self.assertEqual(len(monitoring._rvd_frames), 1)
+                    self.assertEqual(monitoring._rvd_frames[0].sequence_number, frame.sequence_number)
         finally:
             source.stop()
             source.disconnect()

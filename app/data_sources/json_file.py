@@ -109,6 +109,11 @@ class JSONMeasurementDataSource(DataSource):
             return self.duration_seconds
         return self._elapsed[self._index]
 
+    def starts_new_playback_pass(self, sequence_number: int) -> bool:
+        """Identify loop boundaries even though replay sequence numbers are continuous."""
+        offset = sequence_number - self._frames[0].sequence_number
+        return self._loop_playback and offset > 0 and offset % len(self._frames) == 0
+
     @property
     def suggested_settings(self) -> AcquisitionSettings:
         return self.reconstruction_settings(AcquisitionSettings(

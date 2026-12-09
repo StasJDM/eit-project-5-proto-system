@@ -2,19 +2,23 @@
 
 The terminology and default threshold follow LuMon User's Guide section 9.10:
 RTS is normalized to the largest pixel tidal change, Silent Spaces have
-RTS <= 10%, and CoV is the RTS-weighted geometrical centre of the Lung ROI.
+RTS <= 10%, CoV is the RTS-weighted geometrical centre of the Lung ROI,
+and CoVhom is its geometrical centre with equal pixel weights.
 """
 
 from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 
 import numpy as np
 
+from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
-PEEP_ALGORITHM_VERSION = "eit-peep-lumon-9.10-1.0.0"
+
+PEEP_ALGORITHM_VERSION = "eit-peep-lumon-9.10-1.2.0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +41,7 @@ class PeepResult:
     analysis_interval_seconds: float = 15.0
     gravity_angle_degrees: float = 0.0
     analyzed_sample_count: int = 0
+    cov_hom_center: tuple[float, float] | None = None  # x, y in image pixel coordinates
 
 
 class PeepProcessor:
@@ -93,7 +98,7 @@ class PeepProcessor:
         self._maps.append(image.copy())
         self._global.append(float(global_impedance))
 
-    def result(self) -> PeepResult:
+    def result(self, *, section_profile: GeometryProfile | None = None) -> PeepResult:
         count = min(
             len(self._maps),
             max(2, int(round(self.analysis_interval_seconds * self.sample_rate_hz))),
@@ -104,6 +109,8 @@ class PeepProcessor:
             gravity_angle_degrees=self.gravity_angle_degrees,
             analyzed_sample_count=count,
         )
+        if section_profile is not None and not section_profile.lungs_enabled:
+            return PeepResult(reason="no_lung_roi", **common)
         if count < 2:
             return PeepResult(**common)
         global_values = np.asarray(tuple(self._global)[-count:], dtype=float)
@@ -112,6 +119,7 @@ class PeepProcessor:
         tidal_change = np.abs(self._maps[high - count] - self._maps[low - count])
         return calculate_peep_metrics(
             tidal_change,
+            section_profile=section_profile,
             silent_threshold_percent=self.silent_threshold_percent,
             analysis_interval_seconds=self.analysis_interval_seconds,
             gravity_angle_degrees=self.gravity_angle_degrees,
@@ -122,12 +130,13 @@ class PeepProcessor:
 def calculate_peep_metrics(
     tidal_change,
     *,
+    section_profile: GeometryProfile | None = None,
     silent_threshold_percent: float = 10.0,
     analysis_interval_seconds: float = 15.0,
     gravity_angle_degrees: float = 0.0,
     analyzed_sample_count: int = 0,
 ) -> PeepResult:
-    """Calculate RTS, CoV, HoV and silent/functional lung-space percentages."""
+    """Calculate RTS, CoV, CoVhom, HoV and silent/functional lung-space percentages."""
     image = np.asarray(tidal_change, dtype=float)
     common = dict(
         silent_threshold_percent=float(silent_threshold_percent),
@@ -137,7 +146,9 @@ def calculate_peep_metrics(
     )
     if image.ndim != 2 or min(image.shape) < 8 or not np.all(np.isfinite(image)):
         return PeepResult(reason="invalid_reconstruction_map", **common)
-    lung = _lung_mask(image.shape)
+    lung = lung_mask(image.shape, section_profile or geometry_profile("adult_ellipse"))
+    if not lung.any():
+        return PeepResult(reason="no_lung_roi", **common)
     values = np.maximum(image, 0.0)
     maximum = float(np.max(values[lung]))
     if maximum <= 1e-12:
@@ -181,6 +192,7 @@ def calculate_peep_metrics(
         cov_y_percent=float(cov_y / max(1, image.shape[0] - 1) * 100.0),
         cov_v_percent=cov_v,
         cov_h_percent=cov_h,
+        cov_hom_center=(float(columns.mean()), float(rows.mean())),
         horizon_line=horizon,
         fls_percent=fls,
         dss_percent=dss,
@@ -189,12 +201,27 @@ def calculate_peep_metrics(
     )
 
 
-def _lung_mask(shape: tuple[int, int]) -> np.ndarray:
-    height, width = shape
-    y, x = np.mgrid[-1.0:1.0:complex(height), -1.0:1.0:complex(width)]
-    right = ((x + 0.34) / 0.34) ** 2 + (y / 0.62) ** 2 <= 1.0
-    left = ((x - 0.34) / 0.34) ** 2 + (y / 0.62) ** 2 <= 1.0
-    return right | left
+@lru_cache(maxsize=16)
+def lung_mask(shape: tuple[int, int], profile: GeometryProfile) -> np.ndarray:
+    mask = np.zeros(shape, dtype=bool)
+    if profile.lungs_enabled:
+        rows, columns = shape
+        extent = profile.map_extent()
+        x = -extent + (np.arange(columns) + 0.5) * (2.0 * extent / columns)
+        y = extent - (np.arange(rows) + 0.5) * (2.0 * extent / rows)
+        for side in ("left", "right"):
+            polygon = profile.lung_polygon(side)
+            inside = np.zeros_like(mask)
+            for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1]):
+                if y1 != y2:
+                    crosses = ((y1 > y) != (y2 > y))[:, None]
+                    boundary = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+                    inside ^= crosses & (x < boundary[:, None])
+            mask |= inside
+        for row, column in zip(*np.nonzero(mask)):
+            mask[row, column] = profile.contains_point(x[column], y[row])
+    mask.setflags(write=False)
+    return mask
 
 
 def _percent_on_axis(value: float, projections: np.ndarray) -> float:

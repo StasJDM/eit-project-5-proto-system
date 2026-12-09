@@ -6,7 +6,6 @@ from .base_screen import LiveScreen
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QSizePolicy,
@@ -34,7 +33,7 @@ class _MetricCard(QFrame):
         self._title_key = title_key
         self._unit_key = unit_key
         self.setObjectName("express_metric_card")
-        self.setMinimumSize(190, 112)
+        self.setMinimumWidth(280)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setStyleSheet(f"""
             QFrame#express_metric_card {{
@@ -49,8 +48,9 @@ class _MetricCard(QFrame):
         """)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
-        layout.setSpacing(2)
+        layout.setContentsMargins(12, 5, 12, 5)
+        layout.setSpacing(4)
+        layout.setAlignment(Qt.AlignVCenter)
         self.title = QLabel()
         self.title.setAlignment(Qt.AlignCenter)
         self.title.setWordWrap(True)
@@ -63,7 +63,7 @@ class _MetricCard(QFrame):
         value_row.setSpacing(8)
         value_row.addStretch()
         self.value = MetricValueLabel()
-        self.value.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        self.value.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.value.setAlignment(Qt.AlignCenter)
         self.value.setStyleSheet(
             f"color:{C['text']};font-size:46px;font-weight:800;"
@@ -76,7 +76,7 @@ class _MetricCard(QFrame):
         )
         value_row.addWidget(self.unit)
         value_row.addStretch()
-        layout.addLayout(value_row, stretch=1)
+        layout.addLayout(value_row)
         self.retranslate()
 
     def retranslate(self) -> None:
@@ -109,14 +109,13 @@ class ExpressMonitoringScreen(LiveScreen):
             else 60.0
         )
 
-        root = QVBoxLayout(self)
+        root = QHBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 12)
-        root.setSpacing(10)
+        root.setSpacing(12)
 
-        self._upper_panel = QWidget()
-        upper = QHBoxLayout(self._upper_panel)
-        upper.setContentsMargins(0, 0, 0, 0)
-        upper.setSpacing(12)
+        visuals = QVBoxLayout()
+        visuals.setSpacing(10)
+        root.addLayout(visuals, stretch=3)
 
         self._lung_panel = QFrame()
         self._lung_panel.setObjectName("express_lung_panel")
@@ -132,28 +131,7 @@ class ExpressMonitoringScreen(LiveScreen):
         self.lung_viz = LungVizWidget()
         self.lung_viz.setMinimumSize(360, 300)
         lung_layout.addWidget(self.lung_viz)
-        upper.addWidget(self._lung_panel, stretch=5)
-
-        self._metrics_panel = QWidget()
-        metrics = QGridLayout(self._metrics_panel)
-        self._metrics_layout = metrics
-        metrics.setContentsMargins(0, 0, 0, 0)
-        metrics.setHorizontalSpacing(10)
-        metrics.setVerticalSpacing(10)
-        self.metric_rr = _MetricCard("express_metric_rr", "wave_rr_unit")
-        self.metric_tvi = _MetricCard("express_metric_tvi", "express_unit_au")
-        self.metric_mvi = _MetricCard("express_metric_mvi", "express_unit_au_min")
-        self.metric_eeli = _MetricCard("express_metric_eeli", "express_unit_au")
-        self.metric_eili = _MetricCard("express_metric_eili", "express_unit_au")
-        self.metric_rl = _MetricCard("express_metric_rl")
-        self._metric_cards = (
-            self.metric_rr, self.metric_tvi, self.metric_mvi,
-            self.metric_eeli, self.metric_eili, self.metric_rl,
-        )
-        for index, card in enumerate(self._metric_cards):
-            metrics.addWidget(card, index // 2, index % 2)
-        upper.addWidget(self._metrics_panel, stretch=5)
-        root.addWidget(self._upper_panel, stretch=5)
+        visuals.addWidget(self._lung_panel, stretch=5)
 
         self._plethysmogram_panel = QFrame()
         self._plethysmogram_panel.setObjectName("express_plethysmogram_panel")
@@ -171,11 +149,31 @@ class ExpressMonitoringScreen(LiveScreen):
             show_regional=False,
             show_event_button=False,
             expand_global=True,
+            stack_global_metrics=False,
         )
-        if self.plethysmogram.row_global.metrics_stack is not None:
-            self.plethysmogram.row_global.metrics_stack.hide()
+        self.plethysmogram.set_aeration_metric_visibility(
+            (), respiratory_rate_visible=False,
+        )
         pleth_layout.addWidget(self.plethysmogram)
-        root.addWidget(self._plethysmogram_panel, stretch=4)
+        visuals.addWidget(self._plethysmogram_panel, stretch=4)
+
+        self._metrics_panel = QWidget()
+        metrics = QVBoxLayout(self._metrics_panel)
+        metrics.setContentsMargins(0, 0, 0, 0)
+        metrics.setSpacing(8)
+        self.metric_rr = _MetricCard("express_metric_rr", "wave_rr_unit")
+        self.metric_tvi = _MetricCard("express_metric_tvi", "express_unit_au")
+        self.metric_mvi = _MetricCard("express_metric_mvi", "express_unit_au_min")
+        self.metric_vd = _MetricCard("express_metric_vd")
+        self.metric_lr = _MetricCard("express_metric_lr")
+        self.metric_rl = _MetricCard("express_metric_rl")
+        self._metric_cards = (
+            self.metric_rr, self.metric_tvi, self.metric_mvi,
+            self.metric_vd, self.metric_lr, self.metric_rl,
+        )
+        for card in self._metric_cards:
+            metrics.addWidget(card, stretch=1)
+        root.addWidget(self._metrics_panel, stretch=1)
 
         if engineering_settings is not None:
             self._unsubscribe_engineering = engineering_settings.subscribe(
@@ -204,25 +202,18 @@ class ExpressMonitoringScreen(LiveScreen):
             visible("express_monitoring.plethysmogram")
         )
         metric_cards = (
-            (self.metric_rr, "rr_bpm"),
-            (self.metric_tvi, "tvi_au"),
-            (self.metric_mvi, "mvi_au_per_min"),
-            (self.metric_eeli, "eeli_au"),
-            (self.metric_eili, "eili_au"),
-            (self.metric_rl, "right_left_ratio"),
+            (self.metric_rr, metric_visible("rr_bpm")),
+            (self.metric_tvi, metric_visible("tvi_au")),
+            (self.metric_mvi, metric_visible("mvi_au_per_min")),
+            (self.metric_vd, metric_visible("ventral_dorsal_ratio")),
+            (self.metric_lr, visible("express_monitoring.left_right_ratio")),
+            (self.metric_rl, metric_visible("right_left_ratio")),
         )
         metrics_enabled = visible("express_monitoring.metrics")
-        visible_cards = []
-        for card, code in metric_cards:
-            show = metrics_enabled and metric_visible(code)
-            card.setVisible(show)
-            if show:
-                visible_cards.append(card)
-        for index, card in enumerate(visible_cards):
-            self._metrics_layout.addWidget(card, index // 2, index % 2)
-        self._metrics_panel.setVisible(
-            bool(visible_cards)
-        )
+        any_metric_visible = any(enabled for _, enabled in metric_cards)
+        for card, enabled in metric_cards:
+            card.setVisible(metrics_enabled and enabled)
+        self._metrics_panel.setVisible(metrics_enabled and any_metric_visible)
         self.plethysmogram.set_aeration_metric_visibility(
             settings.hidden_aeration_metrics,
             respiratory_rate_visible=False,
@@ -251,9 +242,15 @@ class ExpressMonitoringScreen(LiveScreen):
             getattr(snap, "reconstruction_map", None),
             getattr(snap, "absolute_conductivity_map", None),
         )
+        left_right_ratio = (
+            snap.l_pct / snap.r_pct
+            if snap.l_pct is not None and snap.r_pct is not None and snap.r_pct > 1e-12
+            else None
+        )
         for card, value in (
             (self.metric_rr, snap.rr), (self.metric_tvi, snap.tvi), (self.metric_mvi, snap.mvi),
-            (self.metric_eeli, snap.eeli), (self.metric_eili, snap.eili), (self.metric_rl, snap.lr_ratio),
+            (self.metric_vd, snap.vd_ratio), (self.metric_lr, left_right_ratio),
+            (self.metric_rl, snap.lr_ratio),
         ):
             card.set_value(value, self._display_decimal_places)
         self.plethysmogram.update_all(

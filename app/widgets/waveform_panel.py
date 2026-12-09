@@ -646,6 +646,7 @@ class WaveformPanel(QWidget):
         parent=None,
         *,
         show_time_labels: bool = True,
+        stack_global_metrics: bool = True,
     ):
         super().__init__(parent)
         self._show_global = show_global
@@ -683,7 +684,7 @@ class WaveformPanel(QWidget):
             self.row_global = _WaveRow(
                 "T", AERATION_COLOR_T, show_rr=True,
                 expand=expand_global or self._dense,
-                stack_metrics=expand_global,
+                stack_metrics=expand_global and stack_global_metrics,
                 size="large" if self._dense else "normal",
             )
             outer.addWidget(

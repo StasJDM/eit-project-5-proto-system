@@ -67,6 +67,8 @@ def serialize_model(model: DomainModel) -> dict[str, Any]:
             "custom_color_low": model.custom_color_low,
             "custom_color_high": model.custom_color_high,
             "pathology_detection": model.pathology_detection,
+            "eit_duration_limit_minutes": model.eit_duration_limit_minutes,
+            "electrode_usage_limit_minutes": model.electrode_usage_limit_minutes,
         }
     if isinstance(model, Patient):
         return common | {
@@ -258,6 +260,8 @@ def deserialize_model(data: dict[str, Any]) -> DomainModel:
             custom_color_low=data.get("custom_color_low", "#29b6d1"),
             custom_color_high=data.get("custom_color_high", "#ffc857"),
             pathology_detection=data.get("pathology_detection", True),
+            eit_duration_limit_minutes=data.get("eit_duration_limit_minutes", 0),
+            electrode_usage_limit_minutes=data.get("electrode_usage_limit_minutes", 0),
             **kwargs,
         )
     if model_type == "Patient":

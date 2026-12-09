@@ -120,6 +120,18 @@ class GeometryProfile:
         factor = factors[left] * (1 - fraction) + factors[right] * fraction
         return self.radius_m * factor
 
+    def map_extent(self) -> float:
+        """Half-width of the square used to present the reconstruction grid."""
+        extent = 0.0
+        for index in range(128):
+            angle = 2.0 * math.pi * index / 128
+            radius = self.radius_at(angle)
+            extent = max(extent, abs(radius * math.cos(angle)), abs(radius * math.sin(angle)))
+        return extent
+
+    def contains_point(self, x: float, y: float) -> bool:
+        return math.hypot(x, y) <= self.radius_at(math.atan2(y, x)) + 1e-12
+
     def with_contour(
         self,
         boundary_radius_factors: tuple[float, ...],
@@ -175,6 +187,9 @@ class GeometryProfile:
             self.radius_m * (center_x + 0.235 * factor * math.cos(angle)),
             self.radius_m * (center_y + 0.46 * factor * math.sin(angle)),
         )
+
+    def lung_polygon(self, side: str) -> tuple[tuple[float, float], ...]:
+        return tuple(self.lung_point(side, index) for index in range(LUNG_CONTOUR_SAMPLE_COUNT))
 
     def lung_center(self, side: str) -> tuple[float, float]:
         """Return the normalized physical center of one lung."""

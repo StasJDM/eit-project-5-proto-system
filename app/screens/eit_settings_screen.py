@@ -1,6 +1,6 @@
 """Окно НАСТРОЙКИ ЭИТ.
 
-Левая колонка:  Сила тока, Частота, Количество электродов, Количество поясов
+Левая колонка:  Сила тока, Частота, Количество электродов и поясов, Пороги счётчиков
 Правая колонка: Цвет визуализации (2 цвета / Стандартное), Тип дыхания (Да / Нет)
 Нижняя строка:  Старт | Сбросить настройки | Сохранить настройки ЭИТ-исследования
 """
@@ -8,14 +8,15 @@
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QDoubleSpinBox, QSpinBox, QComboBox, QFrame, QSizePolicy, QMessageBox,
-    QColorDialog,
+    QColorDialog, QScrollArea, QScroller,
 )
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from ..styles import C, configure_action_btn, FONT_BASE, FONT_LABEL, FONT_BTN, FONT_SMALL
+from ..styles import C, configure_action_btn, FONT_BASE, FONT_LABEL, FONT_BTN
 from ..i18n import t, i18n
 from ..application import DiagnosisCatalogService, EITSettingsService
 from ..domain import AcquisitionSettings
+from ..domain.models import MAX_COUNTER_LIMIT_MINUTES
 from ..color_maps import COLOR_MAPS, CUSTOM_COLOR_MAP_ID
 
 
@@ -77,41 +78,80 @@ def _sublabel_style() -> str:
 # ── Параметр с полем ввода и единицей измерения ───────────────────────────────
 
 class _ParamRow(QWidget):
-    """Label / [input field] [unit]."""
+    """Numeric field with touch controls and a localized unit."""
 
-    def __init__(self, label_key: str, unit_key: str, control: QWidget, parent=None):
+    def __init__(
+        self,
+        label_key: str,
+        unit_key: str,
+        spin: QSpinBox | QDoubleSpinBox,
+        *,
+        special_value_key: str | None = None,
+        parent=None,
+    ):
         super().__init__(parent)
         self._label_key = label_key
         self._unit_key = unit_key
-        self.setStyleSheet("background:transparent;")
+        self._special_value_key = special_value_key
+        self.spin = spin
 
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(4)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
 
-        self._lbl = QLabel(t(label_key))
-        self._lbl.setStyleSheet(_label_style())
-        lay.addWidget(self._lbl)
+        self._label = QLabel()
+        self._label.setWordWrap(True)
+        self._label.setStyleSheet(_label_style())
+        self._label.setBuddy(self.spin)
+        layout.addWidget(self._label)
 
-        row = QHBoxLayout()
-        row.setSpacing(6)
-
-        self._edit = control
-        self._edit.setStyleSheet(_field_style())
-        row.addWidget(self._edit, stretch=1)
-
-        self._lbl_unit = QLabel(t(unit_key))
-        self._lbl_unit.setFixedWidth(36)
-        self._lbl_unit.setStyleSheet(
-            f"color:{C['text_dim']}; font-size:{FONT_LABEL}px; background:transparent;"
+        self.spin.setButtonSymbols(QSpinBox.NoButtons)
+        self.spin.setInputMethodHints(
+            Qt.ImhFormattedNumbersOnly if isinstance(spin, QDoubleSpinBox) and spin.decimals()
+            else Qt.ImhDigitsOnly
         )
-        row.addWidget(self._lbl_unit)
+        self.spin.setAlignment(Qt.AlignCenter)
+        self.spin.setStyleSheet(_field_style())
 
-        lay.addLayout(row)
+        stepper = QHBoxLayout()
+        stepper.setSpacing(8)
+        self._decrease = QPushButton("−")
+        self._increase = QPushButton("+")
+        button_style = _toggle_inactive_style() + f"""
+            QPushButton:pressed {{ background-color: {C['nav_hover']}; border-color: {C['blue_light']}; }}
+            QPushButton:disabled {{ color: {C['text_lo']}; background-color: {C['bg_card']}; }}
+        """
+        for button, step in (
+            (self._decrease, self.spin.stepDown),
+            (self._increase, self.spin.stepUp),
+        ):
+            button.setStyleSheet(button_style)
+            button.setMinimumSize(56, 48)
+            button.setAutoRepeat(True)
+            button.clicked.connect(step)
 
-    def retranslate(self):
-        self._lbl.setText(t(self._label_key))
-        self._lbl_unit.setText(t(self._unit_key))
+        stepper.addWidget(self._decrease)
+        stepper.addWidget(self.spin, stretch=1)
+        stepper.addWidget(self._increase)
+        layout.addLayout(stepper)
+
+        self.spin.valueChanged.connect(self._sync_buttons)
+        self._sync_buttons(self.spin.value())
+        self.retranslate()
+
+    def _sync_buttons(self, value: int | float) -> None:
+        self._decrease.setEnabled(value > self.spin.minimum())
+        self._increase.setEnabled(value < self.spin.maximum())
+
+    def retranslate(self) -> None:
+        label = t(self._label_key)
+        self._label.setText(label)
+        self.spin.setAccessibleName(label)
+        self.spin.setSuffix(" " + t(self._unit_key))
+        if self._special_value_key is not None:
+            self.spin.setSpecialValueText(t(self._special_value_key))
+        self._decrease.setAccessibleName(t("eit_parameter_decrease").format(parameter=label))
+        self._increase.setAccessibleName(t("eit_parameter_increase").format(parameter=label))
 
 
 class _ComboRow(QWidget):
@@ -330,9 +370,17 @@ class EITSettingsScreen(QWidget):
         outer.setSpacing(14)
 
         # ── Main content row ──────────────────────────────────────────────────
-        cols = QHBoxLayout()
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidgetResizable(True)
+        QScroller.grabGesture(scroll.viewport(), QScroller.TouchGesture)
+        content = QWidget()
+        scroll.setWidget(content)
+        outer.addWidget(scroll, stretch=1)
+
+        cols = QHBoxLayout(content)
+        cols.setContentsMargins(0, 0, 0, 0)
         cols.setSpacing(40)
-        outer.addLayout(cols, stretch=1)
 
         # ── LEFT COLUMN — hardware parameters ─────────────────────────────────
         left = QVBoxLayout()
@@ -351,16 +399,34 @@ class EITSettingsScreen(QWidget):
         electrodes.setRange(16, 16)
         belts = QSpinBox()
         belts.setRange(1, 1)
+        duration_limit = QSpinBox()
+        duration_limit.setRange(0, MAX_COUNTER_LIMIT_MINUTES)
+        electrode_usage_limit = QSpinBox()
+        electrode_usage_limit.setRange(0, MAX_COUNTER_LIMIT_MINUTES)
 
         self._row_current = _ParamRow("eit_current_label", "eit_unit_ma", current)
         self._row_freq = _ParamRow("eit_freq_label", "eit_unit_khz", frequency)
         self._row_electrodes = _ParamRow("eit_electrodes_label", "eit_unit_pcs", electrodes)
         self._row_belts = _ParamRow("eit_belts_label", "eit_unit_pcs", belts)
+        self._duration_limit = _ParamRow(
+            "eit_duration_limit_label",
+            "eit_duration_limit_minutes",
+            duration_limit,
+            special_value_key="eit_duration_limit_off",
+        )
+        self._electrode_usage_limit = _ParamRow(
+            "eit_electrode_usage_limit_label",
+            "eit_duration_limit_minutes",
+            electrode_usage_limit,
+            special_value_key="eit_duration_limit_off",
+        )
 
-        for row in (self._row_current, self._row_freq,
-                    self._row_electrodes, self._row_belts):
+        self._parameter_rows = (
+            self._row_current, self._row_freq, self._row_electrodes,
+            self._row_belts, self._duration_limit, self._electrode_usage_limit,
+        )
+        for row in self._parameter_rows:
             left.addWidget(row)
-
         left.addStretch()
 
         # ── RIGHT COLUMN — display settings ───────────────────────────────────
@@ -502,10 +568,10 @@ class EITSettingsScreen(QWidget):
     def _settings_from_controls(self) -> AcquisitionSettings:
         current = self._settings_service.current if self._settings_service else AcquisitionSettings()
         return AcquisitionSettings(
-            injection_current_ma=self._row_current._edit.value(),
-            injection_frequency_khz=self._row_freq._edit.value(),
-            electrode_count=self._row_electrodes._edit.value(),
-            belt_count=self._row_belts._edit.value(),
+            injection_current_ma=self._row_current.spin.value(),
+            injection_frequency_khz=self._row_freq.spin.value(),
+            electrode_count=self._row_electrodes.spin.value(),
+            belt_count=self._row_belts.spin.value(),
             sample_rate_hz=25.0,
             electrode_order=self._row_electrode_order.value(),
             measurement_sequence=self._row_measurement_sequence.value(),
@@ -515,13 +581,15 @@ class EITSettingsScreen(QWidget):
             custom_color_low=self._color_map.custom_colors[0],
             custom_color_high=self._color_map.custom_colors[1],
             pathology_detection=self._grp_pathology._state == "a",
+            eit_duration_limit_minutes=self._duration_limit.spin.value(),
+            electrode_usage_limit_minutes=self._electrode_usage_limit.spin.value(),
         )
 
     def _load_settings(self, settings: AcquisitionSettings) -> None:
-        self._row_current._edit.setValue(settings.injection_current_ma)
-        self._row_freq._edit.setValue(settings.injection_frequency_khz)
-        self._row_electrodes._edit.setValue(settings.electrode_count)
-        self._row_belts._edit.setValue(settings.belt_count)
+        self._row_current.spin.setValue(settings.injection_current_ma)
+        self._row_freq.spin.setValue(settings.injection_frequency_khz)
+        self._row_electrodes.spin.setValue(settings.electrode_count)
+        self._row_belts.spin.setValue(settings.belt_count)
         self._row_electrode_order.set_value(settings.electrode_order)
         self._row_measurement_sequence.set_value(settings.measurement_sequence)
         self._grp_color._select("a" if settings.two_color_visualization else "b")
@@ -530,12 +598,13 @@ class EITSettingsScreen(QWidget):
         )
         self._color_map.set_value(settings.color_map_id)
         self._grp_pathology._select("a" if settings.pathology_detection else "b")
+        self._duration_limit.spin.setValue(settings.eit_duration_limit_minutes)
+        self._electrode_usage_limit.spin.setValue(settings.electrode_usage_limit_minutes)
 
     # ── Retranslate ────────────────────────────────────────────────────────────
 
     def retranslate(self):
-        for row in (self._row_current, self._row_freq,
-                    self._row_electrodes, self._row_belts):
+        for row in self._parameter_rows:
             row.retranslate()
         self._row_electrode_order.retranslate()
         self._row_measurement_sequence.retranslate()

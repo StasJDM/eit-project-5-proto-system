@@ -58,10 +58,12 @@ class DurationCounter(QWidget):
         self._val = QLabel("00:00:00")
         if stacked:
             self._val.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self._val.setStyleSheet(
-            f"color:{C['text']};font-size:{value_font}px;"
-            f"font-family:monospace;font-weight:bold;background:transparent;"
+        self._value_style = (
+            f"font-size:{value_font}px;font-family:monospace;"
+            "font-weight:bold;background:transparent;"
         )
+        self._limit_reached = False
+        self._val.setStyleSheet(f"color:{C['text']};{self._value_style}")
 
         lay.addWidget(self._lbl)
         lay.addWidget(self._val)
@@ -70,8 +72,12 @@ class DurationCounter(QWidget):
 
         i18n.language_changed.connect(self.retranslate)
 
-    def set_value(self, text: str):
+    def set_value(self, text: str, limit_reached: bool = False):
         self._val.setText(text)
+        if self._limit_reached != limit_reached:
+            self._limit_reached = limit_reached
+            color = C["alarm_text"] if limit_reached else C["text"]
+            self._val.setStyleSheet(f"color:{color};{self._value_style}")
 
     def retranslate(self):
         self._lbl.setText(t(self._label_key))
@@ -111,9 +117,11 @@ class DurationCounterPair(QWidget):
         lay.addWidget(self.cnt_eit)
         lay.addWidget(self.cnt_es)
 
-    def set_values(self, eit: str, es: str):
-        self.cnt_eit.set_value(eit)
-        self.cnt_es.set_value(es)
+    def set_values(
+        self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
+    ):
+        self.cnt_eit.set_value(eit, eit_limit_reached)
+        self.cnt_es.set_value(es, es_limit_reached)
 
     def retranslate(self):
         self.cnt_eit.retranslate()
@@ -128,6 +136,8 @@ class DurationCounterBar(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 4, 0, 4)
         lay.setSpacing(24)
+        self._eit_limit_reached = False
+        self._es_limit_reached = False
 
         mon_block, self._lbl_mon, self._val_mon = self._make_counter_block(
             "sq_lbl_monitor_duration",
@@ -163,16 +173,25 @@ class DurationCounterBar(QWidget):
         return block, lbl, val
 
     @staticmethod
-    def _boxed_style() -> str:
+    def _boxed_style(limit_reached: bool = False) -> str:
+        color = C["alarm_text"] if limit_reached else C["text"]
         return (
-            f"color:{C['text']};font-size:{_BAR_VALUE_FONT}px;font-weight:bold;"
+            f"color:{color};font-size:{_BAR_VALUE_FONT}px;font-weight:bold;"
             f"font-family:monospace;background:{C['bg_card']};"
             f"border:1px solid {C['border']};padding:6px 16px;border-radius:4px;"
         )
 
-    def set_values(self, eit: str, es: str):
+    def set_values(
+        self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
+    ):
         self._val_mon.setText(eit)
         self._val_es.setText(es)
+        if self._eit_limit_reached != eit_limit_reached:
+            self._eit_limit_reached = eit_limit_reached
+            self._val_mon.setStyleSheet(self._boxed_style(eit_limit_reached))
+        if self._es_limit_reached != es_limit_reached:
+            self._es_limit_reached = es_limit_reached
+            self._val_es.setStyleSheet(self._boxed_style(es_limit_reached))
 
     def retranslate(self):
         self._lbl_mon.setText(t("sq_lbl_monitor_duration"))

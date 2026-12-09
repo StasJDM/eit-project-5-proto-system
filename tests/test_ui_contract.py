@@ -18,18 +18,21 @@ os.environ.setdefault("EIT_EXPORT_DIR", "/tmp/eit-test-exports")
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QApplication, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QApplication, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
 )
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 
 from app.main_window import MainWindow
 from app.data_sources import SimulationDataSource
 from app.domain import AcquisitionSettings, CalibrationStatus, Patient
 from app.application import ALL_INTERFACE_ELEMENTS, EngineeringSettings, MonitoringSnapshot
 from app.application.breathing_classification import BreathingClass, BreathingClassificationResult
+from app.application.rvd import RvdResult
 from app.i18n import LANGUAGES, STRINGS, i18n
+from app.reconstruction.geometry import geometry_profile
 from app.screens.eit_settings_screen import EITSettingsScreen
 from app.screens.event_marker_dialog import EventMarkerDialog
+from app.screens.peep_rvd_tab import RvdMode
 from app.screens.main_screen import (
     MAIN_LEFT_PANEL_MIN_WIDTH,
     MAIN_LEFT_PANEL_WIDTH,
@@ -46,6 +49,227 @@ class UiContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_eit_duration_limit_uses_active_time_and_updates_all_counters(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        container = window._container
+        lifecycle = container.study_lifecycle
+        controller = container.monitoring_controller
+        timers = window._session_timers
+        settings = window._screens["eit_settings"]
+        main = window._screens["main"]
+        main_counter = main.left.counters.cnt_eit._val
+        electrode_counter = main.left.counters.cnt_es._val
+        analysis_counter = window._screens["analysis"]._global_tab._left.cnt_eit._val
+        peep_counter = window._screens["peep"]._tab._bar.cnt_eit._val
+        debug_counter = window._screens["debug"]._dur_bar._val_mon
+        alarm = window.header.btn_alarm
+        blink_timer = window.header._alarm_blink_timer
+        counters = (main_counter, analysis_counter, peep_counter, debug_counter)
+        now = datetime.now(timezone.utc) - timedelta(hours=1)
+
+        def clock():
+            return now
+
+        try:
+            with (
+                patch.object(lifecycle, "_clock", clock),
+                patch.object(container.session_clock, "_clock", clock),
+            ):
+                window._switch_screen("eit_settings")
+                settings._duration_limit._increase.click()
+                self.assertEqual(settings._duration_limit.spin.value(), 1)
+                self.assertEqual(container.eit_settings.current.eit_duration_limit_minutes, 0)
+                settings._btn_save.click()
+                self.assertEqual(container.eit_settings.current.eit_duration_limit_minutes, 1)
+                settings._btn_start.click()
+                self.assertTrue(controller.is_running)
+
+                now += timedelta(seconds=59)
+                timers.refresh()
+                self.assertEqual(main_counter.text(), "00:00:59")
+                self.assertNotIn(C["alarm_text"], main_counter.styleSheet())
+                self.assertEqual(alarm.text(), i18n.t("hdr_alarm"))
+
+                controller.pause()
+                now += timedelta(minutes=15)
+                timers.refresh()
+                self.assertEqual(main_counter.text(), "00:00:59")
+                self.assertEqual(alarm.text(), i18n.t("hdr_alarm"))
+
+                controller.resume()
+                now += timedelta(seconds=1)
+                timers._timer.timeout.emit()
+                for counter in counters:
+                    self.assertEqual(counter.text(), "00:01:00")
+                    self.assertIn(C["alarm_text"], counter.styleSheet())
+                self.assertNotIn(C["alarm_text"], electrode_counter.styleSheet())
+
+                window.resize(window.minimumSize())
+                window.show()
+                for language in LANGUAGES:
+                    with self.subTest(language=language):
+                        i18n.set_language(language)
+                        self.app.processEvents()
+                        self.assertIn(i18n.t("hdr_eit_duration_alarm"), alarm.text())
+                        self.assertGreaterEqual(alarm.width(), alarm.sizeHint().width())
+                        row = settings._duration_limit
+                        self.assertGreaterEqual(
+                            row._label.height(), row._label.heightForWidth(row._label.width())
+                        )
+                        self.assertGreaterEqual(row.spin.width(), row.spin.sizeHint().width())
+                        self.assertEqual(row.spin.suffix().strip(), i18n.t("eit_duration_limit_minutes"))
+
+                controller.pause()
+                self.assertIn(i18n.t("hdr_eit_duration_alarm"), alarm.text())
+                settings._duration_limit._decrease.click()
+                settings._btn_save.click()
+                self.assertEqual(alarm.text(), i18n.t("hdr_alarm"))
+                self.assertNotIn(C["alarm_text"], main_counter.styleSheet())
+                settings._duration_limit._increase.click()
+                settings._btn_save.click()
+                self.assertIn(i18n.t("hdr_eit_duration_alarm"), alarm.text())
+
+                engineering = container.engineering_settings
+                options = engineering.current
+                engineering.save(replace(options, visible_elements=tuple(
+                    element for element in options.visible_elements
+                    if element not in {"main.alarm", "eit_settings.duration_limit"}
+                )))
+                self.assertTrue(alarm.isHidden())
+                self.assertFalse(blink_timer.isActive())
+                self.assertTrue(settings._duration_limit.isHidden())
+                engineering.save(options)
+                self.assertFalse(alarm.isHidden())
+                self.assertTrue(blink_timer.isActive())
+                self.assertFalse(settings._duration_limit.isHidden())
+
+                controller.stop()
+                self.assertEqual(alarm.text(), i18n.t("hdr_alarm"))
+                self.assertIn(C["alarm_text"], main_counter.styleSheet())
+                main.left.btn_start.click()
+                self.assertEqual(main_counter.text(), "00:00:00")
+                self.assertNotIn(C["alarm_text"], main_counter.styleSheet())
+                controller.stop()
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_electrode_usage_limit_carries_across_sessions_and_keeps_alarms_independent(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        container = window._container
+        settings = window._screens["eit_settings"]
+        row = settings._electrode_usage_limit
+        main_counters = window._screens["main"].left.counters
+        analysis = window._screens["analysis"]
+        electrode_counters = (
+            main_counters.cnt_es._val,
+            analysis._global_tab._left.cnt_es._val,
+            analysis._reg_tab._bar.cnt_es._val,
+            analysis._path_tab._bar.cnt_es._val,
+            window._screens["peep"]._tab._bar.cnt_es._val,
+            window._screens["debug"]._dur_bar._val_es,
+        )
+        eit_counter = main_counters.cnt_eit._val
+        alarm = window.header.btn_alarm
+        blink_timer = window.header._alarm_blink_timer
+        controller = container.monitoring_controller
+        timers = window._session_timers
+        now = datetime.now(timezone.utc) - timedelta(hours=1)
+
+        def clock():
+            return now
+
+        try:
+            with (
+                patch.object(container.study_lifecycle, "_clock", clock),
+                patch.object(container.session_clock, "_clock", clock),
+            ):
+                window._switch_screen("eit_settings")
+                window.resize(window.minimumSize())
+                window.show()
+                row._increase.click()
+                settings._duration_limit.spin.setValue(2)
+                self.assertEqual(container.eit_settings.current.electrode_usage_limit_minutes, 0)
+                settings._btn_save.click()
+                self.assertEqual(container.eit_settings.current.electrode_usage_limit_minutes, 1)
+                self.assertEqual(container.eit_settings.current.eit_duration_limit_minutes, 2)
+                settings._btn_start.click()
+
+                now += timedelta(seconds=59)
+                controller.pause()
+                now += timedelta(minutes=15)
+                timers.refresh()
+                self.assertEqual(alarm.text(), i18n.t("hdr_alarm"))
+                self.assertFalse(blink_timer.isActive())
+                self.assertEqual(electrode_counters[0].text(), "00:00:59")
+                self.assertNotIn(C["alarm_text"], electrode_counters[0].styleSheet())
+                controller.stop()
+
+                settings._btn_start.click()
+                now += timedelta(seconds=1)
+                timers.refresh()
+                for counter in electrode_counters:
+                    self.assertEqual(counter.text(), "00:01:00")
+                    self.assertIn(C["alarm_text"], counter.styleSheet())
+                self.assertEqual(eit_counter.text(), "00:00:01")
+                self.assertNotIn(C["alarm_text"], eit_counter.styleSheet())
+                self.assertIn(i18n.t("hdr_electrode_usage_alarm"), alarm.text())
+                self.assertTrue(blink_timer.isActive())
+                active_text = alarm.text()
+                bright_style = alarm.styleSheet()
+                self.assertIn(C["alarm"], bright_style)
+                blink = QSignalSpy(blink_timer.timeout)
+                self.assertTrue(blink.wait(2500))
+                self.assertNotEqual(alarm.styleSheet(), bright_style)
+                self.assertEqual(alarm.text(), active_text)
+                self.assertTrue(alarm.isVisible())
+                self.assertTrue(blink.wait(2500))
+                self.assertEqual(alarm.styleSheet(), bright_style)
+
+                now += timedelta(seconds=119)
+                timers.refresh()
+                self.assertIn(C["alarm_text"], eit_counter.styleSheet())
+                for language in LANGUAGES:
+                    with self.subTest(language=language):
+                        i18n.set_language(language)
+                        self.app.processEvents()
+                        self.assertIn(i18n.t("hdr_eit_duration_alarm"), alarm.text())
+                        self.assertIn(i18n.t("hdr_electrode_usage_alarm"), alarm.text())
+                        self.assertGreaterEqual(alarm.width(), alarm.sizeHint().width())
+                        self.assertGreaterEqual(alarm.height(), alarm.sizeHint().height())
+                        self.assertEqual(row._label.text(), i18n.t("eit_electrode_usage_limit_label"))
+
+                engineering = container.engineering_settings
+                options = engineering.current
+                engineering.save(replace(options, visible_elements=tuple(
+                    element for element in options.visible_elements
+                    if element != "eit_settings.electrode_usage_limit"
+                )))
+                self.assertTrue(row.isHidden())
+                self.assertFalse(settings._duration_limit.isHidden())
+                engineering.save(options)
+                self.assertFalse(row.isHidden())
+
+                row._decrease.click()
+                settings._btn_save.click()
+                self.assertNotIn(i18n.t("hdr_electrode_usage_alarm"), alarm.text())
+                self.assertIn(i18n.t("hdr_eit_duration_alarm"), alarm.text())
+                self.assertTrue(blink_timer.isActive())
+                for counter in electrode_counters:
+                    self.assertNotIn(C["alarm_text"], counter.styleSheet())
+                row._increase.click()
+                settings._btn_save.click()
+                controller.stop()
+                self.assertEqual(alarm.text(), i18n.t("hdr_alarm"))
+                self.assertFalse(blink_timer.isActive())
+                self.assertNotEqual(alarm.styleSheet(), bright_style)
+                self.assertIn(C["alarm_text"], electrode_counters[0].styleSheet())
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
 
     def test_status_bar_shows_current_breathing_type_without_opening_analysis(self):
         window = MainWindow()
@@ -115,6 +339,7 @@ class UiContractTest(unittest.TestCase):
             unknown = i18n.t("analysis_bt_undetermined")
             self.assertEqual(header.text(), unknown)
             self.assertIn(unknown, analysis.text())
+            self.assertFalse(window.header._alarm_blink_timer.isActive())
         finally:
             window.close()
             i18n.set_language(previous_language)
@@ -122,23 +347,29 @@ class UiContractTest(unittest.TestCase):
     def test_breathing_class_changes_only_after_three_new_matching_results(self):
         window = MainWindow()
         window._breathing_timer.stop()
+        previous_language = i18n.lang
         start = datetime(2026, 1, 1, tzinfo=timezone.utc)
         try:
             monitoring = SimpleNamespace(
                 is_running=True, read_only=False, breathing_signal_revision=0,
             )
             header = window.header.lbl_breath_type
+            alarm = window.header.btn_alarm
+            blink_timer = window.header._alarm_blink_timer
             analysis = window._screens["analysis"]._path_tab._type_lbl
             expected_eupnea = i18n.t("analysis_bt_eupnea")
-            expected_tachypnea = i18n.t("analysis_bt_tachypnea")
+            expected_gasping = i18n.t("analysis_bt_gasping")
             sequence = (
                 (BreathingClass.EUPNEA, expected_eupnea),
-                (BreathingClass.TACHYPNEA, expected_eupnea),
+                (BreathingClass.GASPING, expected_eupnea),
                 (BreathingClass.EUPNEA, expected_eupnea),
-                (BreathingClass.TACHYPNEA, expected_eupnea),
-                (BreathingClass.TACHYPNEA, expected_eupnea),
-                (BreathingClass.TACHYPNEA, expected_tachypnea),
+                (BreathingClass.GASPING, expected_eupnea),
+                (BreathingClass.GASPING, expected_eupnea),
+                (BreathingClass.GASPING, expected_gasping),
             )
+            window.resize(window.minimumSize())
+            window.show()
+            idle_alarm_style = alarm.styleSheet()
             with patch.object(window._container, "monitoring", monitoring):
                 for index, (breathing_class, expected_label) in enumerate(sequence):
                     end = start + timedelta(seconds=30 + index)
@@ -155,8 +386,49 @@ class UiContractTest(unittest.TestCase):
                         self.assertEqual(submit.call_count, 1)
                     self.assertEqual(header.text(), expected_label)
                     self.assertIn(expected_label, analysis.text())
+                    self.assertEqual(blink_timer.isActive(), expected_label == expected_gasping)
+
+                self.assertIn(C["alarm"], header.styleSheet())
+                self.assertEqual(alarm.styleSheet(), idle_alarm_style)
+                window._show_counter_alarms(True, False)
+                bright_style = header.styleSheet()
+                self.assertEqual(alarm.styleSheet(), bright_style)
+
+                blink = QSignalSpy(blink_timer.timeout)
+                self.assertTrue(blink.wait(2500))
+                self.assertNotEqual(header.styleSheet(), bright_style)
+                self.assertEqual(header.styleSheet(), alarm.styleSheet())
+                self.assertTrue(blink.wait(2500))
+                self.assertEqual(header.styleSheet(), bright_style)
+
+                for language in LANGUAGES:
+                    with self.subTest(language=language):
+                        i18n.set_language(language)
+                        self.app.processEvents()
+                        self.assertEqual(header.text(), i18n.t("analysis_bt_gasping"))
+                        self.assertLessEqual(header.heightForWidth(header.width()), header.height())
+
+                window._show_counter_alarms(False, False)
+                self.assertTrue(blink_timer.isActive())
+                engineering = window._container.engineering_settings
+                settings = engineering.current
+                engineering.save(replace(settings, visible_elements=tuple(
+                    element for element in settings.visible_elements
+                    if element != "main.breathing_type"
+                )))
+                self.assertTrue(header.isHidden())
+                self.assertFalse(blink_timer.isActive())
+                engineering.save(settings)
+                self.assertTrue(blink_timer.isActive())
+
+                monitoring.is_running = False
+                monitoring.read_breathing_signal = lambda: None
+                window._update_breathing_result()
+                self.assertEqual(header.text(), i18n.t("analysis_bt_undetermined"))
+                self.assertFalse(blink_timer.isActive())
         finally:
             window.close()
+            i18n.set_language(previous_language)
 
     def test_slow_breathing_classification_does_not_block_or_reappear_after_stop(self):
         window = MainWindow()
@@ -241,11 +513,46 @@ class UiContractTest(unittest.TestCase):
 
     def test_express_monitoring_is_large_live_view_with_engineering_visibility(self):
         window = MainWindow()
+        previous_language = i18n.lang
         try:
             express = window._screens["express_monitoring"]
             self.assertGreaterEqual(express.lung_viz.minimumWidth(), 360)
             self.assertIn("font-size:46px", express.metric_rr.value.styleSheet())
             self.assertFalse(express.plethysmogram.row_global.canvas.isHidden())
+
+            window._switch_screen("express_monitoring")
+            window.show()
+            cards = (
+                express.metric_rr, express.metric_tvi, express.metric_mvi,
+                express.metric_vd, express.metric_lr, express.metric_rl,
+            )
+            for language in LANGUAGES:
+                i18n.set_language(language)
+                for width, height in ((1280, 768), (1512, 982)):
+                    with self.subTest(language=language, width=width, height=height):
+                        window.resize(width, height)
+                        self.app.processEvents()
+                        lung = express._lung_panel.geometry()
+                        plot = express._plethysmogram_panel.geometry()
+                        metrics = express._metrics_panel.geometry()
+                        self.assertLess(lung.bottom(), plot.top())
+                        self.assertLess(max(lung.right(), plot.right()), metrics.left())
+                        self.assertEqual(lung.top(), metrics.top())
+                        self.assertEqual(plot.bottom(), metrics.bottom())
+                        self.assertIn("V/D", express.metric_vd.title.text())
+                        self.assertIn("L/R", express.metric_lr.title.text())
+
+                        previous_bottom = -1
+                        for card in cards:
+                            self.assertTrue(card.isVisible())
+                            self.assertEqual(card.x(), 0)
+                            self.assertEqual(card.width(), metrics.width())
+                            self.assertGreater(card.y(), previous_bottom)
+                            self.assertGreaterEqual(
+                                card.title.height(), card.title.heightForWidth(card.title.width()),
+                            )
+                            previous_bottom = card.geometry().bottom()
+                        self.assertEqual(previous_bottom, metrics.height() - 1)
 
             current = window._container.engineering_settings.current
             window._container.engineering_settings.save(replace(
@@ -264,6 +571,7 @@ class UiContractTest(unittest.TestCase):
             self.assertFalse(express._plethysmogram_panel.isHidden())
         finally:
             window.close()
+            i18n.set_language(previous_language)
 
     def test_active_navigation_item_has_a_visible_surround(self):
         window = MainWindow()
@@ -573,13 +881,404 @@ class UiContractTest(unittest.TestCase):
             self.assertTrue(window._screens["patient"]._box_history.isHidden())
             self.assertTrue(window._screens["trends"]._selector.isHidden())
             self.assertTrue(window._screens["analysis"]._reg_tab.lung_viz.isHidden())
-            self.assertTrue(window._screens["peep"]._tab.map_widget.isHidden())
+            peep = window._screens["peep"]._tab
+            self.assertTrue(peep.map_panel.isHidden())
+            self.assertTrue(peep.legend.isHidden())
             self.assertTrue(window._screens["eit_settings"]._grp_color.isHidden())
             self.assertTrue(window._screens["reports"]._box_preview.isHidden())
             self.assertTrue(window._screens["export"]._privacy.isHidden())
             self.assertTrue(window._screens["service"]._combo_filter.isHidden())
             self.assertFalse(window._screens["system"]._tabs.isTabVisible(0))
             self.assertTrue(window._screens["debug"]._chart.isHidden())
+
+            engineering = window._container.engineering_settings
+            engineering.save(replace(
+                engineering.current,
+                visible_elements=tuple(
+                    element for element in ALL_INTERFACE_ELEMENTS if element != "peep.legend"
+                ),
+            ))
+            self.app.processEvents()
+            self.assertFalse(peep.map_panel.isHidden())
+            self.assertTrue(peep.legend.isHidden())
+        finally:
+            window.close()
+
+    def test_cov_hom_visibility_switch_controls_the_marker_and_legend(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            engineering = window._screens["system"]
+            checkbox = engineering._element_visibility_checks["peep.cov_hom"]
+            peep = window._screens["peep"]._tab
+            swatch, label = peep._legend_items["peep_legend_cov_hom"]
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.assertEqual(label.text(), STRINGS["peep_legend_cov_hom"][language])
+                    self.assertEqual(checkbox.text(), STRINGS["sys_element_peep_cov_hom"][language])
+
+            self.assertTrue(checkbox.isChecked())
+            checkbox.click()
+            engineering._engineering_apply.click()
+            self.assertTrue(swatch.isHidden())
+            self.assertTrue(label.isHidden())
+            self.assertFalse(peep.map_widget._cov_hom_visible)
+            self.assertFalse(peep.map_panel.isHidden())
+            self.assertFalse(peep.legend.isHidden())
+
+            checkbox.click()
+            engineering._engineering_apply.click()
+            self.assertFalse(swatch.isHidden())
+            self.assertFalse(label.isHidden())
+            self.assertTrue(peep.map_widget._cov_hom_visible)
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_peep_uses_the_same_lung_widget_and_section_profile_as_monitoring(self):
+        window = MainWindow()
+        try:
+            settings = window._container.engineering_settings
+            profile = geometry_profile("infant_ellipse")
+            settings.save(replace(settings.current, section_profile=profile))
+            window._switch_screen("peep")
+            main_map = window._screens["main"].left.lung_viz
+            analysis_map = window._screens["analysis"]._global_tab._left.lung_viz
+            tab = window._screens["peep"]._tab
+            peep_map = tab.map_widget
+            for other_map in (main_map, analysis_map):
+                self.assertIs(type(peep_map), type(other_map))
+                self.assertEqual(other_map._section_profile, profile)
+            self.assertEqual(peep_map._section_profile, profile)
+            self.assertEqual(tab.findChildren(type(peep_map)), [peep_map])
+            self.assertFalse(peep_map.isHidden())
+            self.assertCountEqual(
+                tab.findChildren(QPushButton), [tab.btn_start, tab.btn_event]
+            )
+            self.assertFalse(tab.legend.isHidden())
+
+            engineering = window._screens["system"]
+            self.assertNotIn("peep.reconstruction", engineering._element_visibility_checks)
+            checkbox = engineering._element_visibility_checks["peep.map"]
+            checkbox.setChecked(False)
+            engineering._engineering_apply.click()
+            self.assertTrue(tab.map_panel.isHidden())
+            self.assertTrue(tab.legend.isHidden())
+        finally:
+            window.close()
+
+    def test_peep_demo_calculates_steps_independently_of_live_data(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            window.resize(1280, 768)
+            window.show()
+            window._switch_screen("peep")
+            peep = window._screens["peep"]
+            demo = peep._compliance_tab
+            silent_button = peep._tab_buttons[peep._tab]
+            demo_button = peep._tab_buttons[demo]
+            self.assertIs(peep._stack.currentWidget(), peep._tab)
+            QTest.mouseClick(demo_button, Qt.LeftButton)
+            self.assertIs(peep._stack.currentWidget(), demo)
+            collapse_map, _, dynamic_map = demo._map_widgets
+            self.assertTrue(dynamic_map._timer.isActive())
+
+            monitor = window._container.monitoring
+            with patch.object(monitor, "read_view", wraps=monitor.read_view) as read_view:
+                peep._refresh_tick()
+                read_view.assert_not_called()
+                self.assertEqual(demo._pressure_value.text(), "14")
+                self.assertEqual(demo._titration_plot._crossing, demo._result.crossing)
+                card = demo._crossing_card
+                self.assertEqual(card._pressure.text(), "14.9")
+                self.assertFalse(any("%" in label.text() for label in card.findChildren(QLabel)))
+                for _ in range(3):
+                    QTest.mouseClick(demo._lower_pressure, Qt.LeftButton)
+                self.assertEqual(demo._pressure_value.text(), "8")
+                self.assertEqual(demo._collapse_value.text(), "51%")
+                self.assertIn("17", demo._legend_values[2].text())
+                original_map = collapse_map._images[collapse_map._step]
+                original_distribution = demo._distribution_values[0].text()
+                QTest.mouseClick(demo._lower_pressure, Qt.LeftButton)
+                self.assertEqual(demo._pressure_value.text(), "6")
+                self.assertEqual(demo._step_value.text(), "8/8")
+                self.assertEqual(demo._collapse_value.text(), "68%")
+                self.assertNotEqual(collapse_map._images[collapse_map._step], original_map)
+                self.assertNotEqual(demo._distribution_values[0].text(), original_distribution)
+                self.assertFalse(demo._lower_pressure.isEnabled())
+                QTest.mouseClick(demo._higher_pressure, Qt.LeftButton)
+                self.assertEqual(demo._pressure_value.text(), "8")
+                QTest.mouseClick(silent_button, Qt.LeftButton)
+                self.assertIs(peep._stack.currentWidget(), peep._tab)
+                self.assertFalse(dynamic_map._timer.isActive())
+                read_view.assert_called()
+            QTest.mouseClick(demo_button, Qt.LeftButton)
+
+            scroll = demo.findChild(QScrollArea)
+            engineering = window._screens["system"]
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(silent_button.text(), STRINGS["peep_silent_spaces"][language])
+                    self.assertEqual(demo_button.text(), STRINGS["peep_pixel_compliance"][language])
+                    self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+                    self.assertEqual(card._title.text(), STRINGS["peep_crossing_title"][language])
+                    collapse_card = demo._blocks["peep.demo_collapse_map"]
+                    self.assertEqual(card.width(), collapse_card.width())
+                    self.assertLess(card.geometry().bottom(), collapse_card.geometry().top())
+                    for key in demo._blocks:
+                        self.assertTrue(demo._blocks[key].isVisible())
+                        label_key = "sys_element_" + key.replace(".", "_")
+                        self.assertEqual(
+                            engineering._element_visibility_checks[key].text(),
+                            STRINGS[label_key][language],
+                        )
+
+            checks = engineering._element_visibility_checks
+            checks["peep.demo_summary"].click()
+            engineering._engineering_apply.click()
+            self.assertTrue(card.isHidden())
+            self.assertTrue(collapse_card.isVisible())
+            checks["peep.demo_pressure"].click()
+            engineering._engineering_apply.click()
+            self.assertTrue(demo._blocks["peep.demo_pressure"].isHidden())
+            self.assertTrue(demo._blocks["peep.demo_impedance"].isVisible())
+
+            checks["peep.compliance_tab"].click()
+            engineering._engineering_apply.click()
+            self.assertTrue(demo_button.isHidden())
+            self.assertIs(peep._stack.currentWidget(), peep._tab)
+            checks["peep.compliance_tab"].click()
+            checks["peep.silent_spaces_tab"].click()
+            engineering._engineering_apply.click()
+            self.assertTrue(silent_button.isHidden())
+            self.assertIs(peep._stack.currentWidget(), demo)
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_peep_comparison_opens_and_updates_both_steps(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            window.resize(1280, 768)
+            window.show()
+            window._switch_screen("peep")
+            peep = window._screens["peep"]
+            tab = peep._compliance_tab
+            peep._tab_buttons[tab].click()
+            self.assertTrue(tab._comparison_button.isVisible())
+            tab._comparison_button.click()
+            self.app.processEvents()
+            dialog = tab._comparison
+            self.assertIsNotNone(dialog)
+            self.assertTrue(dialog.isVisible())
+            initial_step = tab._step
+            self.assertEqual(dialog._steps, [0, initial_step])
+            self.assertEqual(dialog._reference_map._step, 0)
+            self.assertEqual(dialog._selected_map._step, initial_step)
+            self.assertEqual(dialog._dynamic_map._step, initial_step)
+            first_change = dialog._change_map._images[0]
+            reference_lower, reference_value, reference_higher = dialog._step_controls[0]
+            self.assertFalse(reference_higher.isEnabled())
+            reference_lower.click()
+            self.assertEqual(dialog._steps, [1, initial_step])
+            self.assertEqual(reference_value.text(), "PEEP 18")
+            self.assertNotEqual(dialog._change_map._images[0], first_change)
+            dialog._step_controls[1][0].click()
+            self.assertEqual(dialog._steps, [1, initial_step + 1])
+            self.assertEqual(dialog._metric_rows[0][2][1].text(), "12")
+            dialog._zoom.click()
+            for plot in (dialog._aeration_plot, dialog._pressure_plot):
+                self.assertEqual(plot._first_step, 1)
+                self.assertEqual(plot._last_step, initial_step + 1)
+                self.assertEqual(plot._reference_step, 1)
+                self.assertEqual(plot._step, initial_step + 1)
+                self.assertFalse(plot.grab().isNull())
+            dialog._zoom.click()
+            self.assertEqual(dialog._aeration_plot._first_step, 0)
+            self.assertEqual(dialog._aeration_plot._last_step, len(tab._data.peep_cm_h2o) - 1)
+
+            checks = window._screens["system"]._element_visibility_checks
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(dialog.windowTitle(), STRINGS["peep_compare_title"][language])
+                    self.assertEqual(dialog._scroll.horizontalScrollBar().maximum(), 0)
+                    for key in ("peep.comparison", *dialog._blocks):
+                        label_key = "sys_element_" + key.replace(".", "_")
+                        self.assertEqual(checks[key].text(), STRINGS[label_key][language])
+
+            dialog._close_button.click()
+            self.assertIsNone(tab._comparison)
+            self.assertEqual(tab._step, initial_step)
+            checks["peep.compare_change_map"].click()
+            window._screens["system"]._engineering_apply.click()
+            tab._comparison_button.click()
+            self.assertTrue(tab._comparison._blocks["peep.compare_change_map"].isHidden())
+            self.assertTrue(tab._comparison._blocks["peep.compare_selected_map"].isVisible())
+            tab._comparison.reject()
+            checks["peep.comparison"].click()
+            window._screens["system"]._engineering_apply.click()
+            self.assertTrue(tab._comparison_button.isHidden())
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_peep_eeli_tab_uses_shared_demo_data_and_engineering_visibility(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            window.resize(1280, 768)
+            window.show()
+            window._switch_screen("peep")
+            peep = window._screens["peep"]
+            tab = peep._eeli_tab
+            button = peep._tab_buttons[tab]
+            self.assertEqual(peep._stack.indexOf(tab), 3)
+            self.assertIs(tab._data, peep._compliance_tab._data)
+            self.assertAlmostEqual(tab._result.crossing[0], 16.19724440)
+            card = tab._crossing_card
+            self.assertEqual(card._pressure.text(), "16.2")
+            self.assertFalse(any("%" in label.text() for label in card.findChildren(QLabel)))
+            for plot in (tab._impedance_plot, tab._pressure_plot):
+                peer = (peep._compliance_tab._impedance_plot if plot is tab._impedance_plot
+                        else peep._compliance_tab._pressure_plot)
+                np.testing.assert_array_equal(plot._waveform, peer._waveform)
+            QTest.mouseClick(button, Qt.LeftButton)
+            self.assertIs(peep._stack.currentWidget(), tab)
+            self.assertEqual(tab._data.peep_cm_h2o[tab._step], 16)
+            QTest.mouseClick(tab._lower_pressure, Qt.LeftButton)
+            self.assertEqual(tab._data.peep_cm_h2o[tab._step], 14)
+            self.assertEqual(tab._pressure.text(), "14")
+            self.assertEqual(tab._step_value.text(), "4/8")
+            for plot in (tab._plot, tab._impedance_plot, tab._pressure_plot):
+                self.assertEqual(plot._step, tab._step)
+
+            checks = window._screens["system"]._element_visibility_checks
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(button.text(), STRINGS["peep_eeli_tab"][language])
+                    self.assertEqual(tab.findChild(QScrollArea).horizontalScrollBar().maximum(), 0)
+                    self.assertEqual(card._title.text(), STRINGS["peep_crossing_title"][language])
+                    self.assertGreater(card.x(), tab._charts.geometry().right())
+                    self.assertLess(tab._blocks["peep.eeli_metrics"].geometry().bottom(), card.y())
+                    panels = [tab._blocks[key].geometry() for key in
+                              ("peep.eeli_curves", "peep.eeli_impedance", "peep.eeli_pressure")]
+                    for upper, lower in zip(panels, panels[1:]):
+                        self.assertEqual(upper.width(), lower.width())
+                        self.assertLess(upper.bottom(), lower.top())
+                    self.assertGreaterEqual(
+                        tab._pressure.width(),
+                        tab._pressure.fontMetrics().horizontalAdvance(tab._pressure.text()),
+                    )
+                    for peer in peep._tab_buttons.values():
+                        self.assertGreaterEqual(
+                            peer.width(), peer.fontMetrics().horizontalAdvance(peer.text()) + 20,
+                        )
+                    for key in ("peep.eeli_tab", *tab._blocks):
+                        label_key = "sys_element_" + key.replace(".", "_")
+                        self.assertEqual(checks[key].text(), STRINGS[label_key][language])
+
+            apply = window._screens["system"]._engineering_apply
+            for key, block in tab._blocks.items():
+                checks[key].click()
+                apply.click()
+                self.assertTrue(block.isHidden())
+            checks["peep.eeli_tab"].click()
+            apply.click()
+            self.assertTrue(button.isHidden())
+            self.assertIs(peep._stack.currentWidget(), peep._tab)
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_peep_rvd_region_selection_and_engineering_visibility(self):
+        with patch("app.screens.peep_screen.RVD_MODE", RvdMode.REAL):
+            window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            window.resize(1280, 768)
+            window.show()
+            window._switch_screen("peep")
+            peep = window._screens["peep"]
+            rvd = peep._rvd_tab
+            rvd_button = peep._tab_buttons[rvd]
+            QTest.mouseClick(rvd_button, Qt.LeftButton)
+            self.assertIs(peep._stack.currentWidget(), rvd)
+
+            monitor = window._container.monitoring
+            self.assertIs(peep._rvd_mode, RvdMode.REAL)
+            self.assertEqual(rvd._metrics[0].text(), "—")
+            result = RvdResult(
+                (0.0, 0.5, 1.0), ((0.0, -0.5, 1.0),) * 4,
+                (80.0,) * 4, 80.0, 0.0, np.full((2, 2), 80.0),
+            )
+            with patch.object(monitor, "read_view", wraps=monitor.read_view) as read_view:
+                with patch.object(monitor, "read_rvd", return_value=(monitor.section_profile, result)):
+                    peep._refresh_tick()
+                read_view.assert_not_called()
+            self.assertEqual(rvd._metrics[0].text(), "80%")
+            self.assertEqual(rvd._metrics[2].text(), "40%")
+            self.assertFalse(rvd._map._image.isNull())
+            self.assertIs(rvd._curves.result, result)
+            self.assertFalse(rvd._curves.grab().isNull())
+            QTest.mouseClick(rvd._region_buttons[3], Qt.LeftButton)
+            self.assertEqual(rvd._map.selected_region, 3)
+            self.assertEqual(rvd._curves.selected_region, 3)
+            self.assertTrue(rvd._region_buttons[3].isChecked())
+            self.assertFalse(rvd._region_buttons[0].isChecked())
+
+            engineering = window._screens["system"]
+            checks = engineering._element_visibility_checks
+            scroll = rvd.findChild(QScrollArea)
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(rvd_button.text(), "RVD")
+                    self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+                    for region_button in rvd._region_buttons:
+                        self.assertEqual(
+                            region_button.size().expandedTo(region_button.sizeHint()),
+                            region_button.size(),
+                        )
+                    for key in rvd._blocks:
+                        self.assertTrue(rvd._blocks[key].isVisible())
+                        label_key = "sys_element_" + key.replace(".", "_")
+                        self.assertEqual(checks[key].text(), STRINGS[label_key][language])
+
+            checks["peep.rvd_map"].click()
+            engineering._engineering_apply.click()
+            self.assertTrue(rvd._blocks["peep.rvd_map"].isHidden())
+            self.assertTrue(rvd._blocks["peep.rvd_curves"].isVisible())
+            checks["peep.rvd_tab"].click()
+            engineering._engineering_apply.click()
+            self.assertTrue(rvd_button.isHidden())
+            self.assertIs(peep._stack.currentWidget(), peep._tab)
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_peep_rvd_demo_mode_uses_fixed_delays(self):
+        window = MainWindow()
+        try:
+            window.show()
+            window._switch_screen("peep")
+            peep = window._screens["peep"]
+            rvd = peep._rvd_tab
+            self.assertIs(peep._rvd_mode, RvdMode.DEMO)
+            with patch.object(window._container.monitoring, "read_rvd") as read_rvd:
+                peep._tab_buttons[rvd].click()
+                peep._refresh_tick()
+                read_rvd.assert_not_called()
+            self.assertEqual(rvd._metrics[0].text(), "43%")
         finally:
             window.close()
 
@@ -654,11 +1353,22 @@ class UiContractTest(unittest.TestCase):
             self.assertFalse(main.left.box_eili.isHidden())
 
             express = window._screens["express_monitoring"]
-            self.assertTrue(express.metric_eeli.isHidden())
+            self.assertFalse(express.metric_vd.isHidden())
+            self.assertFalse(express.metric_lr.isHidden())
             self.assertFalse(express.metric_tvi.isHidden())
             self.assertFalse(express.metric_mvi.isHidden())
             self.assertTrue(express.metric_rl.isHidden())
-            self.assertFalse(express.metric_eili.isHidden())
+
+            engineering._aeration_visibility_checks["ventral_dorsal_ratio"].setChecked(False)
+            engineering._element_visibility_checks["express_monitoring.left_right_ratio"].setChecked(False)
+            engineering._engineering_apply.click()
+            self.app.processEvents()
+            self.assertTrue(express.metric_vd.isHidden())
+            self.assertTrue(express.metric_lr.isHidden())
+            engineering._aeration_visibility_checks["ventral_dorsal_ratio"].setChecked(True)
+            engineering._element_visibility_checks["express_monitoring.left_right_ratio"].setChecked(True)
+            engineering._engineering_apply.click()
+            self.app.processEvents()
 
             analysis = window._screens["analysis"]
             self.assertTrue(analysis._global_tab._left.bx_t.isHidden())
@@ -727,9 +1437,9 @@ class UiContractTest(unittest.TestCase):
     def test_existing_eit_defaults_stay_at_one_belt_and_16_electrodes(self):
         screen = EITSettingsScreen()
         try:
-            values = {field.text() for field in screen.findChildren(QLineEdit)}
-            self.assertIn("1", values)
-            self.assertIn("16", values)
+            unit = i18n.t("eit_unit_pcs")
+            self.assertEqual(screen._row_belts.spin.text(), f"1 {unit}")
+            self.assertEqual(screen._row_electrodes.spin.text(), f"16 {unit}")
         finally:
             screen.close()
 

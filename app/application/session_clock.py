@@ -20,6 +20,7 @@ class SessionClockSnapshot:
     eit_seconds: float = 0.0
     electrode_system_seconds: float = 0.0
     running: bool = False
+    session_active: bool = False
 
 
 class SessionClockService:
@@ -53,6 +54,7 @@ class SessionClockService:
             eit_seconds=eit_seconds,
             electrode_system_seconds=es_seconds,
             running=self._lifecycle.is_running,
+            session_active=session is not None and session.ended_at_utc is None,
         )
 
     def start_electrode_usage(self) -> None:

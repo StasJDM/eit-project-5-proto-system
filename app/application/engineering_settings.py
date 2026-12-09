@@ -12,7 +12,7 @@ from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
 
 ENGINEERING_SETTINGS_KEY = "engineering_settings"
-INTERFACE_ELEMENTS_VERSION = 10
+INTERFACE_ELEMENTS_VERSION = 21
 WORK_MODES = ("adult", "infant", "ventilation")
 MIN_ROI_COUNT = 2
 MAX_ROI_COUNT = 20
@@ -65,18 +65,38 @@ INTERFACE_TABS = (
     "debug",
 )
 REQUIRED_INTERFACE_TABS = ("main", "system")
+PEEP_TAB_ELEMENTS = (
+    "peep.tabs", "peep.silent_spaces_tab", "peep.compliance_tab",
+    "peep.demo_impedance", "peep.demo_pressure", "peep.demo_metrics",
+    "peep.demo_titration", "peep.demo_collapse_map", "peep.demo_ventilation_map",
+    "peep.demo_dynamic_map", "peep.demo_distribution",
+)
+PEEP_RVD_ELEMENTS = (
+    "peep.rvd_tab", "peep.rvd_map", "peep.rvd_curves", "peep.rvd_metrics", "peep.rvd_regions",
+)
+PEEP_EELI_ELEMENTS = (
+    "peep.eeli_tab", "peep.eeli_summary", "peep.eeli_curves", "peep.eeli_metrics",
+)
+PEEP_DEMO_RESULT_ELEMENTS = ("peep.demo_summary", "peep.eeli_impedance", "peep.eeli_pressure")
+PEEP_COMPARISON_ELEMENTS = (
+    "peep.comparison", "peep.compare_selectors", "peep.compare_aeration", "peep.compare_pressure",
+    "peep.compare_reference_map", "peep.compare_selected_map", "peep.compare_change_map",
+    "peep.compare_dynamic_map", "peep.compare_metrics",
+)
+
 INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
     "main": (
         "main.quality", "main.lung_map", "main.total", "main.regional",
         "main.rl", "main.vd", "main.tvi", "main.eeli", "main.eili", "main.mvi",
         "main.global_waveform", "main.regional_waveforms",
         "main.velocity", "main.respiratory_rate", "main.trends", "main.controls",
-        "main.breathing_type",
+        "main.breathing_type", "main.alarm",
     ),
     "express_monitoring": (
         "express_monitoring.lung_map",
         "express_monitoring.plethysmogram",
         "express_monitoring.metrics",
+        "express_monitoring.left_right_ratio",
     ),
     "patient": (
         "patient.card", "patient.clinical", "patient.history", "patient.controls",
@@ -88,10 +108,16 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "analysis.tabs", "analysis.lung_map", "analysis.metrics",
         "analysis.waveforms", "analysis.classification", "analysis.controls",
     ),
-    "peep": ("peep.map", "peep.metrics", "peep.controls"),
+    "peep": (
+        "peep.map", "peep.legend", "peep.cov_hom",
+        "peep.metrics", "peep.controls", *PEEP_TAB_ELEMENTS, *PEEP_RVD_ELEMENTS,
+        *PEEP_EELI_ELEMENTS, *PEEP_DEMO_RESULT_ELEMENTS, *PEEP_COMPARISON_ELEMENTS,
+    ),
     "eit_settings": (
         "eit_settings.acquisition", "eit_settings.visualization",
-        "eit_settings.pathology", "eit_settings.diagnosis", "eit_settings.controls",
+        "eit_settings.pathology", "eit_settings.diagnosis",
+        "eit_settings.duration_limit", "eit_settings.electrode_usage_limit",
+        "eit_settings.controls",
     ),
     "reports": (
         "reports.saved", "reports.form", "reports.preview", "reports.controls",
@@ -341,7 +367,8 @@ class EngineeringSettings:
             raise ValueError("stored hidden_aeration_metrics must be a string list")
         legacy_peep_visible = "analysis.peep_tab" in visible_elements
         visible_elements = [
-            item for item in visible_elements if item not in {"analysis.peep_tab", "main.timeline"}
+            item for item in visible_elements
+            if item not in {"analysis.peep_tab", "main.timeline", "peep.reconstruction"}
         ]
         interface_elements_version = payload.get("interface_elements_version", 1)
         if (
@@ -380,6 +407,44 @@ class EngineeringSettings:
             visible_elements.append("main.breathing_type")
         if interface_elements_version < 10 and "system.display_rounding" not in visible_elements:
             visible_elements.append("system.display_rounding")
+        if interface_elements_version < 11:
+            for element in ("main.alarm", "eit_settings.duration_limit"):
+                if element not in visible_elements:
+                    visible_elements.append(element)
+        if (
+            interface_elements_version < 12
+            and "express_monitoring.left_right_ratio" not in visible_elements
+        ):
+            visible_elements.append("express_monitoring.left_right_ratio")
+        if interface_elements_version < 13 and "peep.legend" not in visible_elements:
+            visible_elements.append("peep.legend")
+        if (
+            interface_elements_version < 14
+            and "eit_settings.electrode_usage_limit" not in visible_elements
+        ):
+            visible_elements.append("eit_settings.electrode_usage_limit")
+        if interface_elements_version < 15 and "peep.cov_hom" not in visible_elements:
+            visible_elements.append("peep.cov_hom")
+        if interface_elements_version < 17:
+            visible_elements.extend(
+                element for element in PEEP_TAB_ELEMENTS if element not in visible_elements
+            )
+        if interface_elements_version < 18:
+            visible_elements.extend(
+                element for element in PEEP_RVD_ELEMENTS if element not in visible_elements
+            )
+        if interface_elements_version < 19:
+            visible_elements.extend(
+                element for element in PEEP_EELI_ELEMENTS if element not in visible_elements
+            )
+        if interface_elements_version < 20:
+            visible_elements.extend(
+                element for element in PEEP_DEMO_RESULT_ELEMENTS if element not in visible_elements
+            )
+        if interface_elements_version < 21:
+            visible_elements.extend(
+                element for element in PEEP_COMPARISON_ELEMENTS if element not in visible_elements
+            )
         section_payload = payload.get("section_profile")
         section_profile = (
             geometry_profile("adult_ellipse")

@@ -678,6 +678,80 @@ class EngineeringSettingsTest(unittest.TestCase):
         self.assertTrue(migrated.is_element_visible("main.breathing_type"))
         self.assertFalse(migrated.is_element_visible("main.global_waveform"))
 
+    def test_peep_demo_visibility_migration_preserves_existing_hidden_elements(self):
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 16
+        for element in ("peep.tabs", "peep.compliance_tab", "peep.demo_titration", "peep.map"):
+            payload["visible_elements"].remove(element)
+
+        migrated = EngineeringSettings.from_payload(payload)
+        for element in ("peep.tabs", "peep.compliance_tab", "peep.demo_titration"):
+            self.assertTrue(migrated.is_element_visible(element))
+        self.assertFalse(migrated.is_element_visible("peep.map"))
+
+        new_payload = migrated.to_payload()
+        new_payload["visible_elements"].remove("peep.compliance_tab")
+        restored = EngineeringSettings.from_payload(new_payload)
+        self.assertFalse(restored.is_element_visible("peep.compliance_tab"))
+
+    def test_rvd_visibility_migration_keeps_previous_peep_preferences(self):
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 17
+        rvd_elements = {element for element in INTERFACE_ELEMENTS["peep"] if ".rvd_" in element}
+        payload["visible_elements"] = [
+            element for element in payload["visible_elements"]
+            if element not in rvd_elements | {"peep.compliance_tab", "peep.map"}
+        ]
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertTrue(rvd_elements.issubset(migrated.visible_elements))
+        self.assertFalse(migrated.is_element_visible("peep.compliance_tab"))
+        self.assertFalse(migrated.is_element_visible("peep.map"))
+
+    def test_eeli_peep_visibility_migration_keeps_previous_peep_preferences(self):
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 18
+        eeli_elements = {element for element in INTERFACE_ELEMENTS["peep"] if ".eeli_" in element}
+        payload["visible_elements"] = [
+            element for element in payload["visible_elements"]
+            if element not in eeli_elements | {"peep.rvd_tab"}
+        ]
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertTrue(eeli_elements.issubset(migrated.visible_elements))
+        self.assertFalse(migrated.is_element_visible("peep.rvd_tab"))
+
+        saved = migrated.to_payload()
+        saved["visible_elements"].remove("peep.eeli_tab")
+        self.assertFalse(EngineeringSettings.from_payload(saved).is_element_visible("peep.eeli_tab"))
+
+    def test_peep_waveform_visibility_migration_keeps_previous_choices(self):
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 19
+        added = {"peep.demo_summary", "peep.eeli_impedance", "peep.eeli_pressure"}
+        hidden = {"peep.eeli_summary", "peep.demo_pressure"}
+        payload["visible_elements"] = [
+            element for element in payload["visible_elements"] if element not in added | hidden
+        ]
+        restored = EngineeringSettings.from_payload(payload)
+        self.assertTrue(added.issubset(restored.visible_elements))
+        self.assertTrue(hidden.isdisjoint(restored.visible_elements))
+
+    def test_peep_comparison_migration_retains_hidden_tab_and_graph(self):
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 20
+        added = {
+            key for key in INTERFACE_ELEMENTS["peep"]
+            if key == "peep.comparison" or key.startswith("peep.compare_")
+        }
+        hidden = {"peep.compliance_tab", "peep.demo_pressure"}
+        payload["visible_elements"] = [
+            key for key in payload["visible_elements"] if key not in added | hidden
+        ]
+        restored = EngineeringSettings.from_payload(payload)
+        self.assertTrue(added.issubset(restored.visible_elements))
+        self.assertTrue(hidden.isdisjoint(restored.visible_elements))
+
     def test_trend_rounding_preference_migrates_to_global_display_precision(self):
         payload = EngineeringSettings().to_payload()
         payload.pop("display_decimal_places")
@@ -689,6 +763,87 @@ class EngineeringSettingsTest(unittest.TestCase):
         self.assertEqual(migrated.display_decimal_places, 3)
         self.assertTrue(migrated.is_element_visible("system.display_rounding"))
         self.assertNotIn("trend_decimal_places", migrated.to_payload())
+
+    def test_duration_limit_controls_are_visible_with_old_engineering_settings(self):
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 10
+        elements = ("main.alarm", "eit_settings.duration_limit")
+        for element in (*elements, "main.global_waveform"):
+            payload["visible_elements"].remove(element)
+
+        migrated = EngineeringSettings.from_payload(payload)
+        for element in elements:
+            self.assertTrue(migrated.is_element_visible(element))
+        self.assertFalse(migrated.is_element_visible("main.global_waveform"))
+
+    def test_existing_engineering_settings_show_electrode_usage_limit_by_default(self):
+        element = "eit_settings.electrode_usage_limit"
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 13
+        payload["visible_elements"].remove(element)
+        payload["visible_elements"].remove("eit_settings.duration_limit")
+
+        migrated = EngineeringSettings.from_payload(payload)
+
+        self.assertTrue(migrated.is_element_visible(element))
+        self.assertFalse(migrated.is_element_visible("eit_settings.duration_limit"))
+
+    def test_existing_express_monitoring_settings_show_left_right_ratio_by_default(self):
+        element = "express_monitoring.left_right_ratio"
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 11
+        payload["visible_elements"].remove(element)
+        payload["visible_elements"].remove("express_monitoring.plethysmogram")
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertTrue(migrated.is_element_visible(element))
+        self.assertFalse(migrated.is_element_visible("express_monitoring.plethysmogram"))
+
+        saved = migrated.to_payload()
+        saved["visible_elements"].remove(element)
+        self.assertFalse(EngineeringSettings.from_payload(saved).is_element_visible(element))
+
+    def test_existing_peep_settings_show_legend_by_default(self):
+        element = "peep.legend"
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 12
+        payload["visible_elements"].remove(element)
+        payload["visible_elements"].remove("peep.map")
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertTrue(migrated.is_element_visible(element))
+        self.assertFalse(migrated.is_element_visible("peep.map"))
+
+        saved = migrated.to_payload()
+        saved["visible_elements"].remove(element)
+        self.assertFalse(EngineeringSettings.from_payload(saved).is_element_visible(element))
+
+    def test_existing_peep_settings_show_cov_hom_by_default(self):
+        element = "peep.cov_hom"
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 14
+        payload["visible_elements"].remove(element)
+        payload["visible_elements"].remove("peep.legend")
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertTrue(migrated.is_element_visible(element))
+        self.assertFalse(migrated.is_element_visible("peep.legend"))
+
+        saved = migrated.to_payload()
+        saved["visible_elements"].remove(element)
+        self.assertFalse(EngineeringSettings.from_payload(saved).is_element_visible(element))
+
+    def test_removed_peep_reconstruction_setting_preserves_silent_map_visibility(self):
+        element = "peep.reconstruction"
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 18
+        payload["visible_elements"].append(element)
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertTrue(migrated.is_element_visible("peep.map"))
+        self.assertNotIn(element, migrated.to_payload()["visible_elements"])
+        payload["visible_elements"].remove("peep.map")
+        self.assertFalse(EngineeringSettings.from_payload(payload).is_element_visible("peep.map"))
 
     def test_four_roi_metrics_and_waveform_panels_use_four_regions(self):
         fs = 25.0

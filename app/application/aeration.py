@@ -584,6 +584,24 @@ def _unavailable(
     )
 
 
+def latest_inspiration_bounds(
+    values: np.ndarray, parameters: AerationAlgorithmParameters,
+) -> tuple[int, int] | None:
+    """Find the latest resolved rise without comparing it to distant peaks."""
+    detection = _breathing_detection_signal(values, parameters)
+    if detection.size < 3:
+        return None
+    maxima, minima = _breath_turning_points(detection, parameters, filter_weak=False)
+    minimum_rise = max(1e-12, 3 * float(np.median(np.abs(np.diff(detection)))))
+    for stop in range(maxima.size, 0, -1):
+        pair = _latest_derivative_breath(maxima[:stop], minima)
+        if pair is not None:
+            low, high = pair
+            if high - low >= 2 and detection[high] - detection[low] > minimum_rise:
+                return pair
+    return None
+
+
 def _latest_cycle_bounds(
     values: np.ndarray,
     parameters: AerationAlgorithmParameters,
@@ -633,7 +651,7 @@ def calculate_breathing_velocity(
 
 
 def _breath_turning_points(
-    values: np.ndarray, parameters: AerationAlgorithmParameters
+    values: np.ndarray, parameters: AerationAlgorithmParameters, *, filter_weak: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return end-inspiration maxima and end-expiration minima."""
     distance = max(1, round(
@@ -647,8 +665,8 @@ def _breath_turning_points(
     else:
         maxima, minima = _derivative_turning_points(values, parameters)
     return (
-        _separate_peaks(maxima, values, distance),
-        _separate_peaks(minima, -values, distance),
+        _separate_peaks(maxima, values, distance, filter_weak=filter_weak),
+        _separate_peaks(minima, -values, distance, filter_weak=filter_weak),
     )
 
 
@@ -901,7 +919,9 @@ def _turning_points(values: np.ndarray, *, maxima: bool) -> np.ndarray:
     return np.flatnonzero(mask) + 1
 
 
-def _separate_peaks(indices: np.ndarray, values: np.ndarray, distance: int) -> np.ndarray:
+def _separate_peaks(
+    indices: np.ndarray, values: np.ndarray, distance: int, *, filter_weak: bool = True,
+) -> np.ndarray:
     if indices.size == 0:
         return indices
     selected: list[int] = []
@@ -911,6 +931,8 @@ def _separate_peaks(indices: np.ndarray, values: np.ndarray, distance: int) -> n
             selected.append(index)
         elif values[index] > values[selected[-1]]:
             selected[-1] = index
+    if not filter_weak:
+        return np.asarray(selected, dtype=int)
     amplitude = float(np.ptp(values))
     if amplitude <= 1e-12:
         return np.asarray([], dtype=int)

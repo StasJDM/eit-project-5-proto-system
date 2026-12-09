@@ -545,5 +545,5 @@ class MainScreen(LiveScreen):
             f"font-size:{FONT_LABEL}px;font-weight:bold;"
         )
 
-    def _on_timers_updated(self, eit: str, es: str):
-        self.left.counters.set_values(eit, es)
+    def _on_timers_updated(self, eit: str, es: str, eit_limit_reached: bool, es_limit_reached: bool):
+        self.left.counters.set_values(eit, es, eit_limit_reached, es_limit_reached)

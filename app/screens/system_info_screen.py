@@ -1016,6 +1016,7 @@ class SystemInfoScreen(QWidget):
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        QScroller.grabGesture(scroll.viewport(), QScroller.TouchGesture)
         content = QWidget()
         content.setStyleSheet("background: transparent;")
         scroll.setWidget(content)

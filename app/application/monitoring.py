@@ -29,6 +29,7 @@ from .aeration import (
     MetricAvailability,
 )
 from .peep import PeepProcessor, PeepResult
+from .rvd import RvdResult, calculate_rvd
 from .events import ApplicationEvent, EventBus, EventType
 from ..technical_logging import get_logger, technical_event
 
@@ -39,6 +40,7 @@ DISPLAY_SAMPLES = FS * DISPLAY_WINDOW_SEC
 BREATHS_IN_WINDOW = 12
 _DISPLAY_DELTA_SAMPLES = 5
 _DISPLAY_DELTA_SPAN = timedelta(milliseconds=160)
+_RVD_HISTORY_SECONDS = 18
 _logger = get_logger("monitoring")
 
 
@@ -152,6 +154,7 @@ class MonitoringData(Protocol):
     def read_lung_maps(
         self,
     ) -> tuple[GeometryProfile, ReconstructionMap | None, ReconstructionMap | None]: ...
+    def read_rvd(self) -> tuple[GeometryProfile, RvdResult | None]: ...
     def configure_aeration_analysis(
         self, *, window_seconds: float, cycle_count: int | None = None
     ) -> None: ...
@@ -209,6 +212,9 @@ class MonitoringService:
         self._latest_frame: SourceFrame | None = None
         self._latest_reconstructed_frame: EITFrame | None = None
         self._display_delta_history: deque[EITFrame] = deque(maxlen=_DISPLAY_DELTA_SAMPLES)
+        self._rvd_frames: deque[EITFrame] = deque(
+            maxlen=max(4, round(_RVD_HISTORY_SECONDS * self._settings.sample_rate_hz) + 1)
+        )
         self._display_delta_map: ReconstructionMap | None = None
         self._pipeline: AcquisitionPipeline | None = None
         self._frame_handlers: list[Callable[[SourceFrame], None]] = []
@@ -381,6 +387,9 @@ class MonitoringService:
             )
             self._prime_reconstruction_reference()
             self._display_delta_history.clear()
+            self._rvd_frames = deque(
+                maxlen=max(4, round(_RVD_HISTORY_SECONDS * settings.sample_rate_hz) + 1)
+            )
         self._publish_state()
         if was_running:
             self._source.start()
@@ -411,10 +420,12 @@ class MonitoringService:
             self._raw_reconstructor = RawFrameReconstructor(
                 self._settings, geometry=profile
             )
+            self._peep.reset()
             self._prime_reconstruction_reference()
             self._latest_reconstructed_frame = None
             self._display_delta_history.clear()
             self._display_delta_map = None
+            self._rvd_frames.clear()
         return True
 
     def set_aeration_configuration(
@@ -484,6 +495,9 @@ class MonitoringService:
             self._prime_reconstruction_reference()
             self._latest_frame = None
             self._latest_reconstructed_frame = None
+            self._rvd_frames = deque(
+                maxlen=max(4, round(_RVD_HISTORY_SECONDS * settings.sample_rate_hz) + 1)
+            )
             self._last_frame_monotonic = None
         if start:
             self.start()
@@ -638,6 +652,16 @@ class MonitoringService:
                 window_seconds=window_seconds, cycle_count=cycle_count
             )
 
+    def read_rvd(self) -> tuple[GeometryProfile, RvdResult | None]:
+        """Snapshot reconstruction history, then calculate outside the acquisition lock."""
+        with self._lock:
+            profile = self._geometry_profile
+            if self._stream_state_locked() in {"empty", "lost"}:
+                return profile, None
+            frames = tuple(self._rvd_frames)
+            parameters = self._aeration.parameters
+        return profile, calculate_rvd(frames, parameters, profile)
+
     def configure_peep_analysis(
         self,
         *,
@@ -666,7 +690,7 @@ class MonitoringService:
             sample_rate = self._aeration.parameters.sample_rate_hz
             selection_window, _ = self._aeration.analysis_selection
             result = self._aeration.result()
-            peep_result = self._peep.result()
+            peep_result = self._peep.result(section_profile=self._geometry_profile)
             stream_state = self._stream_state_locked()
             reconstruction_map = (
                 self._latest_reconstructed_frame.reconstructed_delta_z
@@ -859,6 +883,7 @@ class MonitoringService:
             self._latest_reconstructed_frame = None
             self._display_delta_history.clear()
             self._display_delta_map = None
+            self._rvd_frames.clear()
             self._last_frame_monotonic = None
 
     def _prime_reconstruction_reference(self) -> None:
@@ -914,6 +939,10 @@ class MonitoringService:
             if reconstructed is not None:
                 self._latest_reconstructed_frame = reconstructed
                 self._remember_delta_for_display(reconstructed)
+                if frame.quality is DataQuality.VALID:
+                    self._remember_rvd_frame(reconstructed)
+                else:
+                    self._rvd_frames.clear()
                 self._peep.process(
                     reconstructed.reconstructed_delta_z,
                     reconstructed.global_impedance,
@@ -963,6 +992,26 @@ class MonitoringService:
                 },
             )
         )
+
+    def _remember_rvd_frame(self, frame: EITFrame) -> None:
+        history = self._rvd_frames
+        if (
+            isinstance(self._source, JSONMeasurementDataSource)
+            and self._source.starts_new_playback_pass(frame.sequence_number)
+        ):
+            history.clear()
+        if history:
+            previous = history[-1]
+            gap = (frame.timestamp_utc - previous.timestamp_utc).total_seconds()
+            if (
+                frame.sequence_number != previous.sequence_number + 1
+                or not 0 < gap <= 2.5 / self._settings.sample_rate_hz
+                or frame.belt_index != previous.belt_index
+                or len(frame.reconstructed_delta_z) != len(previous.reconstructed_delta_z)
+                or len(frame.reconstructed_delta_z[0]) != len(previous.reconstructed_delta_z[0])
+            ):
+                history.clear()
+        history.append(frame)
 
     def _stream_state_locked(self) -> str:
         if self._latest_frame is None:

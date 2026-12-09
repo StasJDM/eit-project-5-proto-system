@@ -1,5 +1,6 @@
 import os
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -85,6 +86,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.assertEqual(live.waveforms["global"].size, live.waveforms["rois"][0].size)
             self.assertEqual(len(live.snapshot.reconstruction_map), 64)
             self.assertEqual(len(live.snapshot.reconstruction_map[0]), 64)
+            self.assertIsNotNone(service.read_rvd()[1])
 
             service.suspend()
             frozen = service.read_view(window_sec=2.0)
@@ -111,6 +113,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.assertEqual(cleared.waveforms["global"].size, 0)
             self.assertIsNone(cleared.snapshot.reconstruction_map)
             self.assertEqual(service.read_lung_maps()[1:], (None, None))
+            self.assertIsNone(service.read_rvd()[1])
         finally:
             service.stop()
 
@@ -144,8 +147,10 @@ class LiveMonitoringViewTest(unittest.TestCase):
 
             frame = accept_sample(6, 600, 20.0)
             self.assertIs(service.read_lung_maps()[1], frame.reconstructed_delta_z)
+            self.assertEqual(tuple(service._rvd_frames), (frame,))
             frame = accept_sample(8, 680, 30.0)
             self.assertIs(service.read_lung_maps()[1], frame.reconstructed_delta_z)
+            self.assertEqual(tuple(service._rvd_frames), (frame,))
         finally:
             service.stop()
 
@@ -204,6 +209,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
         signal = np.array([0.0, 1.0, 0.0])
         snapshot = MonitoringSnapshot(
             rr=15.126, t_pct=100.0, r_pct=57.1259, l_pct=42.8741,
+            lr_ratio=57.1259 / 42.8741, vd_ratio=0.6254,
             roi_pct=(12.1789,) * 8, tvi=-0.0001, peep=PeepResult(fls_percent=61.2345),
         )
         monitoring = StaticMonitoring(MonitoringView(
@@ -225,6 +231,9 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.assertEqual(main.left.box_tvi._lbl_val.text(), "0.000")
             self.assertEqual(main.waves.rows_r[0].lbl_pct.text(), "12.179")
             self.assertEqual(express.metric_rr.value.text(), "15.126")
+            self.assertEqual(express.metric_vd.value.text(), "0.625")
+            self.assertEqual(express.metric_lr.value.text(), "0.751")
+            self.assertEqual(express.metric_rl.value.text(), "1.332")
             self.assertEqual(analysis._global_tab._left.bx_rr._v.text(), "15.126")
             self.assertEqual(peep._tab.bx_fls._v.text(), "61.234")
 
@@ -237,6 +246,17 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.assertEqual(table.item(0, 0).text(), "15.126")
             self.assertEqual(table.item(0, 0).data(Qt.UserRole), 15.126)
             self.assertEqual(snapshot.rr, 15.126)
+
+            for left, right, expected in (
+                (100.0, 0.0, "—"), (0.0, 100.0, "0.000"),
+                (None, 100.0, "—"), (100.0, None, "—"),
+            ):
+                with self.subTest(left=left, right=right):
+                    monitoring.view = replace(
+                        monitoring.view, snapshot=replace(snapshot, l_pct=left, r_pct=right),
+                    )
+                    express._on_paint()
+                    self.assertEqual(express.metric_lr.value.text(), expected)
         finally:
             for screen in (main, express, analysis, peep, trends):
                 screen.close()

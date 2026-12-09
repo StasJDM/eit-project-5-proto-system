@@ -153,6 +153,9 @@ def _validate_optional_text(value: str | None, field_name: str) -> None:
         raise ValueError(f"{field_name} must not be blank when present")
 
 
+MAX_COUNTER_LIMIT_MINUTES = 7 * 24 * 60
+
+
 @dataclass(frozen=True, slots=True)
 class AcquisitionSettings:
     injection_current_ma: float = 1.0
@@ -169,6 +172,8 @@ class AcquisitionSettings:
     pathology_detection: bool = True
     format_version: int = CURRENT_FORMAT_VERSION
     measurement_pattern: str = ADJACENT_PATTERN
+    eit_duration_limit_minutes: int = 0
+    electrode_usage_limit_minutes: int = 0
 
     def __post_init__(self) -> None:
         _validate_format_version(self.format_version)
@@ -230,6 +235,18 @@ class AcquisitionSettings:
                 raise ValueError(f"{field_name} must be a #RRGGBB colour")
         if not isinstance(self.pathology_detection, bool):
             raise TypeError("pathology_detection must be bool")
+        for value, field_name in (
+            (self.eit_duration_limit_minutes, "eit_duration_limit_minutes"),
+            (self.electrode_usage_limit_minutes, "electrode_usage_limit_minutes"),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not 0 <= value <= MAX_COUNTER_LIMIT_MINUTES
+            ):
+                raise ValueError(
+                    f"{field_name} must be an integer from 0 to {MAX_COUNTER_LIMIT_MINUTES}"
+                )
 
 
 @dataclass(frozen=True, slots=True)

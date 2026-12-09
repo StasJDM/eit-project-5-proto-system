@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QRectF, QTimer, Signal
+from PySide6.QtCore import QPointF, Qt, QRectF, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
 )
@@ -21,6 +22,16 @@ from ..color_maps import DEFAULT_COLOR_MAP_ID, resolve_color_map
 from ..domain import ReconstructionMap
 from ..styles import C
 from ..reconstruction.geometry import GeometryProfile, geometry_profile
+
+if TYPE_CHECKING:
+    from ..application.peep import PeepResult
+
+
+PEEP_SILENT_COLOR = "#d82d87"
+PEEP_FUNCTIONAL_COLOR = "#69727d"
+PEEP_HORIZON_COLOR = "#f3f5f7"
+PEEP_CENTER_COLOR = "#ffffff"
+PEEP_COV_HOM_COLOR = "#c8cdd3"
 
 
 _THORAX_CONTOUR_MIN_WIDTH = 3.0
@@ -33,13 +44,16 @@ _LIVE_MAP_POLL_MS = 10
 
 
 class LungVizWidget(QWidget):
-    """Discrete heat map shown in direct patient orientation (L left, R right)."""
+    """EIT and Silent Spaces maps in direct patient orientation (L left, R right)."""
 
     activated = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, peep: bool = False):
         super().__init__(parent)
         self.setMinimumSize(180, 150)
+        self._peep = peep
+        self._peep_result: PeepResult | None = None
+        self._cov_hom_visible = True
         self._phase = 0.0
         self._roi_vals: tuple[float, ...] = (0.0,) * 8
         self._delta_reconstruction: tuple[tuple[float, ...], ...] | None = None
@@ -118,12 +132,28 @@ class LungVizWidget(QWidget):
         self._update_tooltip()
 
     def _update_tooltip(self) -> None:
+        if self._peep:
+            self.setToolTip(t("peep_silent_spaces"))
+            return
         key = (
             "lung_fullscreen_open_tooltip"
             if self._fullscreen_activation_enabled
             else "lung_reconstruction_tooltip"
         )
         self.setToolTip(t(key))
+
+    def set_peep_result(self, result: PeepResult) -> None:
+        if result is self._peep_result:
+            return
+        self._peep_result = result
+        self.update()
+
+    def set_cov_hom_visible(self, visible: bool) -> None:
+        if visible == self._cov_hom_visible:
+            return
+        self._cov_hom_visible = visible
+        self._image_key = None
+        self.update()
 
     @property
     def color_map_id(self) -> str:
@@ -190,24 +220,6 @@ class LungVizWidget(QWidget):
         self.set_section_profile(profile)
         if self._update_maps(delta, absolute):
             self.update()
-
-    def _profile_extent(self) -> float:
-        extent = 0.0
-        for index in range(128):
-            angle = 2.0 * math.pi * index / 128
-            radius = self._section_profile.radius_at(angle)
-            extent = max(
-                extent,
-                abs(radius * math.cos(angle)),
-                abs(radius * math.sin(angle)),
-            )
-        return extent
-
-    def _inside_profile(self, x: float, y: float) -> bool:
-        radius = math.hypot(x, y)
-        if radius <= 1e-12:
-            return True
-        return radius <= self._section_profile.radius_at(math.atan2(y, x)) + 1e-12
 
     @staticmethod
     def _thorax_contour_width(map_width: float) -> float:
@@ -332,8 +344,8 @@ class LungVizWidget(QWidget):
         device = painter.device()
         key = (self.width(), self.height(), scale, device.logicalDpiX(), device.logicalDpiY(),
                self.display_mode, len(self._roi_vals), self._color_limit)
-        reconstruction = self._displayed_map()
-        if self._image_key != key or self._image_map is not reconstruction:
+        map_source = self._peep_result if self._peep else self._displayed_map()
+        if self._image_key != key or self._image_map is not map_source:
             self._image = QImage(math.ceil(self.width() * scale), math.ceil(self.height() * scale),
                                  QImage.Format_ARGB32_Premultiplied)
             self._image.setDevicePixelRatio(scale)
@@ -346,7 +358,7 @@ class LungVizWidget(QWidget):
             finally:
                 layer.end()
             self._image_key = key
-            self._image_map = reconstruction
+            self._image_map = map_source
         painter.drawImage(0, 0, self._image)
 
     def _paint_contents(self, painter: QPainter) -> None:
@@ -354,20 +366,24 @@ class LungVizWidget(QWidget):
         painter.fillRect(self.rect(), QColor(C["bg_panel"]))
 
         compact = self.width() < 190 or self.height() < 190
-        roi_label_gutter = 42 if compact else 54
-        roi_line_extension = 7 if compact else 10
-        outer_side_margin = 4 if compact else 8
-        side_reserve = roi_label_gutter + roi_line_extension + outer_side_margin
         absolute = self._effective_display_mode() == "absolute"
-        legend_font = QFont("Arial")
-        legend_font.setPixelSize(12 if compact else 14)
-        legend_metrics = QFontMetricsF(legend_font, painter.device())
-        legend_width = math.ceil(max(
-            legend_metrics.boundingRect("σ−").width(),
-            legend_metrics.boundingRect("σ+").width(),
-            9,
-        )) + 4
-        legend_reserve = legend_width + 6
+        if self._peep:
+            side_reserve = 46  # Space for the L and R landmarks.
+            legend_reserve = 0
+        else:
+            roi_label_gutter = 42 if compact else 54
+            roi_line_extension = 7 if compact else 10
+            outer_side_margin = 4 if compact else 8
+            side_reserve = roi_label_gutter + roi_line_extension + outer_side_margin
+            legend_font = QFont("Arial")
+            legend_font.setPixelSize(12 if compact else 14)
+            legend_metrics = QFontMetricsF(legend_font, painter.device())
+            legend_width = math.ceil(max(
+                legend_metrics.boundingRect("σ−").width(),
+                legend_metrics.boundingRect("σ+").width(),
+                9,
+            )) + 4
+            legend_reserve = legend_width + 6
         estimated_map_width = max(1, self.width() - 2 * side_reserve - legend_reserve)
         landmark_font_size = self._orientation_font_size(
             estimated_map_width,
@@ -379,9 +395,8 @@ class LungVizWidget(QWidget):
 
         painter.setPen(QColor(C["text_dim"]))
         painter.setFont(QFont("Arial", 10 if compact else 13, QFont.Bold))
-        title = t(
-            "lung_absolute_conductivity_map" if absolute else "lung_reconstruction_map"
-        )
+        title_key = "lung_absolute_conductivity_map" if absolute else "lung_reconstruction_map"
+        title = t("peep_silent_spaces" if self._peep else title_key)
         title_rect = QRectF(4, 0, self.width() - 8, self.height())
         title_flags = Qt.AlignCenter | Qt.TextWordWrap
         title_h = max(
@@ -405,15 +420,18 @@ class LungVizWidget(QWidget):
         painter.drawRoundedRect(map_rect.adjusted(-3, -3, 3, 3), 7, 7)
 
         self._draw_map(painter, map_rect)
-        self._draw_roi_grid(
-            painter,
-            map_rect,
-            compact,
-            label_gutter=roi_label_gutter,
-            line_extension=roi_line_extension,
-        )
+        if not self._peep:
+            self._draw_roi_grid(
+                painter,
+                map_rect,
+                compact,
+                label_gutter=roi_label_gutter,
+                line_extension=roi_line_extension,
+            )
         self._draw_orientation(painter, map_rect, compact)
         self._draw_patient_table(painter, map_rect, compact)
+        if self._peep:
+            return
         legend_height = min(180.0, max(32.0, map_size * 0.8))
         legend_area = QRectF(
             map_left - side_reserve - legend_reserve,
@@ -428,16 +446,30 @@ class LungVizWidget(QWidget):
 
     def _draw_map(self, painter: QPainter, rect: QRectF) -> None:
         self._rendered_element_count = 0
-        reconstruction = self._displayed_map()
-        if reconstruction is None:
-            painter.setPen(QColor(C["text_lo"]))
-            painter.setFont(QFont("Arial", 9))
-            symbol = "σ rel.\n—" if self._effective_display_mode() == "absolute" else "ΔZ\n—"
-            painter.drawText(rect, Qt.AlignCenter, symbol)
+        result = self._peep_result
+        if self._peep:
+            values = result.lung_mask if result is not None and result.available else None
+        else:
+            values = self._displayed_map()
+        if values is None:
+            if self._peep:
+                painter.setPen(QColor(C["text"]))
+                painter.setFont(self.font())
+                message = (
+                    "peep_no_lung_roi" if result is not None and result.reason == "no_lung_roi"
+                    else "peep_not_available"
+                )
+                painter.drawText(
+                    rect.adjusted(8, 0, -8, 0), Qt.AlignCenter | Qt.TextWordWrap, t(message),
+                )
+            else:
+                painter.setPen(QColor(C["text_lo"]))
+                painter.setFont(QFont("Arial", 9))
+                symbol = "σ rel.\n—" if self._effective_display_mode() == "absolute" else "ΔZ\n—"
+                painter.drawText(rect, Qt.AlignCenter, symbol)
             return
 
-        rows = len(reconstruction)
-        columns = len(reconstruction[0])
+        rows, columns = len(values), len(values[0])
         key = (rect.getRect(), rows, columns)
         if key != self._geometry_key:
             self._cells, self._lungs, self._thorax, self._electrodes = self._map_geometry(
@@ -445,12 +477,21 @@ class LungVizWidget(QWidget):
             self._geometry_key = key
         painter.setRenderHint(QPainter.Antialiasing, False)
         painter.setPen(QPen(QColor(255, 255, 255, 18), 0.45))
-        for row, column, cell in self._cells:
-            painter.setBrush(self._element_color(reconstruction[row][column]))
-            painter.drawRect(cell)
-        self._rendered_element_count = len(self._cells)
+        if self._peep:
+            silent = QColor(PEEP_SILENT_COLOR)
+            functional = QColor(PEEP_FUNCTIONAL_COLOR)
+            for row, column, cell in self._cells:
+                if values[row][column]:
+                    painter.setBrush(silent if result.silent_mask[row][column] else functional)
+                    painter.drawRect(cell)
+                    self._rendered_element_count += 1
+        else:
+            for row, column, cell in self._cells:
+                painter.setBrush(self._element_color(values[row][column]))
+                painter.drawRect(cell)
+            self._rendered_element_count = len(self._cells)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setBrush(QColor(190, 177, 151, 24))
+        painter.setBrush(Qt.NoBrush if self._peep else QColor(190, 177, 151, 24))
         painter.setPen(QPen(QColor(225, 214, 191, 185), 1.6))
         for lung in self._lungs:
             painter.drawPath(lung)
@@ -463,19 +504,48 @@ class LungVizWidget(QWidget):
         thorax_pen.setJoinStyle(Qt.RoundJoin)
         painter.setPen(thorax_pen)
         painter.drawPath(self._thorax)
-        painter.setPen(QPen(QColor(185, 211, 225, 85), 0.8, Qt.DashLine))
-        painter.drawLine(
-            rect.center().x(), rect.top() + rect.height() * 0.13,
-            rect.center().x(), rect.bottom() - rect.height() * 0.13,
-        )
+        if not self._peep:
+            painter.setPen(QPen(QColor(185, 211, 225, 85), 0.8, Qt.DashLine))
+            painter.drawLine(
+                rect.center().x(), rect.top() + rect.height() * 0.13,
+                rect.center().x(), rect.bottom() - rect.height() * 0.13,
+            )
 
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor("#40c4ff"))
         for electrode in self._electrodes:
             painter.drawEllipse(electrode)
+        if self._peep:
+            self._draw_peep_markers(painter, rect, rows, columns, result)
+
+    def _draw_peep_markers(
+        self, painter: QPainter, rect: QRectF, rows: int, columns: int, result: PeepResult,
+    ) -> None:
+        def image_point(x: float, y: float) -> QPointF:
+            return QPointF(
+                rect.right() - (x + 0.5) * rect.width() / columns,
+                rect.top() + (y + 0.5) * rect.height() / rows,
+            )
+
+        if result.horizon_line is not None:
+            start, end = result.horizon_line
+            painter.setPen(QPen(QColor(PEEP_HORIZON_COLOR), 2))
+            painter.drawLine(image_point(*start), image_point(*end))
+        if self._cov_hom_visible and result.cov_hom_center is not None:
+            painter.setPen(QPen(QColor(PEEP_COV_HOM_COLOR), 3))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawEllipse(image_point(*result.cov_hom_center), 10, 10)
+        if result.cov_x_percent is not None and result.cov_y_percent is not None:
+            center = image_point(
+                result.cov_x_percent / 100.0 * (columns - 1),
+                result.cov_y_percent / 100.0 * (rows - 1),
+            )
+            painter.setPen(QPen(QColor(PEEP_CENTER_COLOR), 2))
+            painter.setBrush(QColor(PEEP_CENTER_COLOR))
+            painter.drawEllipse(center, 5, 5)
 
     def _map_geometry(self, rect, rows, columns):
-        extent = self._profile_extent()
+        extent = self._section_profile.map_extent()
         cell_w = rect.width() / columns
         cell_h = rect.height() / rows
         cells = []
@@ -485,7 +555,7 @@ class LungVizWidget(QWidget):
             for column_index in range(columns):
                 physical_x = -extent + (column_index + 0.5) * (2.0 * extent / columns)
                 physical_y = extent - (row_index + 0.5) * (2.0 * extent / rows)
-                if not self._inside_profile(physical_x, physical_y):
+                if not self._section_profile.contains_point(physical_x, physical_y):
                     continue
                 # Reconstruction coordinates use the radiological convention.
                 # Mirror only the presentation so the patient's left side is
@@ -498,14 +568,12 @@ class LungVizWidget(QWidget):
         if self._section_profile.lungs_enabled:
             for side in ("left", "right"):
                 lung = QPainterPath()
-                lung_points = []
-                factors = self._section_profile.lung_radius_factors(side)
-                for index in range(len(factors)):
-                    x, y = self._section_profile.lung_point(side, index)
-                    lung_points.append((
+                lung_points = [
+                    (
                         rect.center().x() - x / (2 * extent) * rect.width(),
                         rect.center().y() - y / (2 * extent) * rect.height(),
-                    ))
+                    ) for x, y in self._section_profile.lung_polygon(side)
+                ]
                 lung.moveTo(*lung_points[0])
                 for point in lung_points[1:]:
                     lung.lineTo(*point)

@@ -42,6 +42,8 @@
 | **Верхняя панель (HeaderBar)** | | | | |
 | `hdr_adult` | 👤 Взрослый | 👤 Adult | 👤 成人 | 👤 Người lớn |
 | `hdr_alarm` | ⚠  СИГНАЛ ТРЕВОГИ | ⚠  ALARM | ⚠  警报 | ⚠  BÁO ĐỘNG |
+| `hdr_eit_duration_alarm` | Достигнут порог длительности ЭИТ | EIT time limit reached | 已达到 EIT 时限 | Đã đạt giới hạn thời gian EIT |
+| `hdr_electrode_usage_alarm` | Достигнут порог времени использования ЭС | Electrode system usage limit reached | 已达到电极系统使用时限 | Đã đạt giới hạn sử dụng hệ điện cực |
 | `hdr_breath_identifying` | Идентификация типа дыхания в процессе | Identifying breathing type | 正在识别呼吸类型 | Đang xác định kiểu thở |
 | `hdr_breath_normal` | ТИП ДЫХАНИЯ: НОРМАЛЬНОЕ | BREATHING TYPE: NORMAL | 呼吸类型：正常 | LOẠI THỞ: BÌNH THƯỜNG |
 | `hdr_child` | 🧒 Ребёнок | 🧒 Child | 🧒 儿童 | 🧒 Trẻ em |
@@ -75,6 +77,9 @@
 | `wave_rr_short` | ЧД | RR | 呼吸率 | NT |
 | `wave_t_label` | T  Глобальная аэрация | T  Global aeration | T  全局通气 | T  Thông khí toàn thể |
 | `wave_trend` | Тренд | Trend | 趋势 | Xu hướng |
+| **Экспресс мониторинг** | | | | |
+| `express_metric_vd` | Соотношение V/D | V/D ratio | V/D 比值 | Tỷ lệ V/D |
+| `express_metric_lr` | Соотношение L/R | L/R ratio | L/R 比值 | Tỷ lệ L/R |
 | **Левая панель / общие кнопки** | | | | |
 | `btn_start` | ▶  СТАРТ | ▶  START | ▶  开始 | ▶  BẮT ĐẦU |
 | `btn_stop` | ⏹  СТОП | ⏹  STOP | ⏹  停止 | ⏹  DỪNG |
@@ -241,6 +246,12 @@
 | `eit_btn_save` | Сохранить настройки ЭИТ-исследования | Save EIT study settings | 保存EIT研究 设置 | Lưu cài đặt nghiên cứu EIT |
 | `eit_current_label` | Сила инжектируемого тока | Injected current amplitude | 注入电流强度 | Cường độ dòng tiêm |
 | `eit_current_placeholder` | Сила тока | Current | 电流 | Dòng điện |
+| `eit_duration_limit_label` | Порог длительности ЭИТ | EIT time limit | EIT 时限 | Giới hạn thời gian EIT |
+| `eit_electrode_usage_limit_label` | Порог времени использования ЭС | Electrode system usage time limit | 电极系统使用时限 | Giới hạn thời gian sử dụng hệ điện cực |
+| `eit_duration_limit_off` | Выключено | Off | 关闭 | Tắt |
+| `eit_duration_limit_minutes` | мин | min | 分钟 | phút |
+| `eit_parameter_decrease` | Уменьшить значение «{parameter}» | Decrease value for {parameter} | 减小“{parameter}”的值 | Giảm giá trị của {parameter} |
+| `eit_parameter_increase` | Увеличить значение «{parameter}» | Increase value for {parameter} | 增大“{parameter}”的值 | Tăng giá trị của {parameter} |
 | `eit_electrodes_label` | Количество электродов | Number of electrodes | 电极数量 | Số điện cực |
 | `eit_freq_label` | Частота инжектируемого тока | Injected current frequency | 注入电流频率 | Tần số dòng tiêm |
 | `eit_freq_placeholder` | Частота | Frequency | 频率 | Tần số |
@@ -349,6 +360,9 @@
 | `sys_device_id` | ID устройства: | Device ID: | 设备ID: | ID thiết bị: |
 | `sys_element_main_mvi` | Отображать MVi | Show MVi | 显示 MVi | Hiển thị MVi |
 | `sys_element_main_breathing_type` | Тип дыхания в верхней панели | Breathing type in status bar | 状态栏中的呼吸类型 | Loại thở trên thanh trạng thái |
+| `sys_element_main_alarm` | Индикатор тревоги в верхней панели | Status bar alarm indicator | 状态栏警报指示 | Chỉ báo cảnh báo trên thanh trạng thái |
+| `sys_element_eit_settings_duration_limit` | Настройка порога длительности ЭИТ | EIT time limit setting | EIT 时限设置 | Cài đặt giới hạn thời gian EIT |
+| `sys_element_eit_settings_electrode_usage_limit` | Настройка порога времени использования ЭС | Electrode system usage limit setting | 电极系统使用时限设置 | Cài đặt giới hạn sử dụng hệ điện cực |
 | `sys_engineering_graph_period` | Период отображения данных на графиках: | Data display period on charts: | 图表数据的显示时段： | Khoảng thời gian hiển thị dữ liệu trên biểu đồ: |
 | `sys_engineering_graph_period_value` | {seconds} с | {seconds} s | {seconds} 秒 | {seconds} giây |
 | `sys_engineering_tab_appearance` | Внешний вид | Appearance | 外观 | Giao diện |
@@ -380,8 +394,104 @@
 | `sys_engineering_waveform_fill` | Показывать заливку под графиками | Show fill below charts | 显示图表下方填充 | Hiển thị phần tô bên dưới biểu đồ |
 | `sys_engineering_peep_tab_visibility` | Показывать PEEP в правом меню | Show PEEP in the right menu | 在右侧菜单中显示 PEEP | Hiển thị PEEP trong menu bên phải |
 | `sys_element_peep_map` | Карта тихих пространств | Silent Spaces map | 静默空间图 | Bản đồ vùng im lặng |
+| `sys_element_peep_legend` | Легенда карты PEEP | PEEP map legend | PEEP 图例 | Chú giải bản đồ PEEP |
+| `sys_element_peep_cov_hom` | Маркер CoVhom | CoVhom marker | CoVhom 标记 | Dấu CoVhom |
 | `sys_element_peep_metrics` | Показатели PEEP | PEEP metrics | PEEP 指标 | Các chỉ số PEEP |
 | `sys_element_peep_controls` | Кнопки и счётчики PEEP | PEEP controls and counters | PEEP 控件和计时器 | Điều khiển và bộ đếm PEEP |
+| `sys_element_peep_tabs` | Панель вкладок PEEP | PEEP tab selector | PEEP 选项卡栏 | Thanh thẻ PEEP |
+| `sys_element_peep_silent_spaces_tab` | Вкладка «Тихие пространства» | Silent Spaces tab | 静默空间选项卡 | Thẻ Vùng im lặng |
+| `sys_element_peep_compliance_tab` | Вкладка «Комплайнс пикселей» | Pixel Compliance tab | 像素顺应性选项卡 | Thẻ Độ giãn nở theo điểm ảnh |
+| `sys_element_peep_demo_impedance` | График глобальной аэрации | Global aeration waveform | 全肺充气波形 | Đường cong thông khí toàn phổi |
+| `sys_element_peep_demo_pressure` | Кривые давления | Pressure waveform | 压力曲线 | Đường cong áp lực |
+| `sys_element_peep_demo_metrics` | Ступень и показатели | Step and metrics | 阶梯和指标 | Bậc và chỉ số |
+| `sys_element_peep_demo_summary` | Комплайнс пикселей — результат | Pixel compliance result | 像素顺应性结果 | Kết quả độ giãn nở theo điểm ảnh |
+| `sys_element_peep_demo_titration` | График титрации | Titration chart | 滴定图 | Biểu đồ chuẩn độ |
+| `sys_element_peep_demo_collapse_map` | Карта коллапса | Collapse map | 肺塌陷图 | Bản đồ xẹp phổi |
+| `sys_element_peep_demo_ventilation_map` | Карта вентиляции | Ventilation map | 通气图 | Bản đồ thông khí |
+| `sys_element_peep_demo_dynamic_map` | Динамическая карта | Dynamic map | 动态图 | Bản đồ động |
+| `sys_element_peep_demo_distribution` | Соотношения A/P и L/R | A/P and L/R ratios | A/P 和 L/R 比值 | Tỷ lệ A/P và L/R |
+| `sys_element_peep_comparison` | Кнопка «Сравнить ступени» | Compare steps button | 比较阶梯按钮 | Nút So sánh các bậc |
+| `sys_element_peep_compare_selectors` | Сравнение ступеней — выбор ступеней | Step comparison selectors | 阶梯比较选择器 | Bộ chọn bậc để so sánh |
+| `sys_element_peep_compare_aeration` | Сравнение ступеней — график аэрации | Step comparison aeration chart | 阶梯比较充气图 | Đồ thị thông khí khi so sánh bậc |
+| `sys_element_peep_compare_pressure` | Сравнение ступеней — график PEEP | Step comparison PEEP chart | 阶梯比较 PEEP 图 | Đồ thị PEEP khi so sánh bậc |
+| `sys_element_peep_compare_reference_map` | Сравнение ступеней — опорная карта | Step comparison reference map | 阶梯比较参考图 | Bản đồ tham chiếu khi so sánh bậc |
+| `sys_element_peep_compare_selected_map` | Сравнение ступеней — карта выбранной ступени | Step comparison selected map | 阶梯比较选中阶梯图 | Bản đồ bậc được chọn để so sánh |
+| `sys_element_peep_compare_change_map` | Сравнение ступеней — карта изменения комплайнса | Step comparison compliance change map | 阶梯比较顺应性变化图 | Bản đồ thay đổi độ giãn nở khi so sánh bậc |
+| `sys_element_peep_compare_dynamic_map` | Сравнение ступеней — динамическая карта | Step comparison dynamic map | 阶梯比较动态图 | Bản đồ động khi so sánh bậc |
+| `sys_element_peep_compare_metrics` | Сравнение ступеней — таблица показателей | Step comparison metrics table | 阶梯比较指标表 | Bảng chỉ số so sánh các bậc |
+| `sys_element_peep_rvd_tab` | Вкладка RVD | RVD tab | RVD 选项卡 | Thẻ RVD |
+| `sys_element_peep_rvd_map` | RVD: карта задержки | RVD delay map | RVD 延迟图 | Bản đồ độ trễ RVD |
+| `sys_element_peep_rvd_curves` | RVD: региональные кривые | RVD regional curves | RVD 区域曲线 | Đường cong vùng RVD |
+| `sys_element_peep_rvd_metrics` | RVD: числовые показатели | RVD numeric metrics | RVD 数值指标 | Chỉ số RVD |
+| `sys_element_peep_rvd_regions` | RVD: выбор региона | RVD region selector | RVD 区域选择 | Chọn vùng RVD |
+| `sys_element_peep_eeli_tab` | Вкладка «Свой метод» | Custom method tab | 自定义方法选项卡 | Thẻ phương pháp riêng |
+| `sys_element_peep_eeli_summary` | Свой метод — результат | Custom method result | 自定义方法结果 | Kết quả phương pháp riêng |
+| `sys_element_peep_eeli_curves` | Свой метод — график | Custom method chart | 自定义方法图表 | Biểu đồ phương pháp riêng |
+| `sys_element_peep_eeli_metrics` | Свой метод — выбор ступени и показатели | Custom method step and metrics | 自定义方法阶梯与指标 | Bậc và chỉ số của phương pháp riêng |
+| `sys_element_peep_eeli_impedance` | Свой метод — график аэрации | Custom method aeration waveform | 自定义方法通气波形 | Đường cong thông khí của phương pháp riêng |
+| `sys_element_peep_eeli_pressure` | Свой метод — график давления | Custom method pressure waveform | 自定义方法压力波形 | Đường cong áp lực của phương pháp riêng |
+| `peep_pixel_compliance` | Комплайнс пикселей | Pixel Compliance | 像素顺应性 | Độ giãn nở theo điểm ảnh |
+| `peep_demo_pressure_value` | PEEP, см вод. ст. | PEEP, cmH₂O | PEEP，cmH₂O | PEEP, cmH₂O |
+| `peep_demo_step` | Ступень | Step | 阶梯 | Bậc |
+| `peep_demo_collapse` | Коллапс | Collapse | 肺塌陷 | Xẹp phổi |
+| `peep_demo_step_duration` | Длительность ступени | Step duration | 阶梯时长 | Thời lượng mỗi bậc |
+| `peep_demo_duration_cycles` | {seconds} с · {cycles} циклов | {seconds} s · {cycles} breaths | {seconds} 秒 · {cycles} 次呼吸 | {seconds} giây · {cycles} nhịp thở |
+| `peep_demo_lower_pressure` | Выбрать ступень с меньшим PEEP | Select a lower PEEP step | 选择较低的 PEEP 阶梯 | Chọn bậc PEEP thấp hơn |
+| `peep_demo_higher_pressure` | Выбрать ступень с большим PEEP | Select a higher PEEP step | 选择较高的 PEEP 阶梯 | Chọn bậc PEEP cao hơn |
+| `peep_demo_aeration` | Глобальная аэрация (ΔZ), усл. ед. | Global aeration (ΔZ), a.u. | 全肺充气（ΔZ），任意单位 | Thông khí toàn phổi (ΔZ), đơn vị tùy ý |
+| `peep_demo_pressure` | Давление в дыхательных путях, см вод. ст. | Airway pressure, cmH₂O | 气道压力，cmH₂O | Áp lực đường thở, cmH₂O |
+| `peep_demo_titration` | Титрация PEEP | PEEP titration | PEEP 滴定 | Chuẩn độ PEEP |
+| `peep_demo_overdistension` | Перерастяжение | Overdistension | 过度膨胀 | Căng giãn quá mức |
+| `peep_demo_compliance` | Комплайнс | Compliance | 顺应性 | Độ giãn nở |
+| `peep_demo_compliance_unit` | мл/см вод. ст. | mL/cmH₂O | mL/cmH₂O | mL/cmH₂O |
+| `peep_demo_collapse_map` | Карта коллапса | Collapse map | 肺塌陷图 | Bản đồ xẹp phổi |
+| `peep_demo_ventilation_map` | Карта вентиляции | Ventilation map | 通气图 | Bản đồ thông khí |
+| `peep_demo_dynamic_map` | Динамическая карта | Dynamic map | 动态图 | Bản đồ động |
+| `peep_demo_ap` | A / P | A / P | A / P | A / P |
+| `peep_demo_lr` | L / R | L / R | L / R | L / R |
+| `peep_rvd_tab` | RVD | RVD | RVD | RVD |
+| `peep_rvd_map` | Карта задержки вентиляции | Ventilation delay map | 通气延迟图 | Bản đồ độ trễ thông khí |
+| `peep_rvd_curves` | Региональные кривые ΔZ, % | Regional ΔZ curves, % | 区域 ΔZ 曲线，% | Đường cong ΔZ theo vùng, % |
+| `peep_rvd_inspiration` | Доля времени вдоха | Fraction of inspiratory time | 吸气时间占比 | Tỷ lệ thời gian hít vào |
+| `peep_rvd_unavailable` | Недостаточно данных для расчёта RVD | Not enough data to calculate RVD | RVD 计算数据不足 | Không đủ dữ liệu để tính RVD |
+| `peep_rvd_mean` | Средний RVD | Mean RVD | 平均 RVD | RVD trung bình |
+| `peep_rvd_sd` | Разброс RVD (SD) | RVD spread (SD) | RVD 标准差 | Độ lệch chuẩn RVD |
+| `peep_rvd_threshold` | Порог амплитуды ΔZ | ΔZ amplitude threshold | ΔZ 幅值阈值 | Ngưỡng biên độ ΔZ |
+| `peep_rvd_percentage_points` | п. п. | pp | 百分点 | điểm % |
+| `peep_rvd_ventral_left` | Передняя слева | Ventral left | 左前区 | Trước trái |
+| `peep_rvd_ventral_right` | Передняя справа | Ventral right | 右前区 | Trước phải |
+| `peep_rvd_dorsal_left` | Задняя слева | Dorsal left | 左后区 | Sau trái |
+| `peep_rvd_dorsal_right` | Задняя справа | Dorsal right | 右后区 | Sau phải |
+| `peep_compare_open` | Сравнить ступени | Compare steps | 比较阶梯 | So sánh các bậc |
+| `peep_compare_title` | Сравнение ступеней PEEP | PEEP step comparison | PEEP 阶梯比较 | So sánh các bậc PEEP |
+| `peep_compare_source` | Синтетическая титрация PEEP | Synthetic PEEP titration | 合成 PEEP 滴定 | Chuẩn độ PEEP mô phỏng |
+| `peep_compare_close` | Закрыть | Close | 关闭 | Đóng |
+| `peep_compare_reference` | Опорная | Reference | 参考阶梯 | Tham chiếu |
+| `peep_compare_selected` | Выбранная | Selected | 选中阶梯 | Được chọn |
+| `peep_compare_peep` | PEEP {value} | PEEP {value} | PEEP {value} | PEEP {value} |
+| `peep_compare_zoom` | Приблизить | Zoom in | 放大 | Phóng to |
+| `peep_compare_zoom_reset` | Вся титрация | Full titration | 完整滴定 | Toàn bộ chuẩn độ |
+| `peep_compare_plateau` | Давление плато, см вод. ст. | Plateau pressure, cmH₂O | 平台压，cmH₂O | Áp lực bình nguyên, cmH₂O |
+| `peep_compare_driving_pressure` | Движущее давление, см вод. ст. | Driving pressure, cmH₂O | 驱动压，cmH₂O | Áp lực đẩy, cmH₂O |
+| `peep_compare_tidal_volume` | Дыхательный объём, мл | Tidal volume, mL | 潮气量，mL | Thể tích khí lưu thông, mL |
+| `peep_compare_compliance_unit` | Комплайнс, мл/см вод. ст. | Compliance, mL/cmH₂O | 顺应性，mL/cmH₂O | Độ giãn nở, mL/cmH₂O |
+| `peep_compare_reference_map` | Вентиляция на опорной | Reference ventilation | 参考阶梯通气 | Thông khí tham chiếu |
+| `peep_compare_selected_map` | Вентиляция на выбранной | Selected ventilation | 选中阶梯通气 | Thông khí tại bậc chọn |
+| `peep_compare_change_map` | Изменение комплайнса | Compliance change | 顺应性变化 | Thay đổi độ giãn nở |
+| `peep_compare_gain` | + Прирост | + Increase | + 增加 | + Tăng |
+| `peep_compare_loss` | − Снижение | − Decrease | − 减少 | − Giảm |
+| `peep_eeli_tab` | Свой метод | Custom method | 自定义方法 | Phương pháp riêng |
+| `peep_eeli_source` | Синтетическая титрация · глобальный EELI | Synthetic titration · global EELI | 模拟滴定 · 全局 EELI | Chuẩn độ mô phỏng · EELI toàn phổi |
+| `peep_crossing_title` | Точка пересечения | Intersection | 交点 | Giao điểm |
+| `peep_demo_no_crossing` | В этом диапазоне нет единственной точки пересечения | No unique intersection in this range | 此范围内无唯一交点 | Không có giao điểm duy nhất trong khoảng này |
+| `peep_eeli_chart` | Падение EELI (сплошная) и перерастяжение (пунктир), % | EELI loss (solid) and overdistension (dashed), % | EELI 下降（实线）与过度膨胀（虚线），% | Mức giảm EELI (nét liền) và căng giãn quá mức (nét đứt), % |
+| `peep_eeli_loss` | Падение EELI | EELI loss | EELI 下降 | Mức giảm EELI |
+| `peep_legend_silent` | Тихие пространства (DSS/NSS) | Silent Spaces (DSS/NSS) | 静默空间（DSS/NSS） | Vùng im lặng (DSS/NSS) |
+| `peep_legend_functional` | Функциональные области лёгких (FLS) | Functional Lung Spaces (FLS) | 功能性肺区（FLS） | Vùng phổi chức năng (FLS) |
+| `peep_legend_horizon` | Горизонт вентиляции | Horizon of Ventilation | 通气水平线 | Đường chân trời thông khí |
+| `peep_legend_center` | Центр вентиляции | Center of Ventilation | 通气中心 | Trung tâm thông khí |
+| `peep_legend_cov_hom` | Центр однородной вентиляции (CoVhom) | Center of homogeneous ventilation (CoVhom) | 均匀通气中心（CoVhom） | Trung tâm thông khí đồng nhất (CoVhom) |
+| `peep_no_lung_roi` | В профиле сечения нет области лёгких для расчёта PEEP | The section profile has no lung region for PEEP calculation | 截面配置中没有可用于 PEEP 计算的肺区 | Cấu hình mặt cắt không có vùng phổi để tính PEEP |
 | `sys_engineering_tab_trends` | Тренды | Trends | 趋势 | Xu hướng |
 | `sys_engineering_trend_chart_mode` | Представление трендов: | Trend presentation: | 趋势显示： | Hiển thị xu hướng: |
 | `sys_engineering_trend_rounding` | Знаков после запятой в трендах: | Decimal places in trends: | 趋势小数位数： | Số chữ số thập phân trong xu hướng: |
@@ -405,6 +515,7 @@
 | `sys_trend_downsampling_infant` | Медиана по руководству — новорождённые | Manual median — neonatal | 手册中位数 — 新生儿 | Trung vị theo hướng dẫn — sơ sinh |
 | `sys_engineering_trend_configuration_hint` | BB использует сохранённые точки завершённых циклов. TB использует 15-секундные агрегаты. Медианное укрупнение применяет коэффициенты руководства для выбранного диапазона времени. | BB uses persisted completed-cycle points. TB uses 15-second aggregates. Median aggregation applies the manual factors for the selected time range. | BB 使用保存的完整周期点。TB 使用 15 秒聚合。中位数聚合按所选时间范围应用手册系数。 | BB dùng các điểm chu kỳ hoàn chỉnh đã lưu. TB dùng tổng hợp 15 giây. Tổng hợp trung vị áp dụng hệ số hướng dẫn cho khoảng thời gian đã chọn. |
 | `sys_element_main_velocity` | График скорости V = dZ/dt | Velocity chart V = dZ/dt | 速度图 V = dZ/dt | Biểu đồ vận tốc V = dZ/dt |
+| `sys_element_express_monitoring_left_right_ratio` | Соотношение L/R | L/R ratio | L/R 比值 | Tỷ lệ L/R |
 | `sys_lang_change_btn` | Изменить язык | Change language | 更改语言 | Thay đổi ngôn ngữ |
 | `sys_lang_current` | Текущий язык: | Current language: | 当前语言: | Ngôn ngữ hiện tại: |
 | `sys_lang_section` | Язык интерфейса | Interface language | 界面语言 | Ngôn ngữ giao diện |
@@ -506,6 +617,7 @@
 | Правое лёгкое | Правое лёгкое | Right lung | 右肺 | Phổi phải | `wave_r_label` |
 | Мониторинг | мониторинга | Monitoring | 监测 | giám sát | `sq_lbl_monitor_duration` |
 | Длительность мониторинга | Длительность мониторинга | Monitoring duration | 监测持续时间 | Thời gian giám sát | `sq_lbl_monitor_duration` |
+| Порог длительности ЭИТ | Порог длительности ЭИТ | EIT time limit | EIT 时限 | Giới hạn thời gian EIT | `eit_duration_limit_label` |
 | Длительность использования ЭС | Длительность использования ЭС | Electrode system usage time | 电极系统使用时间 | Thời gian sử dụng hệ điện cực | `sq_lbl_es_duration` |
 | Исследование ЭИТ | Исследование ЭИТ | EIT Study | EIT检查 | Nghiên cứu EIT | `rep_eit_study` |
 | ИВЛ | ИВЛ | Mechanical ventilation | 机械通气 | Thở máy | `pat_ivl` |

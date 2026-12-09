@@ -12,6 +12,7 @@ from app.application import (
     SpectralBreathingClassifier,
 )
 from app.application.breathclf_adapter import _LoadedBundle
+from app.application.cycle_breathing import CycleBreathingClassifier
 
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -49,6 +50,40 @@ class _FakeProjector:
 
 
 class BreathingClassificationTest(unittest.TestCase):
+    def test_cycle_classifier_measures_short_recordings_at_11_hz(self):
+        classifier = CycleBreathingClassifier()
+        rate = 11
+        for expected, bpm, duration in (
+            (BreathingClass.BRADYPNEA, 8, 29),
+            (BreathingClass.EUPNEA, 15, 17),
+            (BreathingClass.TACHYPNEA, 80, 5),
+        ):
+            with self.subTest(bpm=bpm):
+                time = np.arange(duration * rate) / rate
+                result = classifier.classify(
+                    np.sin(2 * np.pi * time * bpm / 60),
+                    rate, NOW, NOW + timedelta(seconds=float(time[-1])),
+                )
+                self.assertIs(result.breathing_class, expected)
+                self.assertAlmostEqual(dict(result.diagnostics)["respiratory_rate_bpm"], bpm, delta=3)
+
+    def test_cycle_classifier_distinguishes_pauses_periodicity_and_flat_input(self):
+        classifier = CycleBreathingClassifier()
+        rate = 11
+        time = np.arange(60 * rate) / rate
+        breathing = np.sin(2 * np.pi * time / 3)
+        signals = (
+            (np.zeros_like(time), "cycles_no_confirmed_cycles"),
+            (np.where((time > 19) & (time < 36), 0, breathing), "cycles_ventilation_pause"),
+            (np.where(time % 15 > 10, 0, breathing), "cycles_repeating_pauses"),
+        )
+        for signal, expected_reason in signals:
+            with self.subTest(reason=expected_reason):
+                result = classifier.classify(
+                    signal, rate, NOW, NOW + timedelta(seconds=float(time[-1])),
+                )
+                self.assertEqual(result.reason, expected_reason)
+
     def test_unconfigured_model_is_undetermined_not_rr_heuristic(self):
         result = BreathingClassificationService().classify(
             [1.0] * 100, 25.0, NOW, NOW + timedelta(seconds=4)

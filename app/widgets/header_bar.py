@@ -11,6 +11,7 @@ from ..i18n import t, i18n
 from ..ui_text import breathing_type_text
 
 _HDR_STATUS_MIN_H = 36
+_ALARM_BLINK_INTERVAL_MS = 500
 
 
 def _sep(parent=None):
@@ -70,12 +71,21 @@ class HeaderBar(QWidget):
         layout.addWidget(self._breath_separator)
 
         # ── Alarm button ─────────────────────────────────────────────────────
+        self._alarm_active = False
+        self._alarm_dimmed = False
+        self._alarm_text = ""
+        self._alarm_text_keys: tuple[str, ...] = ()
         self.btn_alarm = QPushButton(t("hdr_alarm"))
         self.btn_alarm.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         self.btn_alarm.setStyleSheet(self._alarm_style(False))
         layout.addWidget(self.btn_alarm)
 
-        layout.addWidget(_sep())
+        self._alarm_blink_timer = QTimer(self)
+        self._alarm_blink_timer.setInterval(_ALARM_BLINK_INTERVAL_MS)
+        self._alarm_blink_timer.timeout.connect(self._toggle_alarm_brightness)
+
+        self._alarm_separator = _sep()
+        layout.addWidget(self._alarm_separator)
 
         # ── Battery ──────────────────────────────────────────────────────────
         batt_col = QWidget()
@@ -116,7 +126,7 @@ class HeaderBar(QWidget):
 
     def retranslate(self):
         self.btn_menu.setToolTip(t("hdr_menu_tooltip"))
-        self.btn_alarm.setText(t("hdr_alarm"))
+        self._render_alarm_text()
         self._render_breath_type()
         self.lbl_mode.setText(
             t("hdr_playback") if self._playback_mode else t("hdr_live")
@@ -139,12 +149,57 @@ class HeaderBar(QWidget):
             font-weight: bold;
         """)
 
-    def set_alarm(self, active: bool, text: str = ""):
-        self.btn_alarm.setStyleSheet(self._alarm_style(active))
-        if active:
-            self.btn_alarm.setText(f"⚠  {text or t('hdr_alarm')}")
+    def set_alarm(self, active: bool, text: str = "", *, text_keys: tuple[str, ...] = ()) -> None:
+        self._alarm_active = active
+        self._alarm_text = text
+        self._alarm_text_keys = text_keys
+        self._sync_alarm_blink()
+        self._render_alarm_text()
+
+    def set_alarm_visible(self, visible: bool) -> None:
+        self.btn_alarm.setVisible(visible)
+        self._alarm_separator.setVisible(visible)
+        self._sync_alarm_blink()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._sync_alarm_blink()
+
+    def hideEvent(self, event):
+        self._alarm_blink_timer.stop()
+        super().hideEvent(event)
+
+    def _sync_alarm_blink(self) -> None:
+        if (
+            (self._alarm_active and self.btn_alarm.isVisible())
+            or (self._pathological_breathing and self.lbl_breath_type.isVisible())
+        ):
+            if not self._alarm_blink_timer.isActive():
+                self._alarm_dimmed = False
+                self._alarm_blink_timer.start()
         else:
-            self.btn_alarm.setText(t("hdr_alarm"))
+            self._alarm_blink_timer.stop()
+            self._alarm_dimmed = False
+        self._update_warning_styles()
+
+    def _toggle_alarm_brightness(self) -> None:
+        self._alarm_dimmed = not self._alarm_dimmed
+        self._update_warning_styles()
+
+    def _update_warning_styles(self) -> None:
+        for widget, style in (
+            (self.btn_alarm, self._alarm_style(self._alarm_active)),
+            (self.lbl_breath_type, self._breath_style(self._pathological_breathing)),
+        ):
+            if widget.styleSheet() != style:
+                widget.setStyleSheet(style)
+
+    def _render_alarm_text(self) -> None:
+        text = t("hdr_alarm")
+        if self._alarm_active:
+            details = tuple(t(key) for key in self._alarm_text_keys) or (self._alarm_text,)
+            text = "\n".join(f"⚠  {detail}" for detail in details if detail) or text
+        self.btn_alarm.setText(text)
 
     def set_breathing_result(
         self, result: BreathingClassificationResult | None, *, identifying: bool = False,
@@ -153,12 +208,24 @@ class HeaderBar(QWidget):
             self._breathing_result = result
             self._identifying_breathing_type = identifying
             self._render_breath_type()
+            self._sync_alarm_blink()
 
     def set_breath_type_visible(self, visible: bool) -> None:
         self.lbl_breath_type.setVisible(visible)
         self._breath_separator.setVisible(visible)
+        self._sync_alarm_blink()
 
     # ── Private ───────────────────────────────────────────────────────────────
+
+    @property
+    def _pathological_breathing(self) -> bool:
+        return (
+            not self._identifying_breathing_type
+            and self._breathing_result is not None
+            and self._breathing_result.breathing_class not in {
+                BreathingClass.UNDETERMINED, BreathingClass.EUPNEA,
+            }
+        )
 
     def _render_breath_type(self) -> None:
         result = self._breathing_result
@@ -169,23 +236,13 @@ class HeaderBar(QWidget):
         )
         if self.lbl_breath_type.text() != text:
             self.lbl_breath_type.setText(text)
-            self.lbl_breath_type.setStyleSheet(self._breath_style(
-                breathing_class not in {BreathingClass.UNDETERMINED, BreathingClass.EUPNEA}
-            ))
 
     def _tick_clock(self):
         self.lbl_time.setText(QDateTime.currentDateTime().toString("HH:mm"))
 
     def _breath_style(self, is_pathological: bool) -> str:
         if is_pathological:
-            return f"""
-                background-color: #2a1400;
-                color: {C['warn']};
-                border: 1px solid #7a3a00;
-                border-radius: 4px;
-                font-size: {FONT_HEADER}px; font-weight: 600;
-                padding: 0 12px; min-height: {_HDR_STATUS_MIN_H}px;
-            """
+            return self._warning_style()
         return f"""
             background-color: #0a1e0a;
             color: #69f0ae;
@@ -197,17 +254,7 @@ class HeaderBar(QWidget):
 
     def _alarm_style(self, active: bool) -> str:
         if active:
-            return f"""
-                QPushButton {{
-                    background-color: {C['alarm']};
-                    color: white;
-                    border: 1px solid #b71c1c;
-                    border-radius: 4px;
-                    font-size: {FONT_HEADER}px; font-weight: bold;
-                    padding: 0 12px;
-                    min-height: {_HDR_STATUS_MIN_H}px;
-                }}
-            """
+            return self._warning_style()
         return f"""
             QPushButton {{
                 background-color: #1a0a0a;
@@ -218,6 +265,18 @@ class HeaderBar(QWidget):
                 padding: 0 12px;
                 min-height: {_HDR_STATUS_MIN_H}px;
             }}
+        """
+
+    def _warning_style(self) -> str:
+        background = "#651818" if self._alarm_dimmed else C["alarm"]
+        return f"""
+            background-color: {background};
+            color: white;
+            border: 1px solid #b71c1c;
+            border-radius: 4px;
+            font-size: {FONT_HEADER}px; font-weight: bold;
+            padding: 0 12px;
+            min-height: {_HDR_STATUS_MIN_H}px;
         """
 
     def _icon_btn_style(self) -> str:

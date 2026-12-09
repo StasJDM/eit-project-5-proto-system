@@ -30,6 +30,7 @@ C = {
 
     # state / alert
     "alarm":    "#d32f2f",
+    "alarm_text": "#ff6262",
     "warn":     "#f9a825",
     "ok":       "#2e7d32",
     "ok_hover": "#388e3c",

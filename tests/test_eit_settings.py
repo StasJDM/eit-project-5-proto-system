@@ -6,12 +6,15 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMessageBox, QSpinBox
 
 from app.application import EITSettingsService, EngineeringSettingsService, EventBus, StudyLifecycleService
 from app.color_maps import COLOR_MAPS, CUSTOM_COLOR_MAP_ID
 from app.config import DataMode
-from app.domain import AcquisitionSettings, Patient
+from app.domain import AcquisitionSettings, Patient, serialize_model
+from app.i18n import LANGUAGES, i18n
 from app.measurement_patterns import ADJACENT_PATTERN, DISJOINT_ADJACENT_PATTERN
 from app.screens.eit_settings_screen import EITSettingsScreen
 from app.screens.system_info_screen import SystemInfoScreen
@@ -47,6 +50,8 @@ class EITSettingsTest(unittest.TestCase):
             measurement_pattern=DISJOINT_ADJACENT_PATTERN,
             two_color_visualization=False,
             pathology_detection=False,
+            eit_duration_limit_minutes=45,
+            electrode_usage_limit_minutes=90,
         )
         self.service.save(expected)
         self.database.close()
@@ -67,10 +72,29 @@ class EITSettingsTest(unittest.TestCase):
             {"electrode_order": "unknown"},
             {"measurement_sequence": "unknown"},
             {"measurement_pattern": "unknown"},
+            {"eit_duration_limit_minutes": -1},
+            {"eit_duration_limit_minutes": 10081},
+            {"eit_duration_limit_minutes": True},
+            {"eit_duration_limit_minutes": 1.5},
+            {"electrode_usage_limit_minutes": -1},
+            {"electrode_usage_limit_minutes": 10081},
+            {"electrode_usage_limit_minutes": True},
+            {"electrode_usage_limit_minutes": 1.5},
         )
         for values in invalid:
             with self.subTest(values=values), self.assertRaises(ValueError):
                 AcquisitionSettings(**values)
+
+    def test_missing_counter_limits_default_to_off(self):
+        existing = AcquisitionSettings(injection_current_ma=2.5, eit_duration_limit_minutes=45)
+        payload = serialize_model(existing)
+        del payload["electrode_usage_limit_minutes"]
+        self.repositories.settings.save({"eit_acquisition_settings": payload})
+        self.assertEqual(self.service.current, existing)
+
+        del payload["eit_duration_limit_minutes"]
+        self.repositories.settings.save({"eit_acquisition_settings": payload})
+        self.assertEqual(self.service.current, AcquisitionSettings(injection_current_ma=2.5))
 
     def test_study_captures_saved_snapshot_and_applies_it_when_prepared(self):
         saved = self.service.save(AcquisitionSettings(
@@ -107,6 +131,8 @@ class EITSettingsTest(unittest.TestCase):
             electrode_order="sternum_ccw",
             measurement_sequence="adjacent_reciprocal",
             two_color_visualization=False,
+            eit_duration_limit_minutes=45,
+            electrode_usage_limit_minutes=90,
         ))
         screen = EITSettingsScreen(settings_service=self.service)
         try:
@@ -128,6 +154,55 @@ class EITSettingsTest(unittest.TestCase):
             self.assertTrue(screen._row_measurement_sequence.isHidden())
             self.assertEqual(screen._settings_from_controls(), self.service.current)
         finally:
+            screen.close()
+
+    def test_numeric_settings_share_touch_stepper_and_keep_existing_limits(self):
+        screen = EITSettingsScreen(settings_service=self.service)
+        previous_language = i18n.lang
+        try:
+            screen.resize(1024, 600)
+            screen.show()
+            current = screen._row_current
+            frequency = screen._row_freq
+            QTest.mouseClick(current._increase, Qt.LeftButton)
+            QTest.mouseClick(frequency._decrease, Qt.LeftButton)
+            self.assertAlmostEqual(current.spin.value(), 1.1)
+            self.assertEqual(frequency.spin.value(), 190.0)
+            screen._btn_save.click()
+            self.assertAlmostEqual(self.service.current.injection_current_ma, 1.1)
+            self.assertEqual(self.service.current.injection_frequency_khz, 190.0)
+
+            current.spin.setValue(current.spin.maximum())
+            self.assertFalse(current._increase.isEnabled())
+            self.assertTrue(current._decrease.isEnabled())
+            frequency.spin.setValue(frequency.spin.minimum())
+            self.assertFalse(frequency._decrease.isEnabled())
+            self.assertTrue(frequency._increase.isEnabled())
+
+            for row, value in ((screen._row_electrodes, 16), (screen._row_belts, 1)):
+                self.assertEqual((row.spin.minimum(), row.spin.maximum()), (value, value))
+                self.assertFalse(row._decrease.isEnabled())
+                self.assertFalse(row._increase.isEnabled())
+
+            for language in LANGUAGES:
+                i18n.set_language(language)
+                self.app.processEvents()
+                for row in screen._parameter_rows:
+                    with self.subTest(language=language, field=row._label_key):
+                        self.assertEqual(row.spin.buttonSymbols(), QSpinBox.NoButtons)
+                        self.assertEqual(row.spin.suffix().strip(), i18n.t(row._unit_key))
+                        self.assertGreaterEqual(row.spin.width(), row.spin.sizeHint().width())
+                        self.assertGreaterEqual(
+                            row._label.height(), row._label.heightForWidth(row._label.width())
+                        )
+                        self.assertLess(row._decrease.geometry().right(), row.spin.geometry().left())
+                        self.assertLess(row.spin.geometry().right(), row._increase.geometry().left())
+                        for button in (row._decrease, row._increase):
+                            self.assertGreaterEqual(button.width(), 56)
+                            self.assertGreaterEqual(button.height(), 48)
+                            self.assertIn(row._label.text(), button.accessibleName())
+        finally:
+            i18n.set_language(previous_language)
             screen.close()
 
     def test_engineering_can_switch_and_hide_measurement_pattern(self):
