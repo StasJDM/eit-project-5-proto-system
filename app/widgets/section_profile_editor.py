@@ -7,12 +7,12 @@ from uuid import uuid4
 
 from PySide6.QtCore import QPointF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QColor, QPainter, QPainterPath, QPalette, QPen, QPolygonF,
+    QColor, QImageReader, QPainter, QPainterPath, QPalette, QPen, QPixmap, QPolygonF,
 )
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QLineEdit, QPushButton, QScrollArea, QStyledItemDelegate,
-    QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
+    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
+    QStyledItemDelegate, QVBoxLayout, QWidget,
 )
 
 from ..i18n import t
@@ -20,7 +20,7 @@ from ..reconstruction.geometry import (
     CONTOUR_SAMPLE_COUNT, LUNG_CONTOUR_SAMPLE_COUNT, GeometryProfile,
     builtin_geometry_profiles, ellipse_profile,
 )
-from ..styles import C
+from ..styles import C, yellow_btn_style
 
 
 class _TouchComboDelegate(QStyledItemDelegate):
@@ -387,6 +387,12 @@ class SectionProfileEditor(QWidget):
         self.control_scroll.setWidget(control_content)
         root.addWidget(self.control_scroll, 0)
 
+        self.load_ct_button = QPushButton(t("sys_element_system_section_load_ct"))
+        self.load_ct_button.setStyleSheet(yellow_btn_style())
+        self.load_ct_button.setMinimumHeight(48)
+        self.load_ct_button.clicked.connect(self._load_ct_image)
+        controls.addWidget(self.load_ct_button)
+
         self.profile_label = QLabel(t("sys_section_profile"))
         controls.addWidget(self.profile_label)
         self.profile_combo = QComboBox()
@@ -478,7 +484,6 @@ class SectionProfileEditor(QWidget):
         self.hint_label.setStyleSheet(f"color:{C['text_dim']};")
         controls.addWidget(self.hint_label)
         controls.addStretch()
-        control_content.setMinimumHeight(controls.sizeHint().height())
 
         self.canvas = SectionContourCanvas()
         self.canvas.profile_edited.connect(self._radial_edited)
@@ -493,6 +498,7 @@ class SectionProfileEditor(QWidget):
         self.load(self._active, ())
 
     def retranslate(self) -> None:
+        self.load_ct_button.setText(t("sys_element_system_section_load_ct"))
         self.profile_label.setText(t("sys_section_profile"))
         self.copy_button.setText(t("sys_section_copy"))
         self.delete_button.setText(t("sys_section_delete"))
@@ -515,6 +521,39 @@ class SectionProfileEditor(QWidget):
         self.horizontal_check.setText(t("sys_section_horizontal_symmetry"))
         self.smooth_button.setText(t("sys_section_smooth"))
         self.hint_label.setText(t("sys_section_hint"))
+
+    def _load_ct_image(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, self.load_ct_button.text(), "", t("sys_section_ct_filter")
+        )
+        if not path:
+            return
+
+        reader = QImageReader(path)
+        reader.setAutoTransform(True)
+        image = reader.read()
+        title = t("sys_section_ct_preview")
+        if image.isNull():
+            QMessageBox.warning(self, title, t("sys_section_ct_error"))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        layout = QVBoxLayout(dialog)
+        preview = QLabel()
+        preview.setAccessibleName(title)
+        preview.setAlignment(Qt.AlignCenter)
+        bounds = self.screen().availableGeometry().size() * 0.75
+        preview.setPixmap(QPixmap.fromImage(image.scaled(
+            image.size().boundedTo(bounds), Qt.KeepAspectRatio, Qt.SmoothTransformation
+        )))
+        layout.addWidget(preview, 1)
+        close_button = QPushButton(t("sys_section_ct_close"))
+        close_button.setMinimumHeight(48)
+        close_button.clicked.connect(dialog.accept)
+        layout.addWidget(close_button)
+        dialog.exec()
+        dialog.deleteLater()
 
     @staticmethod
     def _dimension_spin() -> QDoubleSpinBox:

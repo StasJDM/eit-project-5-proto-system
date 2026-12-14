@@ -953,6 +953,7 @@ class PathologyTab(QWidget):
     def __init__(self, classification_service=None, parent=None):
         super().__init__(parent)
         self._classification_service = classification_service
+        self._breathing_identification_enabled = True
         self._last_result = None
         self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._model_visualization_signature: str | None = None
@@ -963,6 +964,7 @@ class PathologyTab(QWidget):
 
         # ── Внутренние подвкладки (PCA / Усреднённые) ─────────────────────────
         sub_bar = QWidget()
+        self._diagnostics_bar = sub_bar
         sub_bar.setFixedHeight(48)
         sub_bar.setStyleSheet(f"background:{C['bg_header']};border-bottom:1px solid {C['border']};")
         sb_lay = QHBoxLayout(sub_bar)
@@ -1062,6 +1064,8 @@ class PathologyTab(QWidget):
         self._bar.set_counters(eit, es, eit_limit_reached, es_limit_reached)
 
     def update_data(self, snap, waves: dict):
+        if not self._breathing_identification_enabled:
+            return
         service = self._classification_service
         if service is not None and (
             self._model_visualization_signature is None
@@ -1079,6 +1083,13 @@ class PathologyTab(QWidget):
             self._last_result = result
             self._render_breathing_result()
 
+    def set_breathing_identification(self, enabled: bool, *, diagnostics_visible: bool) -> None:
+        self._diagnostics_bar.setVisible(enabled and diagnostics_visible)
+        self._sub_stack.setVisible(enabled and diagnostics_visible)
+        if enabled != self._breathing_identification_enabled:
+            self._breathing_identification_enabled = enabled
+            self._render_breathing_result()
+
     def set_decimal_places(self, decimal_places: int) -> None:
         if decimal_places == self._display_decimal_places:
             return
@@ -1090,6 +1101,10 @@ class PathologyTab(QWidget):
             self._pca_canvas.draw_idle()
 
     def _render_breathing_result(self) -> None:
+        if not self._breathing_identification_enabled:
+            self._type_lbl.setText(t("analysis_breathing_identification_disabled"))
+            self._type_lbl.setToolTip("")
+            return
         result = self._last_result
         detected = breathing_type_text(
             result.breathing_class if result else BreathingClass.UNDETERMINED

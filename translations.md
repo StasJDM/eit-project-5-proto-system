@@ -233,6 +233,7 @@
 | `analysis_bt_periodic` | Периодическое дыхание | Periodic breathing | 周期性呼吸 | Thở tuần hoàn |
 | `analysis_bt_restrictive` | Дыхание с рестрикцией | Restrictive breathing | 限制性呼吸 | Thở hạn chế |
 | `analysis_bt_tachypnea` | Тахипноэ | Tachypnea | 呼吸急促 | Thở nhanh |
+| `analysis_breathing_identification_disabled` | Идентификация типа дыхания выключена | Breathing pattern identification is off | 呼吸类型识别已关闭 | Tính năng nhận dạng kiểu thở đã tắt |
 | `analysis_current_type` | Текущий тип дыхания | Current breathing type | 当前呼吸类型 | Loại thở hiện tại |
 | `analysis_possible_types` | Возможные типы дыхания | Possible breathing types | 可能的呼吸类型 | Các loại thở có thể |
 | `analysis_sub_avg` | Усредн. графики аэрации | Averaged aeration charts | 平均通气图 | Biểu đồ thông khí TB |
@@ -392,6 +393,12 @@
 | `sys_engineering_background_picker_title` | Выбор цвета заднего фона | Select background colour | 选择背景颜色 | Chọn màu nền |
 | `sys_engineering_background_reset` | По умолчанию | Reset to default | 恢复默认 | Đặt lại mặc định |
 | `sys_engineering_waveform_fill` | Показывать заливку под графиками | Show fill below charts | 显示图表下方填充 | Hiển thị phần tô bên dưới biểu đồ |
+| `sys_element_system_breathing_identification` | Идентификация типа дыхания | Breathing pattern identification | 呼吸类型识别 | Nhận dạng kiểu thở |
+| `sys_element_system_section_load_ct` | Загрузить снимок КТ | Load CT image | 加载 CT 图像 | Tải ảnh CT |
+| `sys_section_ct_filter` | Изображения (*.png *.jpg *.jpeg) | Images (*.png *.jpg *.jpeg) | 图像 (*.png *.jpg *.jpeg) | Hình ảnh (*.png *.jpg *.jpeg) |
+| `sys_section_ct_preview` | Просмотр снимка КТ | CT image preview | CT 图像预览 | Xem trước ảnh CT |
+| `sys_section_ct_error` | Не удалось открыть снимок. Выберите файл PNG или JPEG. | Could not open the image. Select a PNG or JPEG file. | 无法打开图像。请选择 PNG 或 JPEG 文件。 | Không thể mở ảnh. Hãy chọn tệp PNG hoặc JPEG. |
+| `sys_section_ct_close` | Закрыть | Close | 关闭 | Đóng |
 | `sys_engineering_peep_tab_visibility` | Показывать PEEP в правом меню | Show PEEP in the right menu | 在右侧菜单中显示 PEEP | Hiển thị PEEP trong menu bên phải |
 | `sys_element_peep_map` | Карта тихих пространств | Silent Spaces map | 静默空间图 | Bản đồ vùng im lặng |
 | `sys_element_peep_legend` | Легенда карты PEEP | PEEP map legend | PEEP 图例 | Chú giải bản đồ PEEP |
@@ -424,12 +431,12 @@
 | `sys_element_peep_rvd_curves` | RVD: региональные кривые | RVD regional curves | RVD 区域曲线 | Đường cong vùng RVD |
 | `sys_element_peep_rvd_metrics` | RVD: числовые показатели | RVD numeric metrics | RVD 数值指标 | Chỉ số RVD |
 | `sys_element_peep_rvd_regions` | RVD: выбор региона | RVD region selector | RVD 区域选择 | Chọn vùng RVD |
-| `sys_element_peep_eeli_tab` | Вкладка «Свой метод» | Custom method tab | 自定义方法选项卡 | Thẻ phương pháp riêng |
-| `sys_element_peep_eeli_summary` | Свой метод — результат | Custom method result | 自定义方法结果 | Kết quả phương pháp riêng |
-| `sys_element_peep_eeli_curves` | Свой метод — график | Custom method chart | 自定义方法图表 | Biểu đồ phương pháp riêng |
-| `sys_element_peep_eeli_metrics` | Свой метод — выбор ступени и показатели | Custom method step and metrics | 自定义方法阶梯与指标 | Bậc và chỉ số của phương pháp riêng |
-| `sys_element_peep_eeli_impedance` | Свой метод — график аэрации | Custom method aeration waveform | 自定义方法通气波形 | Đường cong thông khí của phương pháp riêng |
-| `sys_element_peep_eeli_pressure` | Свой метод — график давления | Custom method pressure waveform | 自定义方法压力波形 | Đường cong áp lực của phương pháp riêng |
+| `sys_element_peep_eeli_tab` | Вкладка «Падение EELI» | EELI loss tab | EELI 下降选项卡 | Thẻ mức giảm EELI |
+| `sys_element_peep_eeli_summary` | Падение EELI — результат | EELI loss result | EELI 下降结果 | Kết quả mức giảm EELI |
+| `sys_element_peep_eeli_curves` | Падение EELI — график | EELI loss chart | EELI 下降图表 | Biểu đồ mức giảm EELI |
+| `sys_element_peep_eeli_metrics` | Падение EELI — выбор ступени и показатели | EELI loss step and metrics | EELI 下降阶梯与指标 | Bậc và chỉ số mức giảm EELI |
+| `sys_element_peep_eeli_impedance` | Падение EELI — график аэрации | EELI loss aeration waveform | EELI 下降通气波形 | Đường cong thông khí của mức giảm EELI |
+| `sys_element_peep_eeli_pressure` | Падение EELI — график давления | EELI loss pressure waveform | EELI 下降压力波形 | Đường cong áp lực của mức giảm EELI |
 | `peep_pixel_compliance` | Комплайнс пикселей | Pixel Compliance | 像素顺应性 | Độ giãn nở theo điểm ảnh |
 | `peep_demo_pressure_value` | PEEP, см вод. ст. | PEEP, cmH₂O | PEEP，cmH₂O | PEEP, cmH₂O |
 | `peep_demo_step` | Ступень | Step | 阶梯 | Bậc |
@@ -480,7 +487,7 @@
 | `peep_compare_change_map` | Изменение комплайнса | Compliance change | 顺应性变化 | Thay đổi độ giãn nở |
 | `peep_compare_gain` | + Прирост | + Increase | + 增加 | + Tăng |
 | `peep_compare_loss` | − Снижение | − Decrease | − 减少 | − Giảm |
-| `peep_eeli_tab` | Свой метод | Custom method | 自定义方法 | Phương pháp riêng |
+| `peep_eeli_tab` | Падение EELI | EELI loss | EELI 下降 | Mức giảm EELI |
 | `peep_eeli_source` | Синтетическая титрация · глобальный EELI | Synthetic titration · global EELI | 模拟滴定 · 全局 EELI | Chuẩn độ mô phỏng · EELI toàn phổi |
 | `peep_crossing_title` | Точка пересечения | Intersection | 交点 | Giao điểm |
 | `peep_demo_no_crossing` | В этом диапазоне нет единственной точки пересечения | No unique intersection in this range | 此范围内无唯一交点 | Không có giao điểm duy nhất trong khoảng này |

@@ -294,6 +294,20 @@ class MainWindow(QMainWindow):
         self._register("debug",        DebugScreen(self._container.electrode_quality))
 
         self._visible_tabs = set(self._screens)
+        self._breathing_identification_enabled = False
+        self._breathing_executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="eit-breathing",
+        )
+        self._breathing_job = None
+        self._breathing_request = None
+        self._breathing_result: BreathingClassificationResult | None = None
+        self._breathing_candidate = None
+        self._breathing_done_timer = QTimer(self)
+        self._breathing_done_timer.setInterval(50)
+        self._breathing_done_timer.timeout.connect(self._poll_breathing_result)
+        self._breathing_timer = QTimer(self)
+        self._breathing_timer.setInterval(1000)
+        self._breathing_timer.timeout.connect(self._update_breathing_result)
         if self._container.engineering_settings is not None:
             self._unsubscribe_interface_settings = (
                 self._container.engineering_settings.subscribe(
@@ -303,6 +317,8 @@ class MainWindow(QMainWindow):
             self._apply_interface_settings(
                 self._container.engineering_settings.current
             )
+        else:
+            self._apply_element_visibility(EngineeringSettings())
 
         self._wire_study_controls()
         self._wire_event_marker_controls()
@@ -321,21 +337,6 @@ class MainWindow(QMainWindow):
         self._playback_ui_timer = QTimer(self)
         self._playback_ui_timer.timeout.connect(self._playback_bar.sync)
         self._playback_ui_timer.start(200)
-
-        self._breathing_executor = ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="eit-breathing",
-        )
-        self._breathing_job = None
-        self._breathing_request = None
-        self._breathing_result: BreathingClassificationResult | None = None
-        self._breathing_candidate = None
-        self._breathing_done_timer = QTimer(self)
-        self._breathing_done_timer.setInterval(50)
-        self._breathing_done_timer.timeout.connect(self._poll_breathing_result)
-        self._breathing_timer = QTimer(self)
-        self._breathing_timer.timeout.connect(self._update_breathing_result)
-        self._breathing_timer.start(1000)
-        self._update_breathing_result()
 
         self._switch_screen("main")
         i18n.language_changed.connect(
@@ -386,6 +387,7 @@ class MainWindow(QMainWindow):
             self._nav.set_item_visible(key, key in self._visible_tabs)
 
         self._apply_element_visibility(settings)
+        self._set_breathing_identification_enabled(settings.breathing_identification_enabled)
 
         current = self._stack.currentWidget()
         current_key = next(
@@ -415,7 +417,9 @@ class MainWindow(QMainWindow):
         """Apply persisted per-screen element visibility without rebuilding screens."""
         visible = settings.is_element_visible
         set_visible = self._set_widgets_visible
-        self.header.set_breath_type_visible(visible("main.breathing_type"))
+        self.header.set_breath_type_visible(
+            settings.breathing_identification_enabled and visible("main.breathing_type")
+        )
         self.header.set_alarm_visible(visible("main.alarm"))
 
         patient = self._screens["patient"]
@@ -478,9 +482,12 @@ class MainWindow(QMainWindow):
         )
         set_visible(
             visible("analysis.classification"),
-            analysis._path_tab._sub_stack, analysis._path_tab._btn_pca,
-            analysis._path_tab._btn_avg, analysis._path_tab._bt_panel,
-            analysis._path_tab._type_lbl, analysis._path_tab._manual_lbl,
+            analysis._path_tab._bt_panel, analysis._path_tab._type_lbl,
+            analysis._path_tab._manual_lbl,
+        )
+        analysis._path_tab.set_breathing_identification(
+            settings.breathing_identification_enabled,
+            diagnostics_visible=visible("analysis.classification"),
         )
         set_visible(
             visible("analysis.controls"),
@@ -549,6 +556,10 @@ class MainWindow(QMainWindow):
         set_visible(visible("system.title"), system._lbl_title)
         set_visible(visible("system.eit_measurement_pattern"), system._eit_measurement_group)
         set_visible(visible("system.display_rounding"), system._display_rounding_group)
+        system.set_section_load_ct_visible(visible("system.section_load_ct"))
+        system.set_breathing_identification_controls_visible(
+            visible("system.breathing_identification")
+        )
         system._tabs.setTabVisible(0, visible("system.information"))
         if not visible("system.information") and system._tabs.currentIndex() == 0:
             system._tabs.setCurrentIndex(1)
@@ -745,9 +756,21 @@ class MainWindow(QMainWindow):
         ) if active)
         self.header.set_alarm(bool(text_keys), text_keys=text_keys)
 
+    def _set_breathing_identification_enabled(self, enabled: bool) -> None:
+        if enabled == self._breathing_identification_enabled:
+            return
+        self._breathing_identification_enabled = enabled
+        if enabled:
+            self._breathing_timer.start()
+            self._update_breathing_result()
+        else:
+            self._breathing_timer.stop()
+            self._breathing_request = None
+            self._show_breathing_result(None)
+
     def _update_breathing_result(self) -> None:
         service = self._container.breathing_classification
-        if service is None:
+        if service is None or not self._breathing_identification_enabled:
             return
         monitoring = self._container.monitoring
         signal = monitoring.read_breathing_signal()

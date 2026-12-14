@@ -604,11 +604,22 @@ class SystemInfoScreen(QWidget):
         detector_row.addStretch()
         layout.addLayout(detector_row)
 
-        identification_row = QHBoxLayout()
+        self._breathing_identification_group = QWidget()
+        identification_layout = QVBoxLayout(self._breathing_identification_group)
+        identification_layout.setContentsMargins(0, 0, 0, 0)
+        identification_layout.setSpacing(8)
+        self._breathing_identification_check = QCheckBox(
+            t("sys_element_system_breathing_identification")
+        )
+        self._breathing_identification_check.setStyleSheet(
+            _visibility_checkbox_style() + "QCheckBox { min-height: 44px; }"
+        )
+        identification_layout.addWidget(self._breathing_identification_check)
         self._breathing_identification_label = QLabel(
             t("sys_engineering_breathing_identification")
         )
-        identification_row.addWidget(self._breathing_identification_label)
+        self._breathing_identification_label.setWordWrap(True)
+        identification_layout.addWidget(self._breathing_identification_label)
         self._breathing_identification_combo = QComboBox()
         self._breathing_identification_combo.addItem(
             t("sys_breathing_identification_model"), "model"
@@ -616,10 +627,16 @@ class SystemInfoScreen(QWidget):
         self._breathing_identification_combo.addItem(
             t("sys_breathing_identification_spectral"), "spectral"
         )
-        self._breathing_identification_combo.setMinimumWidth(280)
-        identification_row.addWidget(self._breathing_identification_combo)
-        identification_row.addStretch()
-        layout.addLayout(identification_row)
+        self._breathing_identification_combo.setStyleSheet(_visibility_combo_style())
+        self._breathing_identification_combo.setMinimumHeight(44)
+        identification_layout.addWidget(self._breathing_identification_combo)
+        self._breathing_identification_check.toggled.connect(
+            self._breathing_identification_label.setEnabled
+        )
+        self._breathing_identification_check.toggled.connect(
+            self._breathing_identification_combo.setEnabled
+        )
+        layout.addWidget(self._breathing_identification_group)
 
         self._eit_measurement_group = QGroupBox(t("sys_element_system_eit_measurement_pattern"))
         measurement_layout = QVBoxLayout(self._eit_measurement_group)
@@ -1272,7 +1289,17 @@ class SystemInfoScreen(QWidget):
         self._display_rounding_down.setAccessibleName(t("sys_display_rounding_decrease"))
         self._display_rounding_up.setAccessibleName(t("sys_display_rounding_increase"))
 
+    def set_breathing_identification_controls_visible(self, visible: bool) -> None:
+        self._breathing_identification_group.setVisible(visible)
+
+    def set_section_load_ct_visible(self, visible: bool) -> None:
+        self._section_profile_editor.load_ct_button.setVisible(visible)
+
     def _load_engineering_settings(self, settings: EngineeringSettings) -> None:
+        self.set_section_load_ct_visible(settings.is_element_visible("system.section_load_ct"))
+        self.set_breathing_identification_controls_visible(
+            settings.is_element_visible("system.breathing_identification")
+        )
         self._eit_measurement_group.setVisible(settings.is_element_visible("system.eit_measurement_pattern"))
         self._display_rounding_group.setVisible(
             settings.is_element_visible("system.display_rounding")
@@ -1293,6 +1320,9 @@ class SystemInfoScreen(QWidget):
         self._breathing_identification_combo.setCurrentIndex(
             max(0, identification_index)
         )
+        self._breathing_identification_check.setChecked(settings.breathing_identification_enabled)
+        self._breathing_identification_label.setEnabled(settings.breathing_identification_enabled)
+        self._breathing_identification_combo.setEnabled(settings.breathing_identification_enabled)
         point_mode_index = self._trend_point_mode_combo.findData(
             settings.trend_point_mode
         )
@@ -1349,6 +1379,7 @@ class SystemInfoScreen(QWidget):
             breathing_identification_method=str(
                 self._breathing_identification_combo.currentData()
             ),
+            breathing_identification_enabled=self._breathing_identification_check.isChecked(),
             application_background_color=self._selected_background_color,
             waveform_fill_enabled=self._waveform_fill_check.isChecked(),
             graph_display_period_seconds=self._graph_period_slider.value(),
@@ -1381,6 +1412,10 @@ class SystemInfoScreen(QWidget):
         )
         if self._engineering_settings is not None:
             self._engineering_settings.save(settings)
+        self.set_section_load_ct_visible(settings.is_element_visible("system.section_load_ct"))
+        self.set_breathing_identification_controls_visible(
+            settings.is_element_visible("system.breathing_identification")
+        )
         self._eit_measurement_group.setVisible(settings.is_element_visible("system.eit_measurement_pattern"))
         self._display_rounding_group.setVisible(
             settings.is_element_visible("system.display_rounding")
@@ -1624,6 +1659,9 @@ class SystemInfoScreen(QWidget):
         self._peak_detector_combo.setItemText(2, t("sys_peak_detector_legacy"))
         self._breathing_identification_label.setText(
             t("sys_engineering_breathing_identification")
+        )
+        self._breathing_identification_check.setText(
+            t("sys_element_system_breathing_identification")
         )
         self._breathing_identification_combo.setItemText(
             0, t("sys_breathing_identification_model")

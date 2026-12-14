@@ -1,5 +1,7 @@
 import os
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
@@ -8,9 +10,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
-    QApplication, QColorDialog, QScrollArea, QStyleOptionViewItem,
+    QApplication, QColorDialog, QDialog, QFileDialog, QLabel, QMessageBox,
+    QScrollArea, QStyleOptionViewItem,
 )
-from PySide6.QtGui import QColor, QPalette, QValidator
+from PySide6.QtGui import QColor, QImage, QPalette, QValidator
 from PySide6.QtTest import QTest
 
 from app.application import (
@@ -59,6 +62,7 @@ class EngineeringSettingsTest(unittest.TestCase):
         self.assertEqual(service.current.peak_detection_method, "mad_mean")
         self.assertEqual(service.current.trend_chart_mode, "bars")
         self.assertEqual(service.current.breathing_identification_method, "spectral")
+        self.assertFalse(service.current.breathing_identification_enabled)
         self.assertTrue(service.current.waveform_fill_enabled)
         self.assertEqual(service.current.display_decimal_places, 0)
 
@@ -84,6 +88,7 @@ class EngineeringSettingsTest(unittest.TestCase):
             peep_analysis_interval_seconds=20,
             peep_gravity_angle_degrees=30,
             breathing_identification_method="model",
+            breathing_identification_enabled=True,
             application_background_color="#123456",
             waveform_fill_enabled=False,
             display_decimal_places=2,
@@ -104,6 +109,7 @@ class EngineeringSettingsTest(unittest.TestCase):
         self.assertEqual(restored.peep_analysis_interval_seconds, 20)
         self.assertEqual(restored.peep_gravity_angle_degrees, 30)
         self.assertEqual(restored.breathing_identification_method, "model")
+        self.assertTrue(restored.breathing_identification_enabled)
         self.assertEqual(restored.application_background_color, "#123456")
         self.assertFalse(restored.waveform_fill_enabled)
         self.assertEqual(restored.display_decimal_places, 2)
@@ -581,6 +587,69 @@ class EngineeringSettingsTest(unittest.TestCase):
         finally:
             screen.close()
 
+    def test_section_ct_button_previews_an_image_and_its_visibility_is_persisted(self):
+        element = "system.section_load_ct"
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 22
+        payload["visible_elements"].remove(element)
+        repository = MemorySettingsRepository({"engineering_settings": payload})
+        service = EngineeringSettingsService(repository, EventBus())
+        screen = SystemInfoScreen(engineering_settings=service)
+        previous_language = i18n.lang
+        try:
+            editor = screen._section_profile_editor
+            button = editor.load_ct_button
+            visibility = screen._element_visibility_checks[element]
+            self.assertTrue(visibility.isChecked())
+            self.assertFalse(button.isHidden())
+            screen.resize(1280, 768)
+            screen._tabs.setCurrentWidget(screen._engineering_tab)
+            screen._engineering_sections.setCurrentWidget(screen._engineering_section_tab)
+            screen.show()
+            for language in ("ru", "en", "zh", "vi"):
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(button.text(), visibility.text())
+                    self.assertTrue(button.isVisible())
+                    self.assertGreaterEqual(button.height(), 48)
+                    self.assertGreaterEqual(button.width(), button.sizeHint().width())
+                    viewport = editor.control_scroll.viewport()
+                    button_top_left = button.mapTo(viewport, QPoint())
+                    self.assertTrue(viewport.rect().contains(button.geometry().translated(
+                        button_top_left - button.pos()
+                    )))
+
+            previews = []
+
+            def preview(dialog):
+                previews.append(dialog.findChild(QLabel).pixmap().size())
+                return QDialog.Accepted
+
+            with TemporaryDirectory() as directory:
+                path = Path(directory) / "slice.png"
+                image = QImage(32, 24, QImage.Format_RGB32)
+                image.fill(Qt.black)
+                self.assertTrue(image.save(str(path)))
+                with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+                    with patch.object(QDialog, "exec", preview):
+                        button.click()
+                self.assertEqual(previews, [image.size()])
+                with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path) + ".bad", "")):
+                    with patch.object(QMessageBox, "warning") as warning:
+                        button.click()
+                        warning.assert_called_once()
+            self.assertFalse(editor.has_unsaved_changes)
+
+            visibility.setChecked(False)
+            screen._engineering_apply.click()
+            self.assertTrue(button.isHidden())
+            restored = EngineeringSettingsService(repository, EventBus()).current
+            self.assertFalse(restored.is_element_visible(element))
+        finally:
+            i18n.set_language(previous_language)
+            screen.close()
+
     def test_section_editor_dropdown_popup_is_readable_and_selectable(self):
         editor = SectionProfileEditor()
         try:
@@ -667,6 +736,16 @@ class EngineeringSettingsTest(unittest.TestCase):
         self.assertEqual(service.current.trend_chart_mode, "bars")
         self.assertTrue(service.current.waveform_fill_enabled)
         self.assertEqual(service.current.display_decimal_places, 0)
+
+    def test_older_settings_expose_the_switch_with_breathing_identification_off(self):
+        settings = EngineeringSettings.from_payload({
+            "interface_elements_version": 21,
+            "visible_elements": [],
+            "breathing_identification_method": "model",
+        })
+        self.assertTrue(settings.is_element_visible("system.breathing_identification"))
+        self.assertFalse(settings.breathing_identification_enabled)
+        self.assertEqual(settings.breathing_identification_method, "model")
 
     def test_existing_visibility_settings_show_status_bar_breathing_type_by_default(self):
         payload = EngineeringSettings().to_payload()

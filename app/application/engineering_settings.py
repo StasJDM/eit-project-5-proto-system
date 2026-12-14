@@ -12,7 +12,7 @@ from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
 
 ENGINEERING_SETTINGS_KEY = "engineering_settings"
-INTERFACE_ELEMENTS_VERSION = 21
+INTERFACE_ELEMENTS_VERSION = 23
 WORK_MODES = ("adult", "infant", "ventilation")
 MIN_ROI_COUNT = 2
 MAX_ROI_COUNT = 20
@@ -131,7 +131,8 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
     ),
     "system": (
         "system.title", "system.information", "system.eit_measurement_pattern",
-        "system.display_rounding",
+        "system.display_rounding", "system.breathing_identification",
+        "system.section_load_ct",
     ),
     "debug": (
         "debug.duration", "debug.diagram", "debug.chart",
@@ -171,6 +172,7 @@ class EngineeringSettings:
     display_decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES
     hidden_trend_metrics: tuple[str, ...] = ()
     hidden_aeration_metrics: tuple[str, ...] = ()
+    breathing_identification_enabled: bool = False
 
     def __post_init__(self) -> None:
         normalized = tuple(dict.fromkeys(self.work_modes))
@@ -191,6 +193,8 @@ class EngineeringSettings:
             raise ValueError("unsupported peak_detection_method")
         if self.breathing_identification_method not in BREATHING_IDENTIFICATION_METHODS:
             raise ValueError("unsupported breathing_identification_method")
+        if not isinstance(self.breathing_identification_enabled, bool):
+            raise ValueError("breathing_identification_enabled must be a boolean")
         if (
             not isinstance(self.application_background_color, str)
             or re.fullmatch(r"#[0-9a-fA-F]{6}", self.application_background_color) is None
@@ -309,6 +313,7 @@ class EngineeringSettings:
             "roi_count": self.roi_count,
             "peak_detection_method": self.peak_detection_method,
             "breathing_identification_method": self.breathing_identification_method,
+            "breathing_identification_enabled": self.breathing_identification_enabled,
             "application_background_color": self.application_background_color,
             "waveform_fill_enabled": self.waveform_fill_enabled,
             "visible_tabs": list(self.visible_tabs),
@@ -445,6 +450,10 @@ class EngineeringSettings:
             visible_elements.extend(
                 element for element in PEEP_COMPARISON_ELEMENTS if element not in visible_elements
             )
+        if interface_elements_version < 22 and "system.breathing_identification" not in visible_elements:
+            visible_elements.append("system.breathing_identification")
+        if interface_elements_version < 23 and "system.section_load_ct" not in visible_elements:
+            visible_elements.append("system.section_load_ct")
         section_payload = payload.get("section_profile")
         section_profile = (
             geometry_profile("adult_ellipse")
@@ -501,6 +510,7 @@ class EngineeringSettings:
             ),
             tuple(hidden_trend_metrics),
             tuple(hidden_aeration_metrics),
+            breathing_identification_enabled=payload.get("breathing_identification_enabled", False),
         )
 
     def is_element_visible(self, element: str) -> bool:

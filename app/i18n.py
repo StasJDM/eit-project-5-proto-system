@@ -1422,6 +1422,27 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_section_copy": {
         "ru": "Создать копию", "en": "Create copy", "zh": "创建副本", "vi": "Tạo bản sao",
     },
+    "sys_element_system_section_load_ct": {
+        "ru": "Загрузить снимок КТ", "en": "Load CT image",
+        "zh": "加载 CT 图像", "vi": "Tải ảnh CT",
+    },
+    "sys_section_ct_filter": {
+        "ru": "Изображения (*.png *.jpg *.jpeg)", "en": "Images (*.png *.jpg *.jpeg)",
+        "zh": "图像 (*.png *.jpg *.jpeg)", "vi": "Hình ảnh (*.png *.jpg *.jpeg)",
+    },
+    "sys_section_ct_preview": {
+        "ru": "Просмотр снимка КТ", "en": "CT image preview",
+        "zh": "CT 图像预览", "vi": "Xem trước ảnh CT",
+    },
+    "sys_section_ct_error": {
+        "ru": "Не удалось открыть снимок. Выберите файл PNG или JPEG.",
+        "en": "Could not open the image. Select a PNG or JPEG file.",
+        "zh": "无法打开图像。请选择 PNG 或 JPEG 文件。",
+        "vi": "Không thể mở ảnh. Hãy chọn tệp PNG hoặc JPEG.",
+    },
+    "sys_section_ct_close": {
+        "ru": "Закрыть", "en": "Close", "zh": "关闭", "vi": "Đóng",
+    },
     "sys_section_delete": {
         "ru": "Удалить", "en": "Delete", "zh": "删除", "vi": "Xóa",
     },
@@ -1593,12 +1614,12 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_peep_rvd_curves": {"ru": "RVD: региональные кривые", "en": "RVD regional curves", "zh": "RVD 区域曲线", "vi": "Đường cong vùng RVD"},
     "sys_element_peep_rvd_metrics": {"ru": "RVD: числовые показатели", "en": "RVD numeric metrics", "zh": "RVD 数值指标", "vi": "Chỉ số RVD"},
     "sys_element_peep_rvd_regions": {"ru": "RVD: выбор региона", "en": "RVD region selector", "zh": "RVD 区域选择", "vi": "Chọn vùng RVD"},
-    "sys_element_peep_eeli_tab": {"ru": "Вкладка «Свой метод»", "en": "Custom method tab", "zh": "自定义方法选项卡", "vi": "Thẻ phương pháp riêng"},
-    "sys_element_peep_eeli_summary": {"ru": "Свой метод — результат", "en": "Custom method result", "zh": "自定义方法结果", "vi": "Kết quả phương pháp riêng"},
-    "sys_element_peep_eeli_curves": {"ru": "Свой метод — график", "en": "Custom method chart", "zh": "自定义方法图表", "vi": "Biểu đồ phương pháp riêng"},
-    "sys_element_peep_eeli_impedance": {"ru": "Свой метод — график аэрации", "en": "Custom method aeration waveform", "zh": "自定义方法通气波形", "vi": "Đường cong thông khí của phương pháp riêng"},
-    "sys_element_peep_eeli_pressure": {"ru": "Свой метод — график давления", "en": "Custom method pressure waveform", "zh": "自定义方法压力波形", "vi": "Đường cong áp lực của phương pháp riêng"},
-    "sys_element_peep_eeli_metrics": {"ru": "Свой метод — выбор ступени и показатели", "en": "Custom method step and metrics", "zh": "自定义方法阶梯与指标", "vi": "Bậc và chỉ số của phương pháp riêng"},
+    "sys_element_peep_eeli_tab": {"ru": "Вкладка «Падение EELI»", "en": "EELI loss tab", "zh": "EELI 下降选项卡", "vi": "Thẻ mức giảm EELI"},
+    "sys_element_peep_eeli_summary": {"ru": "Падение EELI — результат", "en": "EELI loss result", "zh": "EELI 下降结果", "vi": "Kết quả mức giảm EELI"},
+    "sys_element_peep_eeli_curves": {"ru": "Падение EELI — график", "en": "EELI loss chart", "zh": "EELI 下降图表", "vi": "Biểu đồ mức giảm EELI"},
+    "sys_element_peep_eeli_impedance": {"ru": "Падение EELI — график аэрации", "en": "EELI loss aeration waveform", "zh": "EELI 下降通气波形", "vi": "Đường cong thông khí của mức giảm EELI"},
+    "sys_element_peep_eeli_pressure": {"ru": "Падение EELI — график давления", "en": "EELI loss pressure waveform", "zh": "EELI 下降压力波形", "vi": "Đường cong áp lực của mức giảm EELI"},
+    "sys_element_peep_eeli_metrics": {"ru": "Падение EELI — выбор ступени и показатели", "en": "EELI loss step and metrics", "zh": "EELI 下降阶梯与指标", "vi": "Bậc và chỉ số mức giảm EELI"},
     "sys_element_eit_settings_acquisition": {"ru":"Параметры сбора ЭИТ","en":"EIT acquisition parameters","zh":"EIT 采集参数","vi":"Tham số thu nhận EIT"},
     "sys_element_eit_settings_visualization": {"ru":"Настройка визуализации","en":"Visualization settings","zh":"可视化设置","vi":"Cài đặt hiển thị"},
     "sys_element_eit_settings_pathology": {"ru":"Настройка патологии","en":"Pathology settings","zh":"病理设置","vi":"Cài đặt bệnh lý"},
@@ -1723,6 +1744,12 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_engineering_trend_chart_mode": {
         "ru": "Представление трендов:", "en": "Trend presentation:",
         "zh": "趋势显示：", "vi": "Hiển thị xu hướng:",
+    },
+    "sys_element_system_breathing_identification": {
+        "ru": "Идентификация типа дыхания",
+        "en": "Breathing pattern identification",
+        "zh": "呼吸类型识别",
+        "vi": "Nhận dạng kiểu thở",
     },
     "sys_element_system_display_rounding": {
         "ru": "Знаков после запятой во всём приложении",
@@ -2490,7 +2517,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "peep_compare_change_map": {"ru": "Изменение комплайнса", "en": "Compliance change", "zh": "顺应性变化", "vi": "Thay đổi độ giãn nở"},
     "peep_compare_gain": {"ru": "+ Прирост", "en": "+ Increase", "zh": "+ 增加", "vi": "+ Tăng"},
     "peep_compare_loss": {"ru": "− Снижение", "en": "− Decrease", "zh": "− 减少", "vi": "− Giảm"},
-    "peep_eeli_tab": {"ru": "Свой метод", "en": "Custom method", "zh": "自定义方法", "vi": "Phương pháp riêng"},
+    "peep_eeli_tab": {"ru": "Падение EELI", "en": "EELI loss", "zh": "EELI 下降", "vi": "Mức giảm EELI"},
     "peep_eeli_source": {"ru": "Синтетическая титрация · глобальный EELI", "en": "Synthetic titration · global EELI", "zh": "模拟滴定 · 全局 EELI", "vi": "Chuẩn độ mô phỏng · EELI toàn phổi"},
     "peep_crossing_title": {"ru": "Точка пересечения", "en": "Intersection", "zh": "交点", "vi": "Giao điểm"},
     "peep_demo_no_crossing": {"ru": "В этом диапазоне нет единственной точки пересечения", "en": "No unique intersection in this range", "zh": "此范围内无唯一交点", "vi": "Không có giao điểm duy nhất trong khoảng này"},
@@ -2575,6 +2602,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Possible breathing types",
         "zh": "可能的呼吸类型",
         "vi": "Các loại thở có thể",
+    },
+    "analysis_breathing_identification_disabled": {
+        "ru": "Идентификация типа дыхания выключена",
+        "en": "Breathing pattern identification is off",
+        "zh": "呼吸类型识别已关闭",
+        "vi": "Tính năng nhận dạng kiểu thở đã tắt",
     },
     "analysis_current_type": {
         "ru": "Текущий тип дыхания",

@@ -16,7 +16,7 @@ os.environ.setdefault("EIT_DATABASE_PATH", ":memory:")
 os.environ.setdefault("EIT_RAW_DATA_DIR", "/tmp/eit-test-frames")
 os.environ.setdefault("EIT_EXPORT_DIR", "/tmp/eit-test-exports")
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
 )
@@ -277,7 +277,9 @@ class UiContractTest(unittest.TestCase):
         try:
             container = window._container
             engineering = container.engineering_settings
-            settings = engineering.current
+            settings = engineering.save(replace(
+                engineering.current, breathing_identification_enabled=True,
+            ))
             self.assertEqual(settings.breathing_identification_method, "spectral")
             header = window.header.lbl_breath_type
             analysis = window._screens["analysis"]._path_tab._type_lbl
@@ -346,7 +348,6 @@ class UiContractTest(unittest.TestCase):
 
     def test_breathing_class_changes_only_after_three_new_matching_results(self):
         window = MainWindow()
-        window._breathing_timer.stop()
         previous_language = i18n.lang
         start = datetime(2026, 1, 1, tzinfo=timezone.utc)
         try:
@@ -370,6 +371,9 @@ class UiContractTest(unittest.TestCase):
             window.resize(window.minimumSize())
             window.show()
             idle_alarm_style = alarm.styleSheet()
+            engineering = window._container.engineering_settings
+            engineering.save(replace(engineering.current, breathing_identification_enabled=True))
+            window._breathing_timer.stop()
             with patch.object(window._container, "monitoring", monitoring):
                 for index, (breathing_class, expected_label) in enumerate(sequence):
                     end = start + timedelta(seconds=30 + index)
@@ -437,7 +441,7 @@ class UiContractTest(unittest.TestCase):
             container = window._container
             service = container.breathing_classification
             engineering = container.engineering_settings
-            engineering.save(replace(engineering.current, breathing_identification_method="spectral"))
+            engineering.save(replace(engineering.current, breathing_identification_enabled=True))
             container.monitoring.replace_source(
                 SimulationDataSource(seed=19, playback_speed=100.0),
                 AcquisitionSettings(),
@@ -474,6 +478,68 @@ class UiContractTest(unittest.TestCase):
                 )
         finally:
             release.set()
+            window.close()
+
+    def test_engineering_switch_pauses_breathing_identification_and_discards_pending_result(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            engineering = window._container.engineering_settings
+            system = window._screens["system"]
+            path = window._screens["analysis"]._path_tab
+            check = system._breathing_identification_check
+            header = window.header.lbl_breath_type
+            window.resize(window.minimumSize())
+            window.show()
+            window._switch_screen("system")
+            system._tabs.setCurrentWidget(system._engineering_tab)
+            self.assertFalse(check.isChecked())
+            self.assertTrue(header.isHidden())
+            self.assertFalse(window._breathing_timer.isActive())
+            self.assertTrue(path._sub_stack.isHidden())
+            self.assertFalse(path._bt_panel.isHidden())
+
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(check.text(), i18n.t("sys_element_system_breathing_identification"))
+                    self.assertEqual(path._type_lbl.text(), i18n.t("analysis_breathing_identification_disabled"))
+                    self.assertGreaterEqual(check.width(), check.sizeHint().width())
+                    self.assertGreaterEqual(check.height(), 44)
+
+            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            end = start + timedelta(seconds=30)
+            signal = (np.ones(750), 25.0, start, end)
+            future = Future()
+            with (
+                patch.object(window._container.monitoring, "read_breathing_signal", return_value=signal) as read,
+                patch.object(window._breathing_executor, "submit", return_value=future) as submit,
+            ):
+                window._update_breathing_result()
+                read.assert_not_called()
+                QTest.mouseClick(check, Qt.LeftButton, pos=QPoint(28, check.height() // 2))
+                QTest.mouseClick(system._engineering_apply, Qt.LeftButton)
+                self.assertTrue(engineering.current.breathing_identification_enabled)
+                self.assertFalse(header.isHidden())
+                self.assertFalse(path._sub_stack.isHidden())
+                submit.assert_called_once()
+
+                QTest.mouseClick(check, Qt.LeftButton, pos=QPoint(28, check.height() // 2))
+                QTest.mouseClick(system._engineering_apply, Qt.LeftButton)
+                self.assertFalse(engineering.current.breathing_identification_enabled)
+                self.assertTrue(header.isHidden())
+                self.assertFalse(window._breathing_timer.isActive())
+                self.assertTrue(path._sub_stack.isHidden())
+                future.set_result(BreathingClassificationResult(
+                    BreathingClass.GASPING, 0.8, start, end, "test",
+                ))
+                window._poll_breathing_result()
+                self.assertIsNone(window._breathing_result)
+                self.assertFalse(window.header._alarm_blink_timer.isActive())
+                submit.assert_called_once()
+        finally:
+            i18n.set_language(previous_language)
             window.close()
 
     def test_navigation_and_window_geometry_remain_unchanged(self):
