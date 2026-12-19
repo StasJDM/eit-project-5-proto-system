@@ -16,6 +16,19 @@ from app.domain import AcquisitionSettings
 
 
 class AppConfigTest(unittest.TestCase):
+    def test_engineering_menu_is_visible_by_default_and_accepts_boolean_values(self):
+        self.assertTrue(AppConfig().show_engineering_menu)
+        self.assertTrue(AppConfig.from_env({}).show_engineering_menu)
+        for value, expected in (("0", False), (" False ", False), ("1", True), ("true", True)):
+            with self.subTest(value=value):
+                config = AppConfig.from_env({"EIT_SHOW_ENGINEERING_MENU": value})
+                self.assertEqual(config.show_engineering_menu, expected)
+                self.assertEqual(config.diagnostics, ())
+
+        config = AppConfig.from_env({"EIT_SHOW_ENGINEERING_MENU": "invalid"})
+        self.assertTrue(config.show_engineering_menu)
+        self.assertTrue(any("EIT_SHOW_ENGINEERING_MENU" in item for item in config.diagnostics))
+
     def test_bundled_recording_is_the_default(self):
         config = AppConfig.from_env({})
 

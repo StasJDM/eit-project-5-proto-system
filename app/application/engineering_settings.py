@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from .events import ApplicationEvent, EventBus, EventType
 from .ports import SettingsRepository
@@ -12,14 +12,14 @@ from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
 
 ENGINEERING_SETTINGS_KEY = "engineering_settings"
-INTERFACE_ELEMENTS_VERSION = 23
+INTERFACE_ELEMENTS_VERSION = 26
 WORK_MODES = ("adult", "infant", "ventilation")
 MIN_ROI_COUNT = 2
 MAX_ROI_COUNT = 20
 DEFAULT_ROI_COUNT = 8
 PEAK_DETECTION_METHODS = ("mad_mean", "derivative", "legacy")
 DEFAULT_PEAK_DETECTION_METHOD = "mad_mean"
-BREATHING_IDENTIFICATION_METHODS = ("model", "spectral")
+BREATHING_IDENTIFICATION_METHODS = ("model", "spectral", "neonatal")
 DEFAULT_BREATHING_IDENTIFICATION_METHOD = "spectral"
 MIN_GRAPH_DISPLAY_PERIOD_SECONDS = 10
 MAX_GRAPH_DISPLAY_PERIOD_SECONDS = 120
@@ -90,7 +90,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "main.rl", "main.vd", "main.tvi", "main.eeli", "main.eili", "main.mvi",
         "main.global_waveform", "main.regional_waveforms",
         "main.velocity", "main.respiratory_rate", "main.trends", "main.controls",
-        "main.breathing_type", "main.alarm",
+        "main.breathing_type", "main.alarm", "main.live_mode_icon",
     ),
     "express_monitoring": (
         "express_monitoring.lung_map",
@@ -121,6 +121,8 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
     ),
     "reports": (
         "reports.saved", "reports.form", "reports.preview", "reports.controls",
+        "reports.pdf_download",
+        "reports.trend_charts", "reports.trend_table",
     ),
     "export": (
         "export.format", "export.categories", "export.history",
@@ -454,6 +456,15 @@ class EngineeringSettings:
             visible_elements.append("system.breathing_identification")
         if interface_elements_version < 23 and "system.section_load_ct" not in visible_elements:
             visible_elements.append("system.section_load_ct")
+        if interface_elements_version < 24 and "reports.pdf_download" not in visible_elements:
+            visible_elements.append("reports.pdf_download")
+        if interface_elements_version < 25:
+            visible_elements.extend(
+                element for element in ("reports.trend_charts", "reports.trend_table")
+                if element not in visible_elements
+            )
+        if interface_elements_version < 26 and "main.live_mode_icon" not in visible_elements:
+            visible_elements.append("main.live_mode_icon")
         section_payload = payload.get("section_profile")
         section_profile = (
             geometry_profile("adult_ellipse")
@@ -524,25 +535,137 @@ class EngineeringSettings:
         return code not in self.hidden_aeration_metrics
 
 
+@dataclass(frozen=True, slots=True)
+class InterfaceVisibility:
+    hidden_tabs: tuple[str, ...] = ()
+    hidden_elements: tuple[str, ...] = ()
+    hidden_trend_metrics: tuple[str, ...] = ()
+    hidden_aeration_metrics: tuple[str, ...] = ()
+
+    @classmethod
+    def from_settings(cls, settings: EngineeringSettings) -> InterfaceVisibility:
+        return cls(
+            hidden_tabs=tuple(tab for tab in INTERFACE_TABS if tab not in settings.visible_tabs),
+            hidden_elements=tuple(
+                element for element in ALL_INTERFACE_ELEMENTS
+                if element not in settings.visible_elements
+            ),
+            hidden_trend_metrics=settings.hidden_trend_metrics,
+            hidden_aeration_metrics=settings.hidden_aeration_metrics,
+        )
+
+    def apply_to(self, settings: EngineeringSettings) -> EngineeringSettings:
+        return replace(
+            settings,
+            visible_tabs=tuple(
+                tab for tab in INTERFACE_TABS
+                if tab in REQUIRED_INTERFACE_TABS or tab not in self.hidden_tabs
+            ),
+            visible_elements=tuple(
+                element for element in ALL_INTERFACE_ELEMENTS
+                if element not in self.hidden_elements
+            ),
+            show_main_trends="main.trends" not in self.hidden_elements,
+            show_main_tvi="main.tvi" not in self.hidden_elements,
+            hidden_trend_metrics=tuple(
+                code for code in SUPPORTED_TREND_METRIC_CODES if code in self.hidden_trend_metrics
+            ),
+            hidden_aeration_metrics=tuple(
+                code for code in AERATION_METRIC_CODES if code in self.hidden_aeration_metrics
+            ),
+        )
+
+    def to_payload(self) -> dict[str, list[str]]:
+        return {key: list(values) for key, values in asdict(self).items()}
+
+    @classmethod
+    def from_payload(cls, payload: object) -> InterfaceVisibility:
+        if not isinstance(payload, dict):
+            raise ValueError("stored custom visibility must be an object")
+        groups = {}
+        for key in (
+            "hidden_tabs", "hidden_elements", "hidden_trend_metrics", "hidden_aeration_metrics",
+        ):
+            values = payload.get(key, [])
+            if not isinstance(values, list) or not all(isinstance(item, str) for item in values):
+                raise ValueError(f"stored custom visibility {key} must be a string list")
+            groups[key] = tuple(values)
+        return cls(**groups)
+
+
+BUILTIN_VISIBILITY_PRESETS = {
+    "dissertation": InterfaceVisibility(),
+    "grant_device": InterfaceVisibility(),
+}
+
+
 class EngineeringSettingsService:
     def __init__(self, repository: SettingsRepository, event_bus: EventBus) -> None:
         self._repository = repository
         self._event_bus = event_bus
         self._listeners: list[Callable[[EngineeringSettings], None]] = []
-        self._current = self._load()
+        payload = repository.load().get(ENGINEERING_SETTINGS_KEY)
+        self._current = (
+            EngineeringSettings() if payload is None else EngineeringSettings.from_payload(payload)
+        )
+        self._visibility_preset = (
+            "custom" if payload is None else payload.get("visibility_preset", "custom")
+        )
+        self._custom_visibility = InterfaceVisibility.from_settings(self._current)
+        if self._visibility_preset in BUILTIN_VISIBILITY_PRESETS:
+            self._custom_visibility = InterfaceVisibility.from_payload(payload.get("custom_visibility", {}))
+            self._current = BUILTIN_VISIBILITY_PRESETS[self._visibility_preset].apply_to(self._current)
+        elif self._visibility_preset != "custom":
+            raise ValueError("unsupported visibility preset")
 
     @property
     def current(self) -> EngineeringSettings:
         return self._current
 
-    def save(self, settings: EngineeringSettings) -> EngineeringSettings:
+    @property
+    def visibility_preset(self) -> str:
+        return self._visibility_preset
+
+    @property
+    def custom_visibility(self) -> InterfaceVisibility:
+        return self._custom_visibility
+
+    def save(
+        self,
+        settings: EngineeringSettings,
+        *,
+        visibility_preset: str | None = None,
+        custom_visibility: InterfaceVisibility | None = None,
+    ) -> EngineeringSettings:
         if not isinstance(settings, EngineeringSettings):
             raise TypeError("settings must be EngineeringSettings")
-        self._repository.save({ENGINEERING_SETTINGS_KEY: settings.to_payload()})
+        visibility = InterfaceVisibility.from_settings(settings)
+        if visibility_preset is None:
+            visibility_preset = (
+                self._visibility_preset
+                if visibility == InterfaceVisibility.from_settings(self._current)
+                else "custom"
+            )
+        if visibility_preset == "custom":
+            custom_visibility = visibility
+        elif visibility_preset in BUILTIN_VISIBILITY_PRESETS:
+            settings = BUILTIN_VISIBILITY_PRESETS[visibility_preset].apply_to(settings)
+            if custom_visibility is None:
+                custom_visibility = self._custom_visibility
+        else:
+            raise ValueError("unsupported visibility preset")
+        payload = settings.to_payload()
+        payload["visibility_preset"] = visibility_preset
+        if visibility_preset != "custom":
+            payload["custom_visibility"] = custom_visibility.to_payload()
+        values = {ENGINEERING_SETTINGS_KEY: payload}
+        self._repository.save(values)
         self._current = settings
+        self._visibility_preset = visibility_preset
+        self._custom_visibility = custom_visibility
         self._event_bus.publish(ApplicationEvent(
             EventType.SETTINGS_CHANGED,
-            payload={ENGINEERING_SETTINGS_KEY: settings.to_payload()},
+            payload=values,
         ))
         for listener in tuple(self._listeners):
             listener(settings)
@@ -558,7 +681,3 @@ class EngineeringSettingsService:
                 self._listeners.remove(listener)
 
         return unsubscribe
-
-    def _load(self) -> EngineeringSettings:
-        payload = self._repository.load().get(ENGINEERING_SETTINGS_KEY)
-        return EngineeringSettings() if payload is None else EngineeringSettings.from_payload(payload)

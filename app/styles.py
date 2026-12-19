@@ -1,5 +1,9 @@
 """Dark medical theme: colours, constants, global stylesheet."""
 
+from functools import cache
+
+from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication
+
 # ── Colour palette ──────────────────────────────────────────────────────────
 C = {
     # backgrounds
@@ -192,15 +196,51 @@ def waveform_bg_dark():
     return C["bg_wave"]
 
 
+@cache
+def _preferred_font_family() -> str | None:
+    return next(
+        (family for family in ("Segoe UI", "Helvetica Neue", "Arial")
+         if QFontDatabase.hasFamily(family)),
+        None,
+    )
+
+
+def interface_font(point_size: int | None = None, weight: QFont.Weight = QFont.Normal) -> QFont:
+    font = QGuiApplication.font()
+    family = _preferred_font_family()
+    if family:
+        font.setFamily(family)
+    if point_size is not None:
+        font.setPointSize(point_size)
+        font.setWeight(weight)
+    return font
+
+
+@cache
+def monospace_font_style() -> str:
+    system_family = QFontDatabase.systemFont(QFontDatabase.FixedFont).family()
+    families = QFontDatabase.families()
+    preferred = (
+        system_family, "Menlo", "Consolas", "DejaVu Sans Mono", "Liberation Mono", "Courier New",
+    )
+    installed = set(families)
+    for family in (*preferred, *families):
+        if family in installed and QFontDatabase.isFixedPitch(family):
+            return f"font-family: '{family}';"
+    return ""
+
+
 # ── Global stylesheet ────────────────────────────────────────────────────────
 def stylesheet(background_color: str | None = None) -> str:
     bg_main = background_color or DEFAULT_APPLICATION_BACKGROUND_COLOR
+    family = _preferred_font_family()
+    font_family_rule = f"font-family: '{family}';" if family else ""
     return f"""
 /* ── Base ── */
 QWidget {{
     background-color: {bg_main};
     color: {C['text']};
-    font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+    {font_family_rule}
     font-size: {FONT_BASE}px;
 }}
 

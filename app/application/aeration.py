@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime
 import math
 
 import numpy as np
@@ -177,6 +178,8 @@ class AerationProcessor:
         )
         self._last_quality = DataQuality.UNAVAILABLE
         self._quality_reason: str | None = "insufficient_data"
+        self._previous_frame: tuple[int, datetime, int] | None = None
+        self._contiguous_samples = 0
 
     @property
     def quality(self) -> DataQuality:
@@ -186,8 +189,24 @@ class AerationProcessor:
     def quality_reason(self) -> str | None:
         return self._quality_reason
 
-    def process(self, frame: EITFrame) -> ProcessedAerationSample | None:
+    def process(
+        self, frame: EITFrame, *, source_quality: DataQuality | None = None,
+    ) -> ProcessedAerationSample | None:
         self._rolling_result = None
+        previous = self._previous_frame
+        if (source_quality or frame.quality) is DataQuality.VALID:
+            if previous is not None and (
+                frame.sequence_number != previous[0] + 1
+                or not 0 <= (frame.timestamp_utc - previous[1]).total_seconds()
+                <= 2.5 / self.parameters.sample_rate_hz
+                or frame.belt_index != previous[2]
+            ):
+                self._contiguous_samples = 0
+            self._contiguous_samples += 1
+            self._previous_frame = (frame.sequence_number, frame.timestamp_utc, frame.belt_index)
+        else:
+            self._contiguous_samples = 0
+            self._previous_frame = None
         global_value, roi_values = _derive_aeration_channels(
             frame, self.parameters.roi_count
         )
@@ -214,8 +233,12 @@ class AerationProcessor:
             quality=DataQuality.VALID,
         )
 
-    def global_waveform(self, window_seconds: float) -> np.ndarray:
+    def global_waveform(self, window_seconds: float, *, contiguous: bool = False) -> np.ndarray:
         count = max(1, int(window_seconds * self.parameters.sample_rate_hz))
+        if contiguous:
+            count = min(count, self._contiguous_samples - self.parameters.smoothing_samples + 1)
+            if count <= 0:
+                return np.empty(0)
         return np.asarray(self._global, dtype=float)[-count:]
 
     def waveforms(self, window_seconds: float) -> dict[str, object]:

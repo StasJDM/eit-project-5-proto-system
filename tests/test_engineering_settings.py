@@ -34,7 +34,7 @@ from app.screens.trends_screen import _MetricValueTable
 from app.widgets.waveform_panel import RegionalWaveformPanel, WaveformPanel
 from app.widgets.section_profile_editor import SectionProfileEditor
 from app.reconstruction import ellipse_profile
-from app.i18n import i18n
+from app.i18n import LANGUAGES, STRINGS, i18n
 
 
 class MemorySettingsRepository:
@@ -52,6 +52,129 @@ class EngineeringSettingsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_visibility_presets_keep_custom_settings_across_switches_and_restarts(self):
+        legacy = EngineeringSettings(
+            visible_tabs=tuple(tab for tab in INTERFACE_TABS if tab != "peep"),
+            show_main_trends=False,
+            hidden_trend_metrics=("roi_20_percent",),
+            hidden_aeration_metrics=("total_percent",),
+            display_decimal_places=2,
+        )
+        repository = MemorySettingsRepository({"engineering_settings": legacy.to_payload()})
+        service = EngineeringSettingsService(repository, EventBus())
+        system = SystemInfoScreen(engineering_settings=service)
+        previous_language = i18n.lang
+        reopened = None
+        try:
+            selector = system._visibility_preset_selector
+            self.assertEqual(selector.currentData(), "custom")
+            self.assertFalse(system._peep_tab_visibility_check.isChecked())
+            self.assertFalse(system._show_main_trends_check.isChecked())
+            system._element_visibility_checks["peep.rvd_map"].click()
+            self.assertEqual(service.current, legacy)
+
+            for preset, title_key in (
+                ("dissertation", "sys_visibility_preset_dissertation"),
+                ("grant_device", "sys_visibility_preset_grant_device"),
+            ):
+                selector.setCurrentIndex(selector.findData(preset))
+                for language in LANGUAGES:
+                    with self.subTest(preset=preset, language=language):
+                        i18n.set_language(language)
+                        self.assertEqual(selector.currentText(), STRINGS[title_key][language])
+                self.assertTrue(system._peep_tab_visibility_check.isChecked())
+                self.assertFalse(system._peep_tab_visibility_check.isEnabled())
+                self.assertTrue(system._show_main_trends_check.isChecked())
+                self.assertFalse(system._show_main_trends_check.isEnabled())
+                self.assertFalse(system._trend_visibility_group.isEnabled())
+                self.assertTrue(system._aeration_visibility_checks["total_percent"].isChecked())
+                system._engineering_apply.click()
+                self.assertEqual(service.visibility_preset, preset)
+                self.assertEqual(service.current.visible_tabs, INTERFACE_TABS)
+                self.assertEqual(service.current.visible_elements, ALL_INTERFACE_ELEMENTS)
+                self.assertEqual(service.current.hidden_trend_metrics, ())
+                self.assertEqual(service.current.hidden_aeration_metrics, ())
+                self.assertEqual(service.current.display_decimal_places, 2)
+
+            service = EngineeringSettingsService(repository, EventBus())
+            reopened = SystemInfoScreen(engineering_settings=service)
+            selector = reopened._visibility_preset_selector
+            self.assertEqual(selector.currentData(), "grant_device")
+            selector.setCurrentIndex(selector.findData("custom"))
+            self.assertFalse(reopened._peep_tab_visibility_check.isChecked())
+            self.assertTrue(reopened._peep_tab_visibility_check.isEnabled())
+            self.assertFalse(reopened._show_main_trends_check.isChecked())
+            self.assertFalse(reopened._aeration_visibility_checks["total_percent"].isChecked())
+            self.assertFalse(reopened._element_visibility_checks["peep.rvd_map"].isChecked())
+            self.assertFalse(reopened._tab_visibility_checks["system"].isEnabled())
+            reopened._engineering_apply.click()
+            restored = EngineeringSettingsService(repository, EventBus())
+            self.assertEqual(restored.visibility_preset, "custom")
+            self.assertEqual(restored.current.visible_tabs, legacy.visible_tabs)
+            self.assertEqual(restored.current.hidden_trend_metrics, legacy.hidden_trend_metrics)
+            self.assertEqual(restored.current.hidden_aeration_metrics, legacy.hidden_aeration_metrics)
+            self.assertFalse(restored.current.is_element_visible("peep.rvd_map"))
+            self.assertFalse(restored.current.is_element_visible("main.trends"))
+        finally:
+            i18n.set_language(previous_language)
+            if reopened is not None:
+                reopened.close()
+            system.close()
+
+    def test_engineering_peep_visibility_is_grouped_by_window(self):
+        service = EngineeringSettingsService(MemorySettingsRepository(), EventBus())
+        system = SystemInfoScreen(engineering_settings=service)
+        previous_language = i18n.lang
+        try:
+            system.resize(1040, 650)
+            system.show()
+            system._tabs.setCurrentWidget(system._engineering_tab)
+            system._engineering_sections.setCurrentWidget(system._engineering_visibility_tab)
+            selector = system._element_visibility_selector
+            selector.setCurrentIndex(selector.findData("peep"))
+            page = system._element_visibility_stack.currentWidget()
+            groups = system._peep_visibility_groups
+            checks = system._element_visibility_checks
+            expected_groups = {
+                "sys_engineering_tab_general": "peep.tabs",
+                "peep_silent_spaces": "peep.map",
+                "peep_pixel_compliance": "peep.demo_summary",
+                "peep_rvd_tab": "peep.rvd_map",
+                "peep_eeli_tab": "peep.eeli_pressure",
+                "peep_compare_title": "peep.compare_change_map",
+            }
+            self.assertEqual(list(groups), list(expected_groups))
+            for title_key, element in expected_groups.items():
+                self.assertIs(checks[element].parentWidget(), groups[title_key])
+
+            scroll = system._engineering_visibility_tab.findChild(QScrollArea)
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    for title_key, group in groups.items():
+                        self.assertEqual(group.title(), STRINGS[title_key][language])
+                    for element in INTERFACE_ELEMENTS["peep"]:
+                        check = checks[element]
+                        self.assertTrue(page.isAncestorOf(check))
+                        self.assertGreaterEqual(check.width(), check.sizeHint().width())
+                    self.assertLessEqual(scroll.widget().width(), scroll.viewport().width())
+
+            rvd_map = checks["peep.rvd_map"]
+            scroll.ensureWidgetVisible(rvd_map)
+            self.assertTrue(rvd_map.visibleRegion().contains(rvd_map.rect().center()))
+            QTest.mouseClick(rvd_map, Qt.LeftButton)
+            selector.setCurrentIndex(selector.findData("analysis"))
+            selector.setCurrentIndex(selector.findData("peep"))
+            self.assertFalse(rvd_map.isChecked())
+            system._engineering_apply.click()
+            settings = service.current
+            self.assertFalse(settings.is_element_visible("peep.rvd_map"))
+            self.assertTrue(settings.is_element_visible("peep.map"))
+        finally:
+            i18n.set_language(previous_language)
+            system.close()
 
     def test_modes_and_roi_count_are_validated_and_persisted(self):
         repository = MemorySettingsRepository()
@@ -854,6 +977,21 @@ class EngineeringSettingsTest(unittest.TestCase):
         for element in elements:
             self.assertTrue(migrated.is_element_visible(element))
         self.assertFalse(migrated.is_element_visible("main.global_waveform"))
+
+    def test_newborn_pictogram_is_visible_with_old_engineering_settings(self):
+        element = "main.live_mode_icon"
+        payload = EngineeringSettings().to_payload()
+        payload["interface_elements_version"] = 25
+        payload["visible_elements"].remove(element)
+        payload["visible_elements"].remove("main.global_waveform")
+
+        migrated = EngineeringSettings.from_payload(payload)
+        self.assertTrue(migrated.is_element_visible(element))
+        self.assertFalse(migrated.is_element_visible("main.global_waveform"))
+
+        saved = migrated.to_payload()
+        saved["visible_elements"].remove(element)
+        self.assertFalse(EngineeringSettings.from_payload(saved).is_element_visible(element))
 
     def test_existing_engineering_settings_show_electrode_usage_limit_by_default(self):
         element = "eit_settings.electrode_usage_limit"

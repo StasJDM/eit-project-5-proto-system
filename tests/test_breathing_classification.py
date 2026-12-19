@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from dataclasses import replace
 import unittest
 
 import numpy as np
@@ -13,6 +14,7 @@ from app.application import (
 )
 from app.application.breathclf_adapter import _LoadedBundle
 from app.application.cycle_breathing import CycleBreathingClassifier
+from app.application.neonatal_breathing import NeonatalBreathingClassifier, NeonatalEvidence
 
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -50,6 +52,193 @@ class _FakeProjector:
 
 
 class BreathingClassificationTest(unittest.TestCase):
+    def test_neonatal_classifier_supports_all_eleven_labels(self):
+        classifier = NeonatalBreathingClassifier()
+        rate = 25
+        times = np.arange(60 * rate) / rate
+        end = NOW + timedelta(seconds=float(times[-1]))
+        normal = (1 - np.cos(2 * np.pi * 0.8 * times)) / 2
+        gasps = sum(np.exp(-((times - peak) / 0.25) ** 2) for peak in (4, 12, 22, 35, 48))
+        flow = np.where((times >= 10) & (times < 32), False, True)
+        central_effort = flow
+        obstructive_effort = np.ones_like(flow)
+        mixed_effort = np.where((times >= 20) & (times < 32), True, flow)
+        cases = (
+            (BreathingClass.EUPNEA, normal, None),
+            (BreathingClass.PERIODIC, np.where(times % 10 < 5, normal, 0), None),
+            (BreathingClass.TACHYPNEA, np.cos(2 * np.pi * 1.25 * times), None),
+            (BreathingClass.BRADYPNEA, np.cos(2 * np.pi * 0.30 * times), None),
+            (BreathingClass.GASPING, gasps, None),
+            (BreathingClass.RETRACTIVE, normal, NeonatalEvidence(observed_retractions=True)),
+            (BreathingClass.DYSPNEA, normal, NeonatalEvidence(observed_expiratory_grunting=True)),
+            (BreathingClass.CENTRAL_APNEA, normal, NeonatalEvidence(flow, central_effort)),
+            (BreathingClass.OBSTRUCTIVE_APNEA, normal, NeonatalEvidence(flow, obstructive_effort)),
+            (BreathingClass.MIXED_APNEA, normal, NeonatalEvidence(flow, mixed_effort)),
+            (BreathingClass.REFLEX_APNEA, normal, NeonatalEvidence(
+                flow, mixed_effort, clinician_attributed_reflex=(times >= 11) & (times < 12),
+            )),
+        )
+        for expected, signal, evidence in cases:
+            with self.subTest(label=expected):
+                result = classifier.classify(signal, rate, NOW, end, evidence=evidence)
+                self.assertIs(result.breathing_class, expected)
+                if expected.value.endswith("_apnea"):
+                    self.assertEqual(result.interval_start_utc, NOW + timedelta(seconds=10))
+                    self.assertEqual(result.interval_end_utc, NOW + timedelta(seconds=32))
+        self.assertEqual(dict(result.diagnostics)["apnea_mechanism"], "mixed_apnea")
+
+    def test_neonatal_distinguishes_synthetic_dyspnea_from_bradypnea_at_the_same_rate(self):
+        classifier = NeonatalBreathingClassifier()
+        for rate in (11, 25):
+            times = np.arange(60 * rate) / rate
+            phase = times % 4
+            end = NOW + timedelta(seconds=float(times[-1]))
+            curves = []
+            for inspiration, expiration, expected, reason in (
+                (0.94, 2.35, BreathingClass.DYSPNEA, "neonatal_dyspnea_candidate"),
+                (1.26, 2.11, BreathingClass.BRADYPNEA, "neonatal_rate"),
+            ):
+                with self.subTest(rate=rate, pattern=expected.value):
+                    curve = np.select(
+                        (phase < inspiration, phase < inspiration + expiration),
+                        (np.sin(np.pi / 2 * phase / inspiration),
+                         np.cos(np.pi / 2 * (phase - inspiration) / expiration)),
+                    )
+                    curves.append(curve)
+                    result = classifier.classify(curve, rate, NOW, end)
+                    diagnostics = dict(result.diagnostics)
+                    self.assertIs(result.breathing_class, expected)
+                    self.assertEqual(result.reason, reason)
+                    self.assertAlmostEqual(diagnostics["respiratory_rate_bpm"], 15.0, places=1)
+                    self.assertAlmostEqual(
+                        diagnostics["expiration_inspiration_ratio"], expiration / inspiration, delta=0.15,
+                    )
+                    smoothed = np.convolve(curve, np.ones(5) / 5, mode="valid")
+                    smoothed_end = NOW + timedelta(seconds=(smoothed.size - 1) / rate)
+                    result = classifier.classify(smoothed, rate, NOW, smoothed_end)
+                    self.assertIs(result.breathing_class, expected)
+            signal = np.where(times < 16, curves[0], curves[1])
+            result = classifier.classify(signal, rate, NOW, end)
+            self.assertIs(result.breathing_class, BreathingClass.BRADYPNEA)
+            self.assertGreaterEqual(dict(result.diagnostics)["dyspnea_matching_cycles"], 3)
+
+    def test_neonatal_distinguishes_retractive_and_smooth_templates_at_60_bpm(self):
+        classifier = NeonatalBreathingClassifier()
+        for rate in (11, 25):
+            times = np.arange(60 * rate) / rate
+            for offset in (0, 0.5 / rate):
+                phase = (times + offset) % 1
+                inspiration = np.minimum(phase / 0.26, 1)
+                expiration = np.clip((phase - 0.26) / 0.48, 0, 1)
+                curve_g = np.where(
+                    phase < 0.26, inspiration ** 2,
+                    (np.exp(-5 * expiration) - np.exp(-5)) / (1 - np.exp(-5)),
+                )
+                curve_h = np.where(
+                    phase < 0.32, np.sin(np.pi / 2 * phase / 0.32),
+                    np.cos(np.pi / 2 * np.clip((phase - 0.32) / 0.60, 0, 1)),
+                )
+                for smooth in (False, True):
+                    for template, curve in (("G", curve_g), ("H", curve_h)):
+                        with self.subTest(rate=rate, offset=offset, smooth=smooth, template=template):
+                            signal = np.convolve(curve, np.ones(5) / 5, mode="valid") if smooth else curve
+                            end = NOW + timedelta(seconds=(signal.size - 1) / rate)
+                            result = classifier.classify(signal, rate, NOW, end)
+                            data = dict(result.diagnostics)
+                            self.assertAlmostEqual(data["respiratory_rate_bpm"], 60.0, places=1)
+                            expected = "neonatal_retraction_candidate" if template == "G" and rate == 25 else "neonatal_rate"
+                            self.assertEqual(result.reason, expected)
+                            if expected == "neonatal_retraction_candidate":
+                                self.assertIs(result.breathing_class, BreathingClass.RETRACTIVE)
+                                self.assertLess(data["median_half_height_width_fraction"], 0.35)
+                            elif rate == 11:
+                                self.assertEqual(data["retraction_resolved_cycles"], 0)
+
+    def test_neonatal_recognizes_apnea_waveform_features_without_assigning_subtypes(self):
+        classifier = NeonatalBreathingClassifier()
+        for rate in (11, 25):
+            phase = np.arange(60 * rate) / rate % 12
+            breath = phase % 1.2
+            normal = np.select(
+                (breath < 0.53, breath < 1.06),
+                (np.sin(np.pi / 2 * breath / 0.53),
+                 np.cos(np.pi / 2 * (breath - 0.53) / 0.53)),
+            )
+
+            def weak_cycles(offset, period):
+                position = (phase - offset) % period / period
+                return 0.15 * (1 - np.where(position < 0.5, np.sin(2 * np.pi * position), 0))
+
+            cases = (
+                ("central", np.where((phase >= 1.2) & (phase < 8.4), 0, normal),
+                 BreathingClass.PERIODIC, "neonatal_repeated_pauses"),
+                ("obstructive", weak_cycles(0, 2.4), BreathingClass.BRADYPNEA, "neonatal_rate"),
+                ("mixed", np.select(((phase < 1.2) | (phase >= 8.4), phase >= 4.8),
+                                    (normal, weak_cycles(4.8, 0.96))),
+                 BreathingClass.UNDETERMINED, "neonatal_eit_pause_then_weak_cycles"),
+                ("reflex", np.where((phase >= 1.2) & (phase < 2.4), 0, normal),
+                 BreathingClass.EUPNEA, "neonatal_rate"),
+                ("weak_cycles_with_baseline", np.where(
+                    (phase >= 1.2) & (phase < 8.4), weak_cycles(1.2, 0.96), normal,
+                 ), BreathingClass.UNDETERMINED, "neonatal_eit_weak_cycles"),
+            )
+            for name, waveform, expected_class, expected_reason in cases:
+                for smooth in (False, True):
+                    with self.subTest(rate=rate, template=name, smooth=smooth):
+                        signal = np.convolve(waveform, np.ones(5) / 5, mode="valid") if smooth else waveform
+                        end = NOW + timedelta(seconds=(signal.size - 1) / rate)
+                        result = classifier.classify(signal, rate, NOW, end)
+                        self.assertIs(result.breathing_class, expected_class)
+                        self.assertEqual(result.reason, expected_reason)
+                        data = dict(result.diagnostics)
+                        if name == "reflex":
+                            self.assertGreaterEqual(data["brief_eit_pauses"], 1)
+                        if expected_class is BreathingClass.UNDETERMINED:
+                            self.assertGreaterEqual(data["weak_eit_cycles"], 2)
+                            self.assertGreater(result.interval_start_utc, NOW)
+                            self.assertLess(result.interval_end_utc, end)
+                        if name == "obstructive":
+                            self.assertNotIn("weak_eit_cycles", data)
+                            self.assertNotIn("brief_eit_pauses", data)
+
+    def test_neonatal_classifier_requires_independent_evidence_for_apnea_subtypes(self):
+        classifier = NeonatalBreathingClassifier()
+        rate = 25
+        times = np.arange(45 * rate) / rate
+        end = NOW + timedelta(seconds=float(times[-1]))
+        active = (times < 10) | (times >= 34)
+        curve = np.where(active, (1 - np.cos(2 * np.pi * times)) / 2, 0)
+        without_evidence = classifier.classify(curve, rate, NOW, end)
+        self.assertIs(without_evidence.breathing_class, BreathingClass.APNEA)
+        self.assertEqual(without_evidence.reason, "neonatal_eit_pause")
+        ongoing_curve = np.where(times < 10, curve, 0)
+        ongoing = classifier.classify(ongoing_curve, rate, NOW, end)
+        self.assertEqual(ongoing.interval_end_utc, end)
+        self.assertEqual(dict(ongoing.diagnostics)["event_reaches_window_end"], 1)
+
+        evidence = NeonatalEvidence(
+            active, [True if state else None for state in active],
+            clinician_attributed_reflex=times < 5,
+        )
+        unknown_effort = classifier.classify(curve, rate, NOW, end, evidence=evidence)
+        self.assertIs(unknown_effort.breathing_class, BreathingClass.APNEA)
+        self.assertEqual(unknown_effort.reason, "neonatal_apnea_effort_unknown")
+
+        with self.assertRaisesRegex(ValueError, "one state per EIT sample"):
+            classifier.classify(
+                curve, rate, NOW, end, evidence=replace(evidence, effort_present=[False]),
+            )
+        missing = curve.copy()
+        missing[rate * 12] = np.nan
+        self.assertIs(
+            classifier.classify(missing, rate, NOW, end, evidence=evidence).breathing_class,
+            BreathingClass.UNDETERMINED,
+        )
+        self.assertIs(
+            classifier.classify(np.zeros_like(curve), rate, NOW, end).breathing_class,
+            BreathingClass.UNDETERMINED,
+        )
+
     def test_cycle_classifier_measures_short_recordings_at_11_hz(self):
         classifier = CycleBreathingClassifier()
         rate = 11

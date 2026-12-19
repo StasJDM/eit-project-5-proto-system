@@ -14,7 +14,7 @@ from PySide6.QtGui import (
     QPainter, QPen, QBrush, QColor, QFont, QFontMetrics,
 )
 
-from ..styles import C, FONT_BASE, FONT_LABEL, FONT_SMALL, FONT_BTN
+from ..styles import C, FONT_BASE, FONT_LABEL, FONT_SMALL, FONT_BTN, interface_font
 from ..i18n import t, i18n
 from ..session_timers import SessionTimers
 from ..widgets.duration_counters import DurationCounterBar
@@ -99,7 +99,7 @@ class _ElectrodeDiagram(QWidget):
             p.drawEllipse(lcx - l_rx, cy - l_ry + l_off, 2 * l_rx, 2 * l_ry)
 
         # ── L / R labels ───────────────────────────────────────────────────
-        f_lr = QFont("Segoe UI", max(9, er - 2), QFont.Bold)
+        f_lr = interface_font(max(9, er - 2), QFont.Bold)
         p.setFont(f_lr)
         p.setPen(QColor(C['text']))
         fm = QFontMetrics(f_lr)
@@ -108,7 +108,7 @@ class _ElectrodeDiagram(QWidget):
                        cy + fm.ascent() // 2, text)
 
         # ── V / D labels ───────────────────────────────────────────────────
-        f_vd = QFont("Segoe UI", FONT_SMALL)
+        f_vd = interface_font(FONT_SMALL)
         p.setFont(f_vd)
         p.setPen(QColor(C['text_dim']))
         fm2 = QFontMetrics(f_vd)
@@ -118,7 +118,7 @@ class _ElectrodeDiagram(QWidget):
                    cy + elec_ry + er + fm2.ascent() + 2, "D")
 
         # ── Electrodes ─────────────────────────────────────────────────────
-        f_e = QFont("Segoe UI", max(6, er - 4), QFont.Bold)
+        f_e = interface_font(max(6, er - 4), QFont.Bold)
         p.setFont(f_e)
         fm_e = QFontMetrics(f_e)
 
@@ -188,7 +188,7 @@ class _BarChart(QWidget):
         p.drawLine(ml, mt + chart_h, w - mr, mt + chart_h)
 
         # X-axis labels (every electrode number)
-        f_ax = QFont("Segoe UI", FONT_SMALL)
+        f_ax = interface_font(FONT_SMALL)
         p.setFont(f_ax)
         fm = QFontMetrics(f_ax)
         p.setPen(QColor(C['text_dim']))

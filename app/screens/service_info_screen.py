@@ -21,7 +21,7 @@ from ..application import (
     EventMarkerError, EventMarkerService,
 )
 from ..domain import Event, EventCategory
-from ..styles import C, FONT_BASE, FONT_SMALL, FONT_TITLE, FONT_LABEL, FONT_BTN
+from ..styles import C, FONT_BASE, FONT_SMALL, FONT_TITLE, FONT_LABEL, FONT_BTN, monospace_font_style
 from ..i18n import t, i18n
 from .event_marker_dialog import EventMarkerDialog, _format_position
 
@@ -318,7 +318,7 @@ class _EventRow(QFrame):
         lbl.setAlignment(Qt.AlignCenter if center else Qt.AlignVCenter | Qt.AlignLeft)
         lbl.setContentsMargins(10, 6, 10, 6)
         color = C['text_dim'] if dim else C['text']
-        mono_style = "font-family:monospace;" if mono else ""
+        mono_style = monospace_font_style() if mono else ""
         lbl.setStyleSheet(
             f"color:{color};background:transparent;font-size:{FONT_BASE}px;{mono_style}"
         )
@@ -576,7 +576,7 @@ class ServiceInfoScreen(QWidget):
             if key == "svc_col_datetime":
                 lbl.setStyleSheet(
                     f"color:{C['text']};font-size:{FONT_BASE}px;font-weight:bold;"
-                    f"background:transparent;font-family:monospace;"
+                    f"background:transparent;{monospace_font_style()}"
                 )
             else:
                 lbl.setStyleSheet(

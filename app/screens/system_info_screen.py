@@ -11,9 +11,9 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QDialog, QButtonGroup, QRadioButton, QTabWidget, QGridLayout,
     QCheckBox, QSpinBox, QGroupBox, QScrollArea, QComboBox, QStackedWidget,
-    QSlider, QColorDialog, QScroller, QStyledItemDelegate,
+    QSlider, QColorDialog, QScroller, QSizePolicy, QStyledItemDelegate,
 )
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QValidator
 
 from ..config import AppConfig, DataMode
@@ -34,6 +34,13 @@ from ..application import (
     EITSettingsService,
     EngineeringSettings,
     EngineeringSettingsService,
+)
+from ..application.engineering_settings import (
+    BUILTIN_VISIBILITY_PRESETS,
+    InterfaceVisibility,
+    PEEP_COMPARISON_ELEMENTS,
+    PEEP_EELI_ELEMENTS,
+    PEEP_RVD_ELEMENTS,
 )
 from ..styles import (
     C, FONT_BASE, FONT_SMALL, FONT_TITLE, FONT_LABEL, FONT_VALUE, FONT_BTN,
@@ -64,6 +71,12 @@ class _EvenRoiSpinBox(QSpinBox):
             else QValidator.Invalid
         )
         return state, text, position
+
+
+class _ElementVisibilityCheckBox(QCheckBox):
+    def hitButton(self, pos: QPoint) -> bool:
+        return self.rect().contains(pos)
+
 
 class LanguageDialog(QDialog):
     """Modal dialog for selecting the interface language."""
@@ -232,6 +245,29 @@ _ELEMENT_LABEL_KEYS = {
     for elements in INTERFACE_ELEMENTS.values()
     for element in elements
 }
+_PEEP_VISIBILITY_GROUPS = (
+    ("sys_engineering_tab_general", ("peep.tabs",)),
+    ("peep_silent_spaces", (
+        "peep.silent_spaces_tab", "peep.map", "peep.legend",
+        "peep.cov_hom", "peep.metrics", "peep.controls",
+    )),
+    ("peep_pixel_compliance", (
+        "peep.compliance_tab", "peep.demo_metrics", "peep.demo_impedance",
+        "peep.demo_pressure", "peep.demo_summary", "peep.demo_titration",
+        "peep.demo_collapse_map", "peep.demo_ventilation_map",
+        "peep.demo_dynamic_map", "peep.demo_distribution",
+    )),
+    ("peep_rvd_tab", PEEP_RVD_ELEMENTS),
+    ("peep_eeli_tab", (
+        *PEEP_EELI_ELEMENTS, "peep.eeli_impedance", "peep.eeli_pressure",
+    )),
+    ("peep_compare_title", PEEP_COMPARISON_ELEMENTS),
+)
+_VISIBILITY_PRESET_LABELS = {
+    "dissertation": "sys_visibility_preset_dissertation",
+    "grant_device": "sys_visibility_preset_grant_device",
+    "custom": "sys_visibility_preset_custom",
+}
 
 _ENGINEERING_REFERENCE_ITEMS = (
     ("marker_chart_prefix", "", "sys_reference_event"),
@@ -241,7 +277,7 @@ _ENGINEERING_REFERENCE_ITEMS = (
     ("", "EILI", "sys_reference_eili"),
     ("", "TVi", "sys_reference_tvi"),
     ("", "MVi", "sys_reference_mvi"),
-    ("", "RR / ЧД", "sys_reference_rr"),
+    ("wave_rr_short", "", "sys_reference_rr"),
     ("", "R/L", "sys_reference_rl"),
     ("", "V/D", "sys_reference_vd"),
     ("", "ROI", "sys_reference_roi"),
@@ -255,22 +291,20 @@ _ENGINEERING_REFERENCE_ITEMS = (
     ("", "AU / a.u.", "sys_reference_au"),
 )
 
-_BASE_TREND_VISIBILITY_ITEMS = (
-    ("eeli_au", "EELI"),
-    ("eili_au", "EILI"),
-    ("tvi_au", "TVi"),
-    ("mli_au", "MLI"),
-    ("mvi_au_per_min", "MVi"),
-    ("rr_bpm", "RR / ЧД"),
-    ("right_left_ratio", "R/L"),
-    ("ventral_dorsal_ratio", "V/D"),
-    ("right_percent", "R, %"),
-    ("left_percent", "L, %"),
-)
-
 
 def _trend_visibility_items(roi_count: int) -> tuple[tuple[str, str], ...]:
-    return _BASE_TREND_VISIBILITY_ITEMS + tuple(
+    return (
+        ("eeli_au", "EELI"),
+        ("eili_au", "EILI"),
+        ("tvi_au", "TVi"),
+        ("mli_au", "MLI"),
+        ("mvi_au_per_min", "MVi"),
+        ("rr_bpm", t("wave_rr_short")),
+        ("right_left_ratio", "R/L"),
+        ("ventral_dorsal_ratio", "V/D"),
+        ("right_percent", "R, %"),
+        ("left_percent", "L, %"),
+    ) + tuple(
         item
         for index in range(1, roi_count + 1)
         for item in (
@@ -390,6 +424,12 @@ class SystemInfoScreen(QWidget):
         self._config = config or AppConfig.from_env()
         self._engineering_settings = engineering_settings
         self._eit_settings = eit_settings
+        self._visibility_preset = (
+            engineering_settings.visibility_preset if engineering_settings else "custom"
+        )
+        self._custom_visibility = (
+            engineering_settings.custom_visibility if engineering_settings else InterfaceVisibility()
+        )
         self.setStyleSheet(f"background-color:{C['bg_main']};")
 
         outer = QVBoxLayout(self)
@@ -414,7 +454,8 @@ class SystemInfoScreen(QWidget):
         self._info_tab = QWidget()
         self._engineering_tab = QWidget()
         self._tabs.addTab(self._info_tab, t("sys_tab_information"))
-        self._tabs.addTab(self._engineering_tab, t("sys_tab_engineering"))
+        engineering_index = self._tabs.addTab(self._engineering_tab, t("sys_tab_engineering"))
+        self._tabs.setTabVisible(engineering_index, self._config.show_engineering_menu)
         outer.addWidget(self._tabs, stretch=1)
 
         info_lay = QVBoxLayout(self._info_tab)
@@ -627,6 +668,9 @@ class SystemInfoScreen(QWidget):
         self._breathing_identification_combo.addItem(
             t("sys_breathing_identification_spectral"), "spectral"
         )
+        self._breathing_identification_combo.addItem(
+            t("sys_breathing_identification_neonatal"), "neonatal"
+        )
         self._breathing_identification_combo.setStyleSheet(_visibility_combo_style())
         self._breathing_identification_combo.setMinimumHeight(44)
         identification_layout.addWidget(self._breathing_identification_combo)
@@ -726,6 +770,9 @@ class SystemInfoScreen(QWidget):
             else EngineeringSettings()
         )
         self._load_engineering_settings(current)
+        self._visibility_preset_selector.currentIndexChanged.connect(
+            self._select_visibility_preset
+        )
 
     def _build_trends_configuration_tab(self) -> None:
         outer = QVBoxLayout(self._engineering_trends_tab)
@@ -1043,6 +1090,32 @@ class SystemInfoScreen(QWidget):
         layout.setContentsMargins(20, 18, 20, 18)
         layout.setSpacing(14)
 
+        preset_row = QHBoxLayout()
+        preset_row.setSpacing(12)
+        self._visibility_preset_label = QLabel(t("sys_visibility_preset"))
+        self._visibility_preset_label.setWordWrap(True)
+        preset_row.addWidget(self._visibility_preset_label)
+        self._visibility_preset_selector = QComboBox()
+        self._visibility_preset_selector.setStyleSheet(_visibility_combo_style())
+        self._visibility_preset_selector.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        self._visibility_preset_selector.setMinimumHeight(48)
+        self._visibility_preset_selector.setItemDelegate(
+            QStyledItemDelegate(self._visibility_preset_selector)
+        )
+        for index, (preset, label_key) in enumerate(_VISIBILITY_PRESET_LABELS.items()):
+            self._visibility_preset_selector.addItem(t(label_key), preset)
+            self._visibility_preset_selector.setItemData(index, QSize(0, 48), Qt.SizeHintRole)
+        self._visibility_preset_selector.setCurrentIndex(
+            self._visibility_preset_selector.findData(self._visibility_preset)
+        )
+        self._visibility_preset_label.setBuddy(self._visibility_preset_selector)
+        preset_row.addWidget(self._visibility_preset_selector)
+        preset_row.addStretch()
+        layout.addLayout(preset_row)
+        self._visibility_preset_hint = QLabel(t("sys_visibility_preset_hint"))
+        self._visibility_preset_hint.setWordWrap(True)
+        layout.addWidget(self._visibility_preset_hint)
+
         self._navigation_visibility_group = QGroupBox(
             t("sys_engineering_navigation_visibility")
         )
@@ -1135,24 +1208,22 @@ class SystemInfoScreen(QWidget):
         )
         self._element_visibility_checks: dict[str, QCheckBox] = {}
         self._element_visibility_pages: dict[str, QWidget] = {}
+        self._peep_visibility_groups: dict[str, QGroupBox] = {}
         for tab in INTERFACE_TABS:
             page = QWidget()
             page.setStyleSheet("background: transparent;")
-            page_layout = QGridLayout(page)
-            page_layout.setContentsMargins(12, 12, 12, 12)
-            page_layout.setHorizontalSpacing(10)
-            page_layout.setVerticalSpacing(10)
-            for index, element in enumerate(INTERFACE_ELEMENTS[tab]):
-                checkbox = QCheckBox(t(_ELEMENT_LABEL_KEYS[element]))
-                checkbox.setStyleSheet(_visibility_checkbox_style())
-                page_layout.addWidget(checkbox, index // 2, index % 2)
-                self._element_visibility_checks[element] = checkbox
-            page_layout.setRowStretch((len(INTERFACE_ELEMENTS[tab]) + 1) // 2, 1)
+            if tab == "peep":
+                self._build_peep_visibility_groups(page)
+                page.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
+            else:
+                page_layout = QGridLayout(page)
+                self._add_element_visibility_checks(page_layout, INTERFACE_ELEMENTS[tab])
+                page_layout.setRowStretch(page_layout.rowCount(), 1)
             self._element_visibility_selector.addItem(_single_line_tab_text(tab), tab)
             self._element_visibility_stack.addWidget(page)
             self._element_visibility_pages[tab] = page
         self._element_visibility_selector.currentIndexChanged.connect(
-            self._element_visibility_stack.setCurrentIndex
+            self._select_element_visibility_page
         )
         # Kept as a compatibility alias for code that only queries page count.
         self._element_visibility_tabs = self._element_visibility_stack
@@ -1168,6 +1239,86 @@ class SystemInfoScreen(QWidget):
         self._tab_visibility_checks["peep"].toggled.connect(
             self._peep_tab_visibility_check.setChecked
         )
+
+    def _select_element_visibility_page(self, index: int) -> None:
+        peep_page = self._element_visibility_pages["peep"]
+        peep_selected = self._element_visibility_selector.itemData(index) == "peep"
+        peep_page.setSizePolicy(
+            QSizePolicy.Preferred,
+            QSizePolicy.Preferred if peep_selected else QSizePolicy.Ignored,
+        )
+        self._element_visibility_stack.setCurrentIndex(index)
+
+    def _select_visibility_preset(self, index: int) -> None:
+        if self._visibility_preset == "custom":
+            self._custom_visibility = self._read_interface_visibility()
+        self._visibility_preset = self._visibility_preset_selector.itemData(index)
+        self._set_interface_visibility(
+            BUILTIN_VISIBILITY_PRESETS.get(self._visibility_preset, self._custom_visibility)
+        )
+
+    def _read_interface_visibility(self) -> InterfaceVisibility:
+        return InterfaceVisibility(
+            hidden_tabs=tuple(
+                tab for tab, checkbox in self._tab_visibility_checks.items()
+                if not checkbox.isChecked()
+            ),
+            hidden_elements=tuple(
+                element for element, checkbox in self._element_visibility_checks.items()
+                if not checkbox.isChecked()
+            ),
+            hidden_trend_metrics=self._selected_hidden_trend_metrics(),
+            hidden_aeration_metrics=self._selected_hidden_aeration_metrics(),
+        )
+
+    def _set_interface_visibility(self, visibility: InterfaceVisibility) -> None:
+        editable = self._visibility_preset == "custom"
+        self._visibility_preset_hint.setVisible(not editable)
+        for tab, checkbox in self._tab_visibility_checks.items():
+            checkbox.setChecked(tab not in visibility.hidden_tabs)
+            checkbox.setEnabled(editable and tab not in REQUIRED_INTERFACE_TABS)
+        for element, checkbox in self._element_visibility_checks.items():
+            checkbox.setChecked(element not in visibility.hidden_elements)
+            checkbox.setEnabled(editable)
+        self._peep_tab_visibility_check.setEnabled(editable)
+        self._hidden_trend_metrics_draft = set(visibility.hidden_trend_metrics)
+        for code, checkbox in self._trend_visibility_checks.items():
+            checkbox.setChecked(code not in self._hidden_trend_metrics_draft)
+        self._trend_visibility_group.setEnabled(editable)
+        self._hidden_aeration_metrics_draft = set(visibility.hidden_aeration_metrics)
+        for code, checkbox in self._aeration_visibility_checks.items():
+            checkbox.setChecked(code not in self._hidden_aeration_metrics_draft)
+        self._aeration_visibility_group.setEnabled(editable)
+
+    def _build_peep_visibility_groups(self, page: QWidget) -> None:
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(10)
+        for title_key, elements in _PEEP_VISIBILITY_GROUPS:
+            group = QGroupBox(t(title_key))
+            group.setStyleSheet(
+                f"QGroupBox {{ color:{C['text']}; border:1px solid {C['border']}; "
+                f"border-radius:8px; margin-top:12px; font-weight:bold; }} "
+                f"QGroupBox::title {{ subcontrol-origin:margin; left:12px; padding:0 6px; }}"
+            )
+            group_layout = QGridLayout(group)
+            self._add_element_visibility_checks(group_layout, elements)
+            group_layout.setContentsMargins(12, 20, 12, 12)
+            layout.addWidget(group)
+            self._peep_visibility_groups[title_key] = group
+        layout.addStretch()
+
+    def _add_element_visibility_checks(
+        self, layout: QGridLayout, elements: tuple[str, ...]
+    ) -> None:
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setHorizontalSpacing(10)
+        layout.setVerticalSpacing(10)
+        for index, element in enumerate(elements):
+            checkbox = _ElementVisibilityCheckBox(t(_ELEMENT_LABEL_KEYS[element]))
+            checkbox.setStyleSheet(_visibility_checkbox_style())
+            layout.addWidget(checkbox, index // 2, index % 2)
+            self._element_visibility_checks[element] = checkbox
 
     def _capture_aeration_visibility_draft(self) -> None:
         for code, checkbox in self._aeration_visibility_checks.items():
@@ -1332,12 +1483,6 @@ class SystemInfoScreen(QWidget):
         )
         self._trend_chart_mode_combo.setCurrentIndex(max(0, chart_mode_index))
         self._display_rounding_spin.setValue(settings.display_decimal_places)
-        self._hidden_trend_metrics_draft = set(settings.hidden_trend_metrics)
-        self._rebuild_trend_visibility_checks(settings.roi_count)
-        self._hidden_aeration_metrics_draft = set(
-            settings.hidden_aeration_metrics
-        )
-        self._rebuild_aeration_visibility_checks(settings.roi_count)
         downsampling_index = self._trend_downsampling_combo.findData(
             settings.trend_downsampling_mode
         )
@@ -1347,13 +1492,7 @@ class SystemInfoScreen(QWidget):
         self._peep_threshold_spin.setValue(settings.peep_silent_threshold_percent)
         self._peep_interval_spin.setValue(settings.peep_analysis_interval_seconds)
         self._peep_gravity_spin.setValue(settings.peep_gravity_angle_degrees)
-        for tab, checkbox in self._tab_visibility_checks.items():
-            checkbox.setChecked(tab in settings.visible_tabs)
-        for element, checkbox in self._element_visibility_checks.items():
-            checkbox.setChecked(settings.is_element_visible(element))
-        self._peep_tab_visibility_check.setChecked(
-            "peep" in settings.visible_tabs
-        )
+        self._set_interface_visibility(InterfaceVisibility.from_settings(settings))
         self._section_profile_editor.load(
             settings.section_profile, settings.custom_section_profiles
         )
@@ -1370,7 +1509,8 @@ class SystemInfoScreen(QWidget):
     def _save_engineering_settings(self) -> None:
         if self._section_profile_editor.has_unsaved_changes:
             return
-        settings = EngineeringSettings(
+        visibility = self._read_interface_visibility()
+        settings = visibility.apply_to(EngineeringSettings(
             work_modes=tuple(
                 mode for mode, checkbox in self._mode_checks.items() if checkbox.isChecked()
             ),
@@ -1389,29 +1529,18 @@ class SystemInfoScreen(QWidget):
             ),
             trend_chart_mode=str(self._trend_chart_mode_combo.currentData()),
             display_decimal_places=self._display_rounding_spin.value(),
-            hidden_trend_metrics=self._selected_hidden_trend_metrics(),
-            hidden_aeration_metrics=self._selected_hidden_aeration_metrics(),
             peep_silent_threshold_percent=self._peep_threshold_spin.value(),
             peep_analysis_interval_seconds=self._peep_interval_spin.value(),
             peep_gravity_angle_degrees=self._peep_gravity_spin.value(),
-            visible_tabs=tuple(
-                tab
-                for tab in INTERFACE_TABS
-                if self._tab_visibility_checks[tab].isChecked()
-            ),
-            show_main_trends=self._show_main_trends_check.isChecked(),
-            show_main_tvi=self._show_main_tvi_check.isChecked(),
-            visible_elements=tuple(
-                element
-                for tab in INTERFACE_TABS
-                for element in INTERFACE_ELEMENTS[tab]
-                if self._element_visibility_checks[element].isChecked()
-            ),
             section_profile=self._section_profile_editor.active_profile,
             custom_section_profiles=self._section_profile_editor.custom_profiles,
-        )
+        ))
         if self._engineering_settings is not None:
-            self._engineering_settings.save(settings)
+            settings = self._engineering_settings.save(
+                settings,
+                visibility_preset=self._visibility_preset,
+                custom_visibility=self._custom_visibility,
+            )
         self.set_section_load_ct_visible(settings.is_element_visible("system.section_load_ct"))
         self.set_breathing_identification_controls_visible(
             settings.is_element_visible("system.breathing_identification")
@@ -1669,6 +1798,9 @@ class SystemInfoScreen(QWidget):
         self._breathing_identification_combo.setItemText(
             1, t("sys_breathing_identification_spectral")
         )
+        self._breathing_identification_combo.setItemText(
+            2, t("sys_breathing_identification_neonatal")
+        )
         self._trend_point_mode_label.setText(t("sys_engineering_trend_point_mode"))
         self._trend_chart_mode_label.setText(
             t("sys_engineering_trend_chart_mode")
@@ -1682,6 +1814,8 @@ class SystemInfoScreen(QWidget):
         self._trend_visibility_hint.setText(
             t("sys_engineering_trend_visibility_hint")
         )
+        self._trend_visibility_checks["rr_bpm"].setText(t("wave_rr_short"))
+        self._aeration_visibility_checks["rr_bpm"].setText(t("wave_rr_short"))
         self._aeration_visibility_group.setTitle(
             t("sys_engineering_aeration_visibility")
         )
@@ -1719,6 +1853,11 @@ class SystemInfoScreen(QWidget):
         self._navigation_visibility_group.setTitle(
             t("sys_engineering_navigation_visibility")
         )
+        self._visibility_preset_label.setText(t("sys_visibility_preset"))
+        self._visibility_preset_selector.setAccessibleName(self._visibility_preset_label.text())
+        self._visibility_preset_hint.setText(t("sys_visibility_preset_hint"))
+        for index, label_key in enumerate(_VISIBILITY_PRESET_LABELS.values()):
+            self._visibility_preset_selector.setItemText(index, t(label_key))
         for tab, checkbox in self._tab_visibility_checks.items():
             checkbox.setText(t(_INTERFACE_TAB_KEYS[tab]))
         self._element_visibility_group.setTitle(
@@ -1731,6 +1870,8 @@ class SystemInfoScreen(QWidget):
             )
         for element, checkbox in self._element_visibility_checks.items():
             checkbox.setText(t(_ELEMENT_LABEL_KEYS[element]))
+        for title_key, group in self._peep_visibility_groups.items():
+            group.setTitle(t(title_key))
         self._engineering_apply.setText(t("sys_engineering_apply"))
         self._section_save.setText(t("sys_section_save"))
         if self._section_profile_editor.has_unsaved_changes:

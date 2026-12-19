@@ -3,7 +3,7 @@
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QVBoxLayout
 from PySide6.QtCore import Qt
 
-from ..styles import C, FONT_LABEL, FONT_VALUE, FONT_SMALL
+from ..styles import C, FONT_LABEL, FONT_VALUE, FONT_SMALL, monospace_font_style
 from ..i18n import t, i18n
 
 # Крупные счётчики для 12″ дисплея (вертикальные пары на главном / анализе)
@@ -59,7 +59,7 @@ class DurationCounter(QWidget):
         if stacked:
             self._val.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self._value_style = (
-            f"font-size:{value_font}px;font-family:monospace;"
+            f"font-size:{value_font}px;{monospace_font_style()}"
             "font-weight:bold;background:transparent;"
         )
         self._limit_reached = False
@@ -177,7 +177,7 @@ class DurationCounterBar(QWidget):
         color = C["alarm_text"] if limit_reached else C["text"]
         return (
             f"color:{color};font-size:{_BAR_VALUE_FONT}px;font-weight:bold;"
-            f"font-family:monospace;background:{C['bg_card']};"
+            f"{monospace_font_style()}background:{C['bg_card']};"
             f"border:1px solid {C['border']};padding:6px 16px;border-radius:4px;"
         )
 

@@ -55,7 +55,7 @@ from .screens.event_marker_dialog import EventMarkerDialog
 _logger = get_logger("breathing")
 _BREATHING_CHANGE_CONFIRMATIONS = 3
 _BREATHING_INSUFFICIENT_REASONS = {
-    "spectral_insufficient_signal", "breathclf_insufficient_signal",
+    "spectral_insufficient_signal", "breathclf_insufficient_signal", "neonatal_insufficient_signal",
 }
 
 
@@ -421,6 +421,7 @@ class MainWindow(QMainWindow):
             settings.breathing_identification_enabled and visible("main.breathing_type")
         )
         self.header.set_alarm_visible(visible("main.alarm"))
+        self.header.set_live_mode_icon_visible(visible("main.live_mode_icon"))
 
         patient = self._screens["patient"]
         set_visible(visible("patient.card"), patient._box_card)
@@ -519,7 +520,12 @@ class MainWindow(QMainWindow):
         reports = self._screens["reports"]
         set_visible(visible("reports.saved"), reports._box_list)
         set_visible(visible("reports.form"), reports._box_form)
-        set_visible(visible("reports.preview"), reports._box_preview)
+        reports.set_pdf_actions_visible(
+            preview=visible("reports.preview"), download=visible("reports.pdf_download"),
+        )
+        reports.set_report_trend_sections(
+            charts=visible("reports.trend_charts"), table=visible("reports.trend_table"),
+        )
         set_visible(
             visible("reports.controls"),
             reports._btn_new, reports._btn_generate, reports._btn_start,
@@ -561,8 +567,6 @@ class MainWindow(QMainWindow):
             visible("system.breathing_identification")
         )
         system._tabs.setTabVisible(0, visible("system.information"))
-        if not visible("system.information") and system._tabs.currentIndex() == 0:
-            system._tabs.setCurrentIndex(1)
 
         debug = self._screens["debug"]
         set_visible(visible("debug.duration"), debug._dur_bar)
@@ -773,7 +777,10 @@ class MainWindow(QMainWindow):
         if service is None or not self._breathing_identification_enabled:
             return
         monitoring = self._container.monitoring
-        signal = monitoring.read_breathing_signal()
+        signal = (
+            monitoring.read_breathing_signal(contiguous=True)
+            if service.requires_contiguous_signal else monitoring.read_breathing_signal()
+        )
         live = monitoring.is_running and not monitoring.read_only
         if signal is None:
             self._breathing_request = None
@@ -805,7 +812,11 @@ class MainWindow(QMainWindow):
         if request != self._breathing_request or request[:2] != context:
             self._update_breathing_result()
             return
-        if monitoring.read_breathing_signal() is None:
+        signal = (
+            monitoring.read_breathing_signal(contiguous=True)
+            if service.requires_contiguous_signal else monitoring.read_breathing_signal()
+        )
+        if signal is None:
             self._update_breathing_result()
             return
         try:

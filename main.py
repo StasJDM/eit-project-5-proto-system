@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 from app.config import AppConfig
 from app.container import ApplicationContainer
 from app.main_window import MainWindow
+from app.styles import interface_font
 from app.technical_logging import configure_logging
 from app.i18n import i18n, t
 
@@ -16,6 +17,7 @@ def main():
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
     app = QApplication(sys.argv)
+    app.setFont(interface_font())
     app.setApplicationName(t("app_title"))
     app.setOrganizationName("EIT Medical")
     i18n.language_changed.connect(lambda _language: app.setApplicationName(t("app_title")))

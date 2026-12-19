@@ -166,6 +166,7 @@ class ExportDataScreen(QWidget):
         self._privacy.setStyleSheet(f"color:{C['warn']};font-size:{FONT_BASE}px;")
         right.addWidget(self._privacy)
         self._estimate = QLabel()
+        self._estimate.setWordWrap(True)
         self._estimate.setStyleSheet(f"color:{C['text_dim']};font-size:{FONT_BASE}px;")
         right.addWidget(self._estimate)
         right.addStretch()
@@ -230,8 +231,14 @@ class ExportDataScreen(QWidget):
         if self._service is None:
             self._estimate.setText("")
             return
+        study_ids = self.selected_study_ids()
+        categories = self.selected_categories()
+        if not study_ids or not categories:
+            self._estimate.setText(t("exp_selection_error"))
+            self._privacy.hide()
+            return
         try:
-            estimate = self._service.estimate(self.selected_study_ids(), self.selected_categories())
+            estimate = self._service.estimate(study_ids, categories)
             self._estimate.setText(t("exp_estimate").format(
                 count=estimate.study_count,
                 size=_human_size(estimate.estimated_bytes, self._display_decimal_places),
@@ -250,16 +257,27 @@ class ExportDataScreen(QWidget):
     def _generate(self):
         if self._service is None:
             return
+        study_ids = self.selected_study_ids()
+        categories = self.selected_categories()
+        if not study_ids or not categories:
+            QMessageBox.warning(
+                self, t("study_action_error_title"), t("exp_selection_error")
+            )
+            return
         directory = QFileDialog.getExistingDirectory(self, t("exp_btn_generate"), str(self._default_directory))
         if not directory:
             return
         try:
-            result = self._service.export(directory, self._active_fmt, self.selected_study_ids(), self.selected_categories())
-        except (ExportError, OSError):
+            result = self._service.export(directory, self._active_fmt, study_ids, categories)
+        except (ExportError, OSError) as exc:
             QMessageBox.warning(
                 self, t("study_action_error_title"), t("exp_generation_error")
             )
-            technical_event(_logger, logging.ERROR, "export.failed", export_format=self._active_fmt.lower(), result="failed")
+            technical_event(
+                _logger, logging.ERROR, "export.failed",
+                export_format=self._active_fmt.lower(), result="failed",
+                error_type=type(exc).__name__,
+            )
             return
         technical_event(_logger, logging.INFO, "export.completed", export_format=self._active_fmt.lower(), result="success")
         QMessageBox.information(

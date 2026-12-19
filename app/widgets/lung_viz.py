@@ -1,7 +1,7 @@
 """Native Qt rendering of reconstructed EIT cross-sections.
 
-Every value in ``reconstructed_delta_z`` is painted as its own grid cell. The
-widget uses QPainter rather than a plotting library so it stays lightweight and
+Reconstruction values are painted as grid cells, with the ΔZ layer clipped to
+the active lung contours. The widget uses QPainter to stay lightweight and
 visually consistent with the monitor UI.
 """
 
@@ -472,8 +472,10 @@ class LungVizWidget(QWidget):
         rows, columns = len(values), len(values[0])
         key = (rect.getRect(), rows, columns)
         if key != self._geometry_key:
-            self._cells, self._lungs, self._thorax, self._electrodes = self._map_geometry(
-                rect, rows, columns)
+            (
+                self._cells, self._delta_cells, self._lung_clip, self._lungs,
+                self._thorax, self._electrodes,
+            ) = self._map_geometry(rect, rows, columns)
             self._geometry_key = key
         painter.setRenderHint(QPainter.Antialiasing, False)
         painter.setPen(QPen(QColor(255, 255, 255, 18), 0.45))
@@ -486,10 +488,17 @@ class LungVizWidget(QWidget):
                     painter.drawRect(cell)
                     self._rendered_element_count += 1
         else:
-            for row, column, cell in self._cells:
-                painter.setBrush(self._element_color(values[row][column]))
-                painter.drawRect(cell)
-            self._rendered_element_count = len(self._cells)
+            delta = self._effective_display_mode() == "delta"
+            cells = self._delta_cells if delta else self._cells
+            if cells:
+                painter.save()
+                if delta:
+                    painter.setClipPath(self._lung_clip, Qt.IntersectClip)
+                for row, column, cell in cells:
+                    painter.setBrush(self._element_color(values[row][column]))
+                    painter.drawRect(cell)
+                painter.restore()
+                self._rendered_element_count = len(cells)
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setBrush(Qt.NoBrush if self._peep else QColor(190, 177, 151, 24))
         painter.setPen(QPen(QColor(225, 214, 191, 185), 1.6))
@@ -580,6 +589,14 @@ class LungVizWidget(QWidget):
                 lung.closeSubpath()
                 lungs.append(lung)
 
+        lung_clip = QPainterPath()
+        lung_clip.setFillRule(Qt.WindingFill)
+        delta_cells = []
+        if lungs and not self._peep:
+            for lung in lungs:
+                lung_clip.addPath(lung)
+            delta_cells = [cell for cell in cells if lung_clip.intersects(cell[2])]
+
         thorax = QPainterPath()
         contour_points: list[tuple[float, float]] = []
         for index in range(128):
@@ -602,7 +619,7 @@ class LungVizWidget(QWidget):
             x = rect.center().x() - radius * math.cos(angle) / (2 * extent) * rect.width()
             y = rect.center().y() - radius * math.sin(angle) / (2 * extent) * rect.height()
             electrodes.append(QRectF(x - dot, y - dot, dot * 2, dot * 2))
-        return cells, lungs, thorax, electrodes
+        return cells, delta_cells, lung_clip, lungs, thorax, electrodes
 
     def _draw_roi_grid(
         self,

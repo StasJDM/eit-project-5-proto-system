@@ -682,6 +682,8 @@ class Report:
     snapshot_json: str | None = None
     simulated: bool = False
     format_version: int = CURRENT_FORMAT_VERSION
+    pdf_template_version: str | None = None
+    pdf_decimal_places: int | None = None
 
     def __post_init__(self) -> None:
         _validate_format_version(self.format_version)
@@ -701,6 +703,11 @@ class Report:
         ):
             raise ValueError("algorithm_versions must contain non-blank versions")
         _validate_optional_text(self.file_name, "file_name")
+        _validate_optional_text(self.pdf_template_version, "pdf_template_version")
+        if self.pdf_decimal_places is not None and (
+            type(self.pdf_decimal_places) is not int or self.pdf_decimal_places < 0
+        ):
+            raise ValueError("pdf_decimal_places must be a non-negative integer")
         _validate_optional_text(self.checksum_sha256, "checksum_sha256")
         _validate_optional_text(self.title, "title")
         _validate_optional_text(self.snapshot_json, "snapshot_json")

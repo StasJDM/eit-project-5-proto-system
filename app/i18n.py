@@ -126,10 +126,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "vi": "Menu chính",
     },
     "hdr_live": {
-        "ru": "ЭФИР",
-        "en": "LIVE",
-        "zh": "实时",
-        "vi": "TRỰC TIẾP",
+        "ru": "Мониторинг в реальном времени",
+        "en": "Live monitoring",
+        "zh": "实时监测",
+        "vi": "Theo dõi trực tiếp",
     },
     "hdr_playback": {
         "ru": "АРХИВ",
@@ -464,7 +464,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "ЧД", "en": "RR", "zh": "呼吸率", "vi": "NT",
     },
     "express_metric_rr": {
-        "ru": "Частота дыхания", "en": "Respiratory rate",
+        "ru": "ЧД", "en": "Respiratory rate",
         "zh": "呼吸频率", "vi": "Tần số thở",
     },
     "express_metric_tvi": {
@@ -1514,6 +1514,28 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "内置配置仅供查看。请先创建副本再更改名称和参数。编辑肺部时，拖动内部区域可移动整个肺，拖动黄色控制点可改变形状。更改可保存、重置、撤销和重做。正在运行的研究会保留当前几何形状，直至停止。",
         "vi": "Cấu hình tích hợp chỉ để xem. Hãy tạo bản sao để đổi tên và tham số. Với phổi, kéo vùng bên trong để di chuyển toàn bộ hoặc kéo các điểm màu vàng để đổi hình dạng. Có thể lưu, đặt lại, hoàn tác và làm lại thay đổi. Nghiên cứu đang chạy giữ nguyên hình học cho đến khi dừng.",
     },
+    "sys_visibility_preset": {
+        "ru": "Профиль видимости", "en": "Visibility preset",
+        "zh": "可见性预设", "vi": "Cấu hình hiển thị",
+    },
+    "sys_visibility_preset_dissertation": {
+        "ru": "Диссертация", "en": "Dissertation",
+        "zh": "学位论文", "vi": "Luận án",
+    },
+    "sys_visibility_preset_grant_device": {
+        "ru": "Прибор грант", "en": "Grant device",
+        "zh": "科研项目设备", "vi": "Thiết bị đề tài tài trợ",
+    },
+    "sys_visibility_preset_custom": {
+        "ru": "Пользовательский", "en": "Custom",
+        "zh": "自定义", "vi": "Tùy chỉnh",
+    },
+    "sys_visibility_preset_hint": {
+        "ru": "Чтобы изменить видимость вкладок и элементов, выберите «Пользовательский».",
+        "en": "Select Custom to change which tabs and elements are visible.",
+        "zh": "选择“自定义”以更改显示的选项卡和元素。",
+        "vi": "Chọn Tùy chỉnh để thay đổi các thẻ và phần tử được hiển thị.",
+    },
     "sys_engineering_navigation_visibility": {
         "ru": "Вкладки интерфейса", "en": "Interface tabs",
         "zh": "界面选项卡", "vi": "Các thẻ giao diện",
@@ -1553,7 +1575,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_main_global_waveform": {"ru":"Кривые глобальной аэрации","en":"Global aeration waveforms","zh":"全局通气曲线","vi":"Đường cong thông khí toàn thể"},
     "sys_element_main_velocity": {"ru":"График скорости V = dZ/dt","en":"Velocity chart V = dZ/dt","zh":"速度图 V = dZ/dt","vi":"Biểu đồ vận tốc V = dZ/dt"},
     "sys_element_main_regional_waveforms": {"ru":"Кривые регионарной вентиляции","en":"Regional ventilation waveforms","zh":"区域通气曲线","vi":"Đường cong thông khí khu vực"},
-    "sys_element_main_respiratory_rate": {"ru":"Частота дыханий","en":"Respiratory rate","zh":"呼吸频率","vi":"Tần số thở"},
+    "sys_element_main_respiratory_rate": {"ru":"ЧД","en":"Respiratory rate","zh":"呼吸频率","vi":"Tần số thở"},
     "sys_element_main_trends": {"ru":"Тренды","en":"Trends","zh":"趋势","vi":"Xu hướng"},
     "sys_element_main_controls": {"ru":"Кнопки и счётчики исследования","en":"Study controls and counters","zh":"检查控件和计时器","vi":"Điều khiển và bộ đếm nghiên cứu"},
     "sys_element_main_breathing_type": {
@@ -1601,14 +1623,14 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_peep_demo_dynamic_map": {"ru": "Динамическая карта", "en": "Dynamic map", "zh": "动态图", "vi": "Bản đồ động"},
     "sys_element_peep_demo_distribution": {"ru": "Соотношения A/P и L/R", "en": "A/P and L/R ratios", "zh": "A/P 和 L/R 比值", "vi": "Tỷ lệ A/P và L/R"},
     "sys_element_peep_comparison": {"ru": "Кнопка «Сравнить ступени»", "en": "Compare steps button", "zh": "比较阶梯按钮", "vi": "Nút So sánh các bậc"},
-    "sys_element_peep_compare_selectors": {"ru": "Сравнение ступеней — выбор ступеней", "en": "Step comparison selectors", "zh": "阶梯比较选择器", "vi": "Bộ chọn bậc để so sánh"},
-    "sys_element_peep_compare_aeration": {"ru": "Сравнение ступеней — график аэрации", "en": "Step comparison aeration chart", "zh": "阶梯比较充气图", "vi": "Đồ thị thông khí khi so sánh bậc"},
-    "sys_element_peep_compare_pressure": {"ru": "Сравнение ступеней — график PEEP", "en": "Step comparison PEEP chart", "zh": "阶梯比较 PEEP 图", "vi": "Đồ thị PEEP khi so sánh bậc"},
-    "sys_element_peep_compare_reference_map": {"ru": "Сравнение ступеней — опорная карта", "en": "Step comparison reference map", "zh": "阶梯比较参考图", "vi": "Bản đồ tham chiếu khi so sánh bậc"},
-    "sys_element_peep_compare_selected_map": {"ru": "Сравнение ступеней — карта выбранной ступени", "en": "Step comparison selected map", "zh": "阶梯比较选中阶梯图", "vi": "Bản đồ bậc được chọn để so sánh"},
-    "sys_element_peep_compare_change_map": {"ru": "Сравнение ступеней — карта изменения комплайнса", "en": "Step comparison compliance change map", "zh": "阶梯比较顺应性变化图", "vi": "Bản đồ thay đổi độ giãn nở khi so sánh bậc"},
-    "sys_element_peep_compare_dynamic_map": {"ru": "Сравнение ступеней — динамическая карта", "en": "Step comparison dynamic map", "zh": "阶梯比较动态图", "vi": "Bản đồ động khi so sánh bậc"},
-    "sys_element_peep_compare_metrics": {"ru": "Сравнение ступеней — таблица показателей", "en": "Step comparison metrics table", "zh": "阶梯比较指标表", "vi": "Bảng chỉ số so sánh các bậc"},
+    "sys_element_peep_compare_selectors": {"ru": "Выбор ступеней", "en": "Step selectors", "zh": "阶梯选择器", "vi": "Bộ chọn bậc"},
+    "sys_element_peep_compare_aeration": {"ru": "График аэрации", "en": "Aeration chart", "zh": "充气图", "vi": "Đồ thị thông khí"},
+    "sys_element_peep_compare_pressure": {"ru": "График PEEP", "en": "PEEP chart", "zh": "PEEP 图", "vi": "Đồ thị PEEP"},
+    "sys_element_peep_compare_reference_map": {"ru": "Опорная карта", "en": "Reference map", "zh": "参考图", "vi": "Bản đồ tham chiếu"},
+    "sys_element_peep_compare_selected_map": {"ru": "Карта выбранной ступени", "en": "Selected step map", "zh": "选中阶梯图", "vi": "Bản đồ bậc đã chọn"},
+    "sys_element_peep_compare_change_map": {"ru": "Карта изменения комплайнса", "en": "Compliance change map", "zh": "顺应性变化图", "vi": "Bản đồ thay đổi độ giãn nở"},
+    "sys_element_peep_compare_dynamic_map": {"ru": "Динамическая карта", "en": "Dynamic map", "zh": "动态图", "vi": "Bản đồ động"},
+    "sys_element_peep_compare_metrics": {"ru": "Таблица показателей", "en": "Metrics table", "zh": "指标表", "vi": "Bảng chỉ số"},
     "sys_element_peep_rvd_tab": {"ru": "Вкладка RVD", "en": "RVD tab", "zh": "RVD 选项卡", "vi": "Thẻ RVD"},
     "sys_element_peep_rvd_map": {"ru": "RVD: карта задержки", "en": "RVD delay map", "zh": "RVD 延迟图", "vi": "Bản đồ độ trễ RVD"},
     "sys_element_peep_rvd_curves": {"ru": "RVD: региональные кривые", "en": "RVD regional curves", "zh": "RVD 区域曲线", "vi": "Đường cong vùng RVD"},
@@ -1643,9 +1665,18 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "状态栏警报指示",
         "vi": "Chỉ báo cảnh báo trên thanh trạng thái",
     },
+    "sys_element_main_live_mode_icon": {
+        "ru": "Пиктограмма младенца в верхней панели",
+        "en": "Newborn pictogram in the status bar",
+        "zh": "状态栏中的新生儿图标",
+        "vi": "Biểu tượng trẻ sơ sinh trên thanh trạng thái",
+    },
     "sys_element_reports_saved": {"ru":"Сохранённые отчёты","en":"Saved reports","zh":"已保存报告","vi":"Báo cáo đã lưu"},
     "sys_element_reports_form": {"ru":"Форма создания отчёта","en":"Report creation form","zh":"报告创建表单","vi":"Biểu mẫu tạo báo cáo"},
     "sys_element_reports_preview": {"ru":"Предпросмотр отчёта","en":"Report preview","zh":"报告预览","vi":"Xem trước báo cáo"},
+    "sys_element_reports_pdf_download": {"ru":"Сохранение PDF отчёта","en":"Save report PDF","zh":"保存报告 PDF","vi":"Lưu PDF báo cáo"},
+    "sys_element_reports_trend_charts": {"ru": "Графики в новых отчётах", "en": "Charts in new reports", "zh": "在新报告中显示趋势图", "vi": "Biểu đồ trong báo cáo mới"},
+    "sys_element_reports_trend_table": {"ru": "Таблица трендов в новых отчётах", "en": "Trend table in new reports", "zh": "在新报告中显示趋势表", "vi": "Bảng xu hướng trong báo cáo mới"},
     "sys_element_reports_controls": {"ru":"Кнопки отчётов","en":"Report controls","zh":"报告控件","vi":"Điều khiển báo cáo"},
     "sys_element_export_format": {"ru":"Формат экспорта","en":"Export format","zh":"导出格式","vi":"Định dạng xuất"},
     "sys_element_export_categories": {"ru":"Категории данных","en":"Data categories","zh":"数据类别","vi":"Danh mục dữ liệu"},
@@ -1882,6 +1913,121 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Spectral-temporal (Welch/FFT)",
         "zh": "频谱-时间 (Welch/FFT)",
         "vi": "Phổ-thời gian (Welch/FFT)",
+    },
+    "sys_breathing_identification_neonatal": {
+        "ru": "Неонатальный (экспериментальный)",
+        "en": "Neonatal (experimental)",
+        "zh": "新生儿（实验性）",
+        "vi": "Sơ sinh (thử nghiệm)",
+    },
+    "analysis_neonatal_profile": {
+        "ru": "Новорожденный", "en": "Newborn", "zh": "新生儿", "vi": "Sơ sinh",
+    },
+    "analysis_neonatal_periodic": {
+        "ru": "Периодическое", "en": "Periodic breathing",
+        "zh": "周期性呼吸", "vi": "Thở chu kỳ",
+    },
+    "analysis_neonatal_eit_pause": {
+        "ru": "Пауза вентиляции по ЭИТ", "en": "Ventilation pause on EIT",
+        "zh": "EIT 通气暂停", "vi": "Tạm ngừng thông khí trên EIT",
+    },
+    "analysis_neonatal_eit_weak_cycles": {
+        "ru": "Слабые колебания ЭИТ", "en": "Weak EIT oscillations",
+        "zh": "EIT 弱波动", "vi": "Dao động EIT yếu",
+    },
+    "analysis_neonatal_eit_pause_then_weak_cycles": {
+        "ru": "Пауза и слабые колебания ЭИТ", "en": "EIT pause and weak oscillations",
+        "zh": "EIT 暂停与弱波动", "vi": "Khoảng ngừng và dao động EIT yếu",
+    },
+    "analysis_neonatal_brief_eit_pauses": {
+        "ru": "Короткие паузы ЭИТ ({count})", "en": "Brief EIT pauses ({count})",
+        "zh": "EIT 短暂停顿（{count}）", "vi": "Khoảng ngừng EIT ngắn ({count})",
+    },
+    "analysis_neonatal_gasping_candidate": {
+        "ru": "Возможный гаспинг", "en": "Possible gasping",
+        "zh": "疑似喘息样呼吸", "vi": "Nghi thở ngáp",
+    },
+    "analysis_neonatal_dyspnea_candidate": {
+        "ru": "Возможное диспноэ", "en": "Possible dyspnea",
+        "zh": "疑似呼吸困难", "vi": "Nghi khó thở",
+    },
+    "analysis_neonatal_retraction_candidate": {
+        "ru": "Возможные ретракции", "en": "Possible retractive breathing",
+        "zh": "疑似回缩性呼吸", "vi": "Nghi thở có co rút",
+    },
+    "analysis_reason_neonatal_insufficient_signal": {
+        "ru": "Недостаточно непрерывных данных.", "en": "Insufficient continuous data.",
+        "zh": "连续数据不足。", "vi": "Không đủ dữ liệu liên tục.",
+    },
+    "analysis_reason_neonatal_no_confirmed_cycles": {
+        "ru": "Недостаточно устойчивых дыхательных циклов.",
+        "en": "Too few consistent breathing cycles.",
+        "zh": "稳定的呼吸周期不足。", "vi": "Không đủ chu kỳ thở ổn định.",
+    },
+    "analysis_reason_neonatal_eit_pause": {
+        "ru": "По ЭИТ обнаружена пауза вентиляции.",
+        "en": "EIT detected a pause in ventilation.",
+        "zh": "EIT 检测到通气暂停。", "vi": "EIT phát hiện khoảng ngừng thông khí.",
+    },
+    "analysis_reason_neonatal_eit_weak_cycles": {
+        "ru": "После обычных циклов в ослабленном сигнале сохраняются слабые колебания. Для подтипа нужны данные о потоке и усилии.",
+        "en": "Weak oscillations persist in the reduced signal after normal cycles. Subtyping requires airflow and effort data.",
+        "zh": "正常周期之后，减弱的信号仍有弱波动。判定亚型需要气流与呼吸努力数据。",
+        "vi": "Sau các chu kỳ thông thường, tín hiệu giảm vẫn có dao động yếu. Cần dữ liệu luồng khí và nỗ lực hô hấp để xác định thể.",
+    },
+    "analysis_reason_neonatal_eit_pause_then_weak_cycles": {
+        "ru": "За ровным участком ЭИТ следуют слабые циклы. Для подтипа нужны данные о потоке и усилии.",
+        "en": "Weak cycles follow a flat EIT segment. Subtyping requires airflow and effort data.",
+        "zh": "EIT 平坦段之后出现弱周期。判定亚型需要气流与呼吸努力数据。",
+        "vi": "Đoạn EIT phẳng tiếp theo là các chu kỳ yếu. Cần dữ liệu luồng khí và nỗ lực hô hấp để xác định thể.",
+    },
+    "analysis_reason_neonatal_rate": {
+        "ru": "Класс рассчитан по частоте устойчивых циклов.",
+        "en": "Class based on the rate of consistent cycles.",
+        "zh": "按稳定呼吸周期的频率分类。", "vi": "Phân loại theo tần số các chu kỳ ổn định.",
+    },
+    "analysis_reason_neonatal_repeated_pauses": {
+        "ru": "Чередование дыхательных циклов и пауз.",
+        "en": "Breathing cycles alternate with pauses.",
+        "zh": "呼吸周期与暂停交替出现。", "vi": "Các chu kỳ thở xen kẽ với khoảng ngừng.",
+    },
+    "analysis_reason_neonatal_gasping_candidate": {
+        "ru": "Обнаружены редкие импульсы. Требуется подтверждение гаспинга.",
+        "en": "Sparse bursts detected. Confirm gasping by observation.",
+        "zh": "检测到稀疏脉冲，需要观察确认喘息样呼吸。",
+        "vi": "Phát hiện các xung thưa. Cần quan sát để xác nhận thở ngáp.",
+    },
+    "analysis_reason_neonatal_dyspnea_candidate": {
+        "ru": "Выдох удлинён относительно вдоха в большинстве циклов ЭИТ.",
+        "en": "Expiration is prolonged relative to inspiration in most EIT cycles.",
+        "zh": "多数 EIT 周期的呼气相相对于吸气相延长。",
+        "vi": "Thì thở ra dài hơn thì hít vào trong phần lớn chu kỳ EIT.",
+    },
+    "analysis_reason_neonatal_retraction_candidate": {
+        "ru": "У большинства циклов ЭИТ узкая вершина, характерная для синтетического шаблона дыхания с ретракцией.",
+        "en": "Most EIT cycles have a narrow peak consistent with the synthetic retractive breathing pattern.",
+        "zh": "多数 EIT 周期的窄峰与模拟的回缩性呼吸模式一致。",
+        "vi": "Phần lớn chu kỳ EIT có đỉnh hẹp giống mẫu mô phỏng thở có co rút.",
+    },
+    "analysis_reason_neonatal_flow_and_effort": {
+        "ru": "Подтип определён по потоку воздуха и дыхательному усилию.",
+        "en": "Subtype based on airflow and respiratory effort.",
+        "zh": "根据气流和呼吸努力判定亚型。", "vi": "Xác định thể dựa trên luồng khí và nỗ lực hô hấp.",
+    },
+    "analysis_reason_neonatal_apnea_effort_unknown": {
+        "ru": "Поток отсутствует. Данных о дыхательном усилии недостаточно.",
+        "en": "Airflow is absent. Respiratory effort data are insufficient.",
+        "zh": "气流停止，呼吸努力数据不足。", "vi": "Không có luồng khí. Thiếu dữ liệu về nỗ lực hô hấp.",
+    },
+    "analysis_reason_neonatal_reflex_documented": {
+        "ru": "Есть клиническая оценка рефлекторного механизма.",
+        "en": "A clinician documented a reflex mechanism.",
+        "zh": "临床人员记录了反射机制。", "vi": "Nhân viên lâm sàng đã ghi nhận cơ chế phản xạ.",
+    },
+    "analysis_reason_neonatal_observed_sign": {
+        "ru": "Использован наблюдаемый клинический признак.",
+        "en": "Classification uses an observed clinical sign.",
+        "zh": "依据观察到的临床体征分类。", "vi": "Phân loại dựa trên dấu hiệu lâm sàng quan sát được.",
     },
     "sys_peak_detector_mad_mean": {
         "ru": "MAD-зона и среднее (новый, по умолчанию)",
@@ -2655,10 +2801,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "vi": "Tạo báo cáo mới",
     },
     "rep_period": {
-        "ru": "Период",
-        "en": "Period",
-        "zh": "时间段",
-        "vi": "Khoảng thời gian",
+        "ru": "Период (UTC)",
+        "en": "Period (UTC)",
+        "zh": "时间段（UTC）",
+        "vi": "Khoảng thời gian (UTC)",
     },
     "rep_period_from": {
         "ru": "С",
@@ -2678,6 +2824,87 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "患者",
         "vi": "Bệnh nhân",
     },
+    "rep_study_id": {"ru": "ID исследования", "en": "Study ID", "zh": "检查 ID", "vi": "Mã nghiên cứu"},
+    "rep_metrics": {"ru": "Показатели", "en": "Metrics", "zh": "指标", "vi": "Chỉ số"},
+    "rep_metric": {"ru": "Показатель", "en": "Metric", "zh": "指标", "vi": "Chỉ số"},
+    "rep_value": {"ru": "Значение", "en": "Value", "zh": "值", "vi": "Giá trị"},
+    "rep_unit": {"ru": "Единица измерения", "en": "Unit", "zh": "单位", "vi": "Đơn vị"},
+    "rep_global_aeration": {"ru": "Глобальная аэрация", "en": "Global aeration", "zh": "全肺充气", "vi": "Mức độ chứa khí toàn phổi"},
+    "rep_roi": {"ru": "Область интереса {number}", "en": "Region of interest {number}", "zh": "感兴趣区域 {number}", "vi": "Vùng quan tâm {number}"},
+    "rep_breathing_type": {"ru": "Тип дыхания", "en": "Breathing type", "zh": "呼吸类型", "vi": "Kiểu thở"},
+    "rep_trends": {"ru": "Тренды", "en": "Trends", "zh": "趋势", "vi": "Xu hướng"},
+    "rep_intervals": {"ru": "Число интервалов", "en": "Interval count", "zh": "间隔数", "vi": "Số khoảng thời gian"},
+    "rep_quality": {"ru": "Качество данных", "en": "Data quality", "zh": "数据质量", "vi": "Chất lượng dữ liệu"},
+    "rep_quality_valid": {"ru": "В норме", "en": "Valid", "zh": "正常", "vi": "Hợp lệ"},
+    "rep_quality_degraded": {"ru": "Сниженное", "en": "Degraded", "zh": "较低", "vi": "Suy giảm"},
+    "rep_quality_stale": {"ru": "Без обновления", "en": "Stale", "zh": "未更新", "vi": "Chưa cập nhật"},
+    "rep_quality_unavailable": {"ru": "Недоступно", "en": "Unavailable", "zh": "不可用", "vi": "Không khả dụng"},
+    "rep_events": {"ru": "События", "en": "Events", "zh": "事件", "vi": "Sự kiện"},
+    "rep_event_time": {"ru": "Время (UTC)", "en": "Time (UTC)", "zh": "时间（UTC）", "vi": "Thời gian (UTC)"},
+    "rep_event_type": {"ru": "Тип", "en": "Type", "zh": "类型", "vi": "Loại"},
+    "rep_event_description": {"ru": "Описание", "en": "Description", "zh": "描述", "vi": "Mô tả"},
+    "rep_event_system": {"ru": "Системное событие", "en": "System event", "zh": "系统事件", "vi": "Sự kiện hệ thống"},
+    "rep_event_alarm": {"ru": "Тревога", "en": "Alarm", "zh": "报警", "vi": "Cảnh báo"},
+    "rep_event_operator": {"ru": "Оператор", "en": "Operator", "zh": "操作员", "vi": "Thao tác viên"},
+    "rep_no_events": {"ru": "Нет зарегистрированных событий", "en": "No recorded events", "zh": "无记录事件", "vi": "Không có sự kiện đã ghi nhận"},
+    "rep_page": {"ru": "Страница", "en": "Page", "zh": "页", "vi": "Trang"},
+    "rep_software_prototype": {"ru": "Прототип ЭИТ", "en": "EIT prototype", "zh": "EIT 原型", "vi": "Nguyên mẫu EIT"},
+    "rep_medical_record": {"ru": "Номер медкарты", "en": "Medical record number", "zh": "病历号", "vi": "Số hồ sơ bệnh án"},
+    "rep_study_status": {"ru": "Статус исследования", "en": "Study status", "zh": "检查状态", "vi": "Trạng thái nghiên cứu"},
+    "rep_source": {"ru": "Источник данных", "en": "Data source", "zh": "数据来源", "vi": "Nguồn dữ liệu"},
+    "rep_test_data": {"ru": "Тестовый режим", "en": "Test mode", "zh": "测试模式", "vi": "Chế độ thử nghiệm"},
+    "rep_session_duration": {"ru": "Длительность исследования", "en": "Study duration", "zh": "检查时长", "vi": "Thời lượng nghiên cứu"},
+    "rep_active_duration": {"ru": "Время без пауз", "en": "Time excluding pauses", "zh": "扣除暂停后的时长", "vi": "Thời gian không tính lúc tạm dừng"},
+    "rep_period_duration": {"ru": "Длительность периода отчёта", "en": "Report period duration", "zh": "报告时段长度", "vi": "Thời lượng kỳ báo cáo"},
+    "rep_average": {"ru": "Среднее", "en": "Mean", "zh": "平均值", "vi": "Trung bình"},
+    "rep_min": {"ru": "Минимум", "en": "Minimum", "zh": "最小值", "vi": "Tối thiểu"},
+    "rep_max": {"ru": "Максимум", "en": "Maximum", "zh": "最大值", "vi": "Tối đa"},
+    "rep_stats_basis": {
+        "ru": "Сводка по интервалам, целиком входящим в период отчёта. Для каждого показателя учтены доступные значения из интервалов с нормальным качеством.",
+        "en": "The summary covers intervals fully inside the report period. Each metric uses available values from intervals marked valid.",
+        "zh": "汇总仅包含完全位于报告时段内的间隔。各项指标均使用质量标记为正常的间隔中的可用值。",
+        "vi": "Bản tổng hợp dùng các khoảng nằm trọn trong kỳ báo cáo. Mỗi chỉ số dùng các giá trị có sẵn từ những khoảng có chất lượng hợp lệ.",
+    },
+    "rep_global_signal": {"ru": "Глобальный сигнал ЭИТ", "en": "Global EIT signal", "zh": "全局 EIT 信号", "vi": "Tín hiệu EIT toàn phổi"},
+    "rep_metric_eeli": {"ru": "EELI", "en": "EELI", "zh": "EELI", "vi": "EELI"},
+    "rep_metric_tvi": {"ru": "TVi", "en": "TVi", "zh": "TVi", "vi": "TVi"},
+    "rep_regions": {"ru": "Области интереса", "en": "Regions of interest", "zh": "感兴趣区域", "vi": "Các vùng quan tâm"},
+    "rep_right_distribution": {"ru": "Доля правого лёгкого", "en": "Right lung share", "zh": "右肺占比", "vi": "Tỷ lệ phổi phải"},
+    "rep_left_distribution": {"ru": "Доля левого лёгкого", "en": "Left lung share", "zh": "左肺占比", "vi": "Tỷ lệ phổi trái"},
+    "rep_trend_charts": {"ru": "Графики трендов", "en": "Trend charts", "zh": "趋势图", "vi": "Biểu đồ xu hướng"},
+    "rep_chart_period": {
+        "ru": "Данные на графиках с {start} по {end}.",
+        "en": "Chart data from {start} to {end}.",
+        "zh": "图表数据时段为 {start} 至 {end}。",
+        "vi": "Dữ liệu trên biểu đồ từ {start} đến {end}.",
+    },
+    "rep_chart_basis": {
+        "ru": "Столбцы показывают значения интервалов с нормальным качеством. Ширина столбца соответствует длительности интервала.",
+        "en": "Bars show the values of intervals with valid data. Each bar spans its interval.",
+        "zh": "柱形表示质量正常的间隔数值，柱宽对应间隔时长。",
+        "vi": "Các cột biểu thị giá trị của những khoảng hợp lệ. Chiều rộng mỗi cột tương ứng với thời lượng của khoảng đó.",
+    },
+    "rep_no_chart_data": {"ru": "Нет доступных значений для графиков.", "en": "No values available to plot.", "zh": "没有可用于绘图的数值。", "vi": "Không có giá trị để vẽ biểu đồ."},
+    "rep_trend_table": {"ru": "Таблица трендов", "en": "Trend table", "zh": "趋势表", "vi": "Bảng xu hướng"},
+    "rep_no_intervals": {"ru": "Нет полных сохранённых интервалов за выбранный период.", "en": "There are no complete stored intervals in the selected period.", "zh": "所选时段内没有完整的已保存间隔。", "vi": "Không có khoảng đã lưu nào nằm trọn trong thời gian đã chọn."},
+    "rep_elapsed": {"ru": "Время от начала периода", "en": "Elapsed time in report period", "zh": "报告时段内的经过时间", "vi": "Thời gian từ đầu kỳ báo cáo"},
+    "rep_valid_total": {"ru": "В норме / всего", "en": "Valid / total", "zh": "正常 / 总数", "vi": "Hợp lệ / tổng số"},
+    "rep_trend_table_single": {
+        "ru": "Одна строка на сохранённый интервал. Значения отображаются для интервалов с нормальным качеством.",
+        "en": "One row per stored interval. Values are shown for intervals marked valid.",
+        "zh": "每行对应一个已保存间隔。仅显示质量标记为正常的间隔的数值。",
+        "vi": "Mỗi hàng tương ứng với một khoảng đã lưu. Chỉ hiển thị giá trị của những khoảng hợp lệ.",
+    },
+    "rep_trend_table_grouped": {
+        "ru": "Соседние интервалы объединены в строки. В каждой строке показаны средние по значениям нормального качества.",
+        "en": "Adjacent intervals are grouped into rows. Each row shows mean values from intervals marked valid.",
+        "zh": "相邻间隔合并在同一行。每行显示质量标记为正常的间隔的平均值。",
+        "vi": "Các khoảng liền kề được nhóm thành từng hàng. Mỗi hàng hiển thị giá trị trung bình của các khoảng hợp lệ.",
+    },
+    "rep_minutes": {"ru": "мин", "en": "min", "zh": "分", "vi": "phút"},
+    "rep_seconds": {"ru": "с", "en": "s", "zh": "秒", "vi": "giây"},
+    "rep_hours": {"ru": "ч", "en": "h", "zh": "时", "vi": "giờ"},
+    "rep_days": {"ru": "д", "en": "d", "zh": "天", "vi": "ngày"},
     "rep_indicators": {
         "ru": "Набор показателей",
         "en": "Indicator set",
@@ -2695,6 +2922,21 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "View",
         "zh": "查看",
         "vi": "Xem",
+    },
+    "rep_btn_save_pdf": {
+        "ru": "Сохранить PDF", "en": "Save PDF",
+        "zh": "保存 PDF", "vi": "Lưu PDF",
+    },
+    "rep_pdf_preview": {
+        "ru": "Просмотр отчёта PDF", "en": "PDF report preview",
+        "zh": "预览 PDF 报告", "vi": "Xem trước báo cáo PDF",
+    },
+    "rep_pdf_filter": {
+        "ru": "Документы PDF (*.pdf)", "en": "PDF documents (*.pdf)",
+        "zh": "PDF 文档 (*.pdf)", "vi": "Tài liệu PDF (*.pdf)",
+    },
+    "rep_btn_close": {
+        "ru": "Закрыть", "en": "Close", "zh": "关闭", "vi": "Đóng",
     },
     "rep_btn_print": {
         "ru": "Печать",
@@ -3055,6 +3297,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "The report preview could not be opened.",
         "zh": "无法打开报告预览。", "vi": "Không thể mở bản xem trước báo cáo.",
     },
+    "rep_pdf_save_error": {
+        "ru": "Не удалось сохранить PDF. Проверьте доступ к выбранной папке и свободное место.",
+        "en": "Could not save the PDF. Check access to the selected folder and available space.",
+        "zh": "无法保存 PDF。请检查所选文件夹的访问权限和可用空间。",
+        "vi": "Không thể lưu PDF. Hãy kiểm tra quyền truy cập thư mục đã chọn và dung lượng còn trống.",
+    },
     "rep_print_error": {
         "ru": "Не удалось напечатать отчёт.", "en": "The report could not be printed.",
         "zh": "无法打印报告。", "vi": "Không thể in báo cáo.",
@@ -3080,17 +3328,17 @@ class _I18n(QObject):
             self._lang = lang
             self.language_changed.emit(lang)
 
-    def t(self, key: str) -> str:
+    def t(self, key: str, *, language: str | None = None) -> str:
         entry = STRINGS.get(key)
         if entry is None:
             return f"[{key}]"
-        return entry.get(self._lang) or entry.get("ru") or f"[{key}]"
+        return entry.get(language or self._lang) or entry.get("ru") or f"[{key}]"
 
 
 # Module-level singleton — import and use directly
 i18n = _I18n()
 
 
-def t(key: str) -> str:
-    """Shorthand: return translated string for current language."""
-    return i18n.t(key)
+def t(key: str, *, language: str | None = None) -> str:
+    """Translate using an explicit language or the current interface language."""
+    return i18n.t(key, language=language)

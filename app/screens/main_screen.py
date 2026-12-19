@@ -32,7 +32,7 @@ from ..styles import (
     stop_button_style,
 )
 from ..i18n import t, i18n
-from ..ui_text import format_display_number
+from ..ui_text import format_display_number, respiratory_rate_status_text
 
 # Waveforms and numerical parameters are refreshed at 10 Hz.
 PAINT_MS  = 100
@@ -350,7 +350,8 @@ class MainScreen(LiveScreen):
         self._quality_banner = QLabel()
         self._quality_banner.setObjectName("monitoring_quality_banner")
         self._quality_banner.setAlignment(Qt.AlignCenter)
-        self._quality_banner.setFixedHeight(28)
+        self._quality_banner.setMinimumHeight(28)
+        self._quality_banner.setWordWrap(True)
         root.addWidget(self._quality_banner)
 
         body = QWidget()
@@ -530,6 +531,10 @@ class MainScreen(LiveScreen):
         quality = DataQuality.VALID
         key = "monitor_quality_valid"
         text = t(key)
+        if not self.left.box_rr.isHidden():
+            rate_status = respiratory_rate_status_text(snap)
+            if rate_status:
+                text = f"{text} · {rate_status}"
         color = {
             DataQuality.VALID: C["ok_hover"],
             DataQuality.DEGRADED: C["warn"],

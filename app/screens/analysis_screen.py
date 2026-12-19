@@ -40,7 +40,8 @@ from ..widgets.chart_zoom import attach_chart_zoom
 from ..styles import C, WAVE_COLORS, configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT, TAB_BAR_FONT, TAB_BAR_SUB_FONT, FONT_BASE, FONT_SMALL, FONT_LABEL, FONT_VALUE, FONT_MEDICAL_VALUE, FONT_BTN_START, stop_button_style
 from ..i18n import t, i18n
 from ..ui_text import (
-    breathing_type_text, format_display_number, is_experimental_breathing_result, quality_text,
+    breathing_result_text, format_display_number, is_experimental_breathing_result, quality_text,
+    respiratory_rate_status_text,
 )
 
 PAINT_MS  = 100
@@ -661,12 +662,16 @@ class _GlobalLeftPanel(QWidget):
         cycles = getattr(snap, "complete_cycle_count", 0)
         selected = getattr(snap, "selected_cycle_count", None)
         cycle_text = f"{cycles}" if selected is None else f"{cycles}/{selected}"
+        rate_status = (
+            "" if self.bx_rr.isHidden() else respiratory_rate_status_text(snap)
+        )
         self._analysis_status.setText(
             f"{t('analysis_quality')}: {quality} · "
             f"{t('analysis_cycles_found')}: {cycle_text}\n"
             f"{getattr(snap, 'algorithm_version', '—')} · "
             f"{getattr(snap, 'analyzed_sample_count', 0)} "
             f"{t('analysis_samples')}"
+            + (f"\n{rate_status}" if rate_status else "")
         )
         params = getattr(snap, "algorithm_parameters", None)
         if params is not None:
@@ -682,8 +687,7 @@ class _GlobalLeftPanel(QWidget):
                 f"{t('analysis_param_min_cycles')}: {params.minimum_complete_cycles}; "
                 f"{t('analysis_param_rr_range')}: "
                 f"{params.minimum_rr_bpm:g}–{params.maximum_rr_bpm:g} {t('wave_rr_unit')}; "
-                f"{t('sys_engineering_peak_detector')} {t(detector_key)}; "
-                f"{t('ui_reason_label')}: —"
+                f"{t('sys_engineering_peak_detector')} {t(detector_key)}"
             )
 
     @property
@@ -1023,7 +1027,8 @@ class PathologyTab(QWidget):
             f"{t('analysis_current_type')}: {t('analysis_bt_undetermined')}"
         )
         self._type_lbl.setAlignment(Qt.AlignCenter)
-        self._type_lbl.setFixedHeight(26)
+        self._type_lbl.setMinimumHeight(26)
+        self._type_lbl.setWordWrap(True)
         self._type_lbl.setStyleSheet(
             f"color:{C['text']};font-size:{FONT_BASE}px;"
             f"background:{C['bg_panel']};border-top:1px solid {C['border']};"
@@ -1106,9 +1111,7 @@ class PathologyTab(QWidget):
             self._type_lbl.setToolTip("")
             return
         result = self._last_result
-        detected = breathing_type_text(
-            result.breathing_class if result else BreathingClass.UNDETERMINED
-        )
+        detected = breathing_result_text(result, include_profile=True)
         detail = ""
         reason = ""
         if result is not None:
@@ -1118,6 +1121,10 @@ class PathologyTab(QWidget):
                 detail += f" · {t('analysis_classifier_experimental')}"
             if result.reason:
                 reason = t(f"analysis_reason_{result.reason}")
+            if result.reason == "neonatal_rate":
+                brief_pauses = dict(result.diagnostics).get("brief_eit_pauses", 0)
+                if brief_pauses:
+                    detail += f" · {t('analysis_neonatal_brief_eit_pauses').format(count=brief_pauses)}"
         self._type_lbl.setText(f"{t('analysis_current_type')}: {detected}{detail}")
         self._type_lbl.setToolTip(reason)
 

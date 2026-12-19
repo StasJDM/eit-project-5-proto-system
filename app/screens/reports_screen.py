@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import timezone
-from functools import partial
+from datetime import datetime, timedelta, timezone
+import logging
+from pathlib import Path
 
 from PySide6.QtCore import QDateTime, QTimeZone, Qt
 from PySide6.QtGui import QFont
+from PySide6.QtPdf import QPdfDocument
+from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import (
-    QComboBox, QDateTimeEdit, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QScrollArea, QStackedWidget, QTextEdit,
+    QComboBox, QDateTimeEdit, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QMessageBox, QPushButton, QScrollArea, QScroller, QStackedWidget, QTextEdit,
     QVBoxLayout, QWidget,
 )
 from PySide6.QtGui import QTextDocument
@@ -19,7 +22,24 @@ from ..application.engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES
 from ..application.reporting import MedicalReportService, ReportError
 from ..i18n import i18n, t
 from ..styles import C, FONT_BASE, FONT_TITLE, configure_action_btn, yellow_btn_style
-from ..ui_text import format_display_number
+from ..technical_logging import get_logger, technical_event
+
+
+_logger = get_logger("reports")
+_UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+_MILLISECOND = timedelta(milliseconds=1)
+
+
+def _qt_utc(value: datetime) -> QDateTime:
+    return QDateTime.fromMSecsSinceEpoch((value - _UTC_EPOCH) // _MILLISECOND, QTimeZone.utc())
+
+
+def _read_period_bound(editor: QDateTimeEdit, default: datetime) -> datetime:
+    milliseconds = editor.dateTime().toMSecsSinceEpoch()
+    # Keep the stored microseconds when the operator uses the prefilled bound.
+    if milliseconds == (default - _UTC_EPOCH) // _MILLISECOND:
+        return default
+    return _UTC_EPOCH + milliseconds * _MILLISECOND
 
 
 class _SectionBox(QWidget):
@@ -49,21 +69,30 @@ class _SectionBox(QWidget):
 
 
 class _ReportRow(QWidget):
-    def __init__(self, report, patient_name, on_view, on_print, parent=None):
+    def __init__(self, report, patient_name, on_view, on_download, on_print, parent=None):
         super().__init__(parent)
         self.report = report
-        layout = QHBoxLayout(self)
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 5, 8, 5)
         self._patient_name = patient_name
         self._text = QLabel()
+        self._text.setTextFormat(Qt.TextFormat.PlainText)
+        self._text.setWordWrap(True)
         self._text.setStyleSheet(f"color:{C['text']};font-size:{FONT_BASE}px;")
-        layout.addWidget(self._text, 1)
+        layout.addWidget(self._text)
+        actions = QHBoxLayout()
+        layout.addLayout(actions)
         self._view = QPushButton(t("rep_btn_view"))
         self._view.clicked.connect(lambda: on_view(report))
-        layout.addWidget(self._view)
+        actions.addWidget(self._view)
+        self._download = QPushButton(t("rep_btn_save_pdf"))
+        self._download.clicked.connect(lambda: on_download(report))
+        actions.addWidget(self._download)
         self._print = QPushButton(t("rep_btn_print"))
         self._print.clicked.connect(lambda: on_print(report))
-        layout.addWidget(self._print)
+        actions.addWidget(self._print)
+        for button in (self._view, self._download, self._print):
+            button.setMinimumHeight(44)
         self.setStyleSheet(f"background:{C['bg_card']};border:1px solid {C['border']};")
         self.retranslate()
 
@@ -72,6 +101,7 @@ class _ReportRow(QWidget):
         created = self.report.created_at_utc.astimezone().strftime("%d.%m.%Y %H:%M")
         self._text.setText(f"{title}\n{self._patient_name} · {created}")
         self._view.setText(t("rep_btn_view"))
+        self._download.setText(t("rep_btn_save_pdf"))
         self._print.setText(t("rep_btn_print"))
 
 
@@ -81,6 +111,11 @@ class ReportsScreen(QWidget):
         self._service = report_service
         self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
         self._selected_report = None
+        self._default_period: tuple[datetime, datetime] | None = None
+        self._preview_enabled = True
+        self._pdf_download_enabled = True
+        self._trend_charts_enabled = True
+        self._trend_table_enabled = True
         self._rows: list[_ReportRow] = []
         self.setStyleSheet(f"background:{C['bg_main']};")
         outer = QVBoxLayout(self)
@@ -122,11 +157,11 @@ class ReportsScreen(QWidget):
         period.addWidget(self._lbl_period)
         self._from = QDateTimeEdit()
         self._from.setDisplayFormat("dd.MM.yyyy HH:mm:ss")
-        self._from.setTimeZone(QTimeZone.UTC)
+        self._from.setTimeZone(QTimeZone.utc())
         period.addWidget(self._from)
         self._to = QDateTimeEdit()
         self._to.setDisplayFormat("dd.MM.yyyy HH:mm:ss")
-        self._to.setTimeZone(QTimeZone.UTC)
+        self._to.setTimeZone(QTimeZone.utc())
         period.addWidget(self._to)
         form.addLayout(period)
 
@@ -195,19 +230,38 @@ class ReportsScreen(QWidget):
         for report in self._service.list_reports():
             study = self._service._repositories.studies.get(report.study_id)
             patient = self._service._repositories.patients.get(study.patient_id) if study else None
-            row = _ReportRow(report, _patient_name(patient), self._view, self._print_report)
+            row = _ReportRow(
+                report, _patient_name(patient), self._open_pdf, self._download_pdf, self._print_report,
+            )
+            row._view.setVisible(self._preview_enabled)
+            row._download.setVisible(self._pdf_download_enabled)
             self._list_layout.addWidget(row)
             self._rows.append(row)
 
+    def set_pdf_actions_visible(self, *, preview: bool, download: bool) -> None:
+        self._preview_enabled = preview
+        self._pdf_download_enabled = download
+        self._box_preview.setVisible(preview)
+        for row in self._rows:
+            row._view.setVisible(preview)
+            row._download.setVisible(download)
+
+    def set_report_trend_sections(self, *, charts: bool, table: bool) -> None:
+        self._trend_charts_enabled = charts
+        self._trend_table_enabled = table
+
     def _sync_period(self):
+        self._default_period = None
         if self._service is None or self._combo_study.currentData() is None:
             return
         study = self._service._repositories.studies.get(self._combo_study.currentData())
         session = self._service._repositories.sessions.get_for_study(study.id)
         start = session.started_at_utc if session and session.started_at_utc else study.created_at_utc
         end = session.ended_at_utc if session and session.ended_at_utc else study.updated_at_utc
-        self._from.setDateTime(QDateTime(start))
-        self._to.setDateTime(QDateTime(max(start, end)))
+        end = max(start, end)
+        self._default_period = start, end
+        self._from.setDateTime(_qt_utc(start))
+        self._to.setDateTime(_qt_utc(end))
 
     def _new_report(self):
         self._selected_report = None
@@ -216,19 +270,32 @@ class ReportsScreen(QWidget):
         self._preview_stack.setCurrentIndex(0)
 
     def _generate(self):
-        if self._service is None or self._combo_study.currentData() is None:
+        if self._service is None:
             return
+        study_id = self._combo_study.currentData()
+        if study_id is None or self._default_period is None:
+            QMessageBox.warning(self, t("study_action_error_title"), t("exp_no_studies"))
+            return
+        start, end = self._default_period
         title = self._name.text().strip() or t("rep_eit_study")
+        operation = "create"
         try:
             report = self._service.create(
-                self._combo_study.currentData(),
-                self._from.dateTime().toPython().astimezone(timezone.utc),
-                self._to.dateTime().toPython().astimezone(timezone.utc),
+                study_id,
+                _read_period_bound(self._from, start),
+                _read_period_bound(self._to, end),
                 title=title,
                 language=i18n.lang,
+                include_trend_charts=self._trend_charts_enabled,
+                include_trend_table=self._trend_table_enabled,
             )
+            operation = "generate_pdf"
             report = self._service.generate_pdf(report)
-        except Exception:
+        except Exception as exc:
+            technical_event(
+                _logger, logging.ERROR, "report.failed",
+                operation=operation, error_type=type(exc).__name__, result="failed",
+            )
             QMessageBox.warning(
                 self, t("study_action_error_title"), t("rep_generation_error")
             )
@@ -246,18 +313,79 @@ class ReportsScreen(QWidget):
             return
         self._selected_report = report
         try:
-            self._preview.setPlainText(self._service.render_text(
-                report,
-                format_number=partial(
-                    format_display_number, decimal_places=self._display_decimal_places,
-                ),
-            ))
+            self._preview.setPlainText(self._service.render_text(report))
         except ReportError:
             QMessageBox.warning(
                 self, t("study_action_error_title"), t("rep_preview_error")
             )
             return
         self._preview_stack.setCurrentIndex(1)
+
+    def _open_pdf(self, report):
+        if self._service is None or not self._preview_enabled:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(t("rep_pdf_preview"))
+        document = QPdfDocument(dialog)
+        try:
+            path = self._service.pdf_path(report)
+            if document.load(str(path)) != QPdfDocument.Error.None_ or document.pageCount() == 0:
+                raise ReportError("cannot load PDF")
+        except (ReportError, OSError, ValueError, KeyError) as exc:
+            self._show_pdf_error("preview_pdf", "rep_preview_error", exc)
+            dialog.deleteLater()
+            return
+
+        if report.snapshot_json is not None:
+            self._view(report)
+        layout = QVBoxLayout(dialog)
+        viewer = QPdfView(dialog)
+        viewer.setDocument(document)
+        viewer.setPageMode(QPdfView.PageMode.MultiPage)
+        viewer.setZoomMode(QPdfView.ZoomMode.FitToWidth)
+        QScroller.grabGesture(viewer.viewport(), QScroller.TouchGesture)
+        layout.addWidget(viewer, 1)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        if self._pdf_download_enabled:
+            download = QPushButton(t("rep_btn_save_pdf"), dialog)
+            configure_action_btn(download)
+            download.clicked.connect(lambda: self._download_pdf(report, parent=dialog))
+            actions.addWidget(download)
+        close = QPushButton(t("rep_btn_close"), dialog)
+        configure_action_btn(close)
+        close.clicked.connect(dialog.accept)
+        actions.addWidget(close)
+        layout.addLayout(actions)
+        dialog.resize(self.size())
+        dialog.exec()
+        document.close()
+        dialog.deleteLater()
+
+    def _download_pdf(self, report, *, parent=None):
+        if self._service is None or not self._pdf_download_enabled:
+            return
+        dialog = QFileDialog(parent or self, t("rep_btn_save_pdf"))
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setNameFilter(t("rep_pdf_filter"))
+        dialog.setDefaultSuffix("pdf")
+        dialog.selectFile(f"report_{report.id}.pdf")
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        files = dialog.selectedFiles() if accepted else []
+        dialog.deleteLater()
+        if not files:
+            return
+        try:
+            self._service.save_pdf_copy(report, Path(files[0]))
+        except (ReportError, OSError, ValueError, KeyError) as exc:
+            self._show_pdf_error("save_pdf", "rep_pdf_save_error", exc, parent=parent)
+
+    def _show_pdf_error(self, operation, message, error, *, parent=None):
+        technical_event(
+            _logger, logging.ERROR, "report.failed",
+            operation=operation, error_type=type(error).__name__, result="failed",
+        )
+        QMessageBox.warning(parent or self, t("study_action_error_title"), t(message))
 
     def _print_report(self, report):
         if report is None or self._service is None:

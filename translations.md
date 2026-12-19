@@ -47,7 +47,7 @@
 | `hdr_breath_identifying` | Идентификация типа дыхания в процессе | Identifying breathing type | 正在识别呼吸类型 | Đang xác định kiểu thở |
 | `hdr_breath_normal` | ТИП ДЫХАНИЯ: НОРМАЛЬНОЕ | BREATHING TYPE: NORMAL | 呼吸类型：正常 | LOẠI THỞ: BÌNH THƯỜNG |
 | `hdr_child` | 🧒 Ребёнок | 🧒 Child | 🧒 儿童 | 🧒 Trẻ em |
-| `hdr_live` | ЭФИР | LIVE | 实时 | TRỰC TIẾP |
+| `hdr_live` | Мониторинг в реальном времени | Live monitoring | 实时监测 | Theo dõi trực tiếp |
 | `hdr_menu_tooltip` | Главное меню | Main Menu | 主菜单 | Menu chính |
 | `hdr_playback` | АРХИВ | REPLAY | 回放 | PHÁT LẠI |
 | **Навигационная панель (NavPanel)** | | | | |
@@ -75,6 +75,7 @@
 | `wave_r_label` | R  Правое лёгкое | R  Right lung | R  右肺 | R  Phổi phải |
 | `wave_rr_unit` | вд/мин | br/min | 次/分 | lần/phút |
 | `wave_rr_short` | ЧД | RR | 呼吸率 | NT |
+| `express_metric_rr` | ЧД | Respiratory rate | 呼吸频率 | Tần số thở |
 | `wave_t_label` | T  Глобальная аэрация | T  Global aeration | T  全局通气 | T  Thông khí toàn thể |
 | `wave_trend` | Тренд | Trend | 趋势 | Xu hướng |
 | **Экспресс мониторинг** | | | | |
@@ -223,11 +224,20 @@
 | `trends_trend` | Тренд | Trend | 趋势 | Xu hướng |
 | **Экран «Анализ»** | | | | |
 | `analysis_bt_apnea` | Апноэ | Apnea | 呼吸暂停 | Ngừng thở |
+| `analysis_neonatal_eit_weak_cycles` | Слабые колебания ЭИТ | Weak EIT oscillations | EIT 弱波动 | Dao động EIT yếu |
+| `analysis_neonatal_eit_pause_then_weak_cycles` | Пауза и слабые колебания ЭИТ | EIT pause and weak oscillations | EIT 暂停与弱波动 | Khoảng ngừng và dao động EIT yếu |
+| `analysis_neonatal_brief_eit_pauses` | Короткие паузы ЭИТ ({count}) | Brief EIT pauses ({count}) | EIT 短暂停顿（{count}） | Khoảng ngừng EIT ngắn ({count}) |
+| `analysis_reason_neonatal_eit_weak_cycles` | После обычных циклов в ослабленном сигнале сохраняются слабые колебания. Для подтипа нужны данные о потоке и усилии. | Weak oscillations persist in the reduced signal after normal cycles. Subtyping requires airflow and effort data. | 正常周期之后，减弱的信号仍有弱波动。判定亚型需要气流与呼吸努力数据。 | Sau các chu kỳ thông thường, tín hiệu giảm vẫn có dao động yếu. Cần dữ liệu luồng khí và nỗ lực hô hấp để xác định thể. |
+| `analysis_reason_neonatal_eit_pause_then_weak_cycles` | За ровным участком ЭИТ следуют слабые циклы. Для подтипа нужны данные о потоке и усилии. | Weak cycles follow a flat EIT segment. Subtyping requires airflow and effort data. | EIT 平坦段之后出现弱周期。判定亚型需要气流与呼吸努力数据。 | Đoạn EIT phẳng tiếp theo là các chu kỳ yếu. Cần dữ liệu luồng khí và nỗ lực hô hấp để xác định thể. |
 | `analysis_bt_apneustic` | Апнейстическое | Apneustic | 长吸气式 | Thở ngưng mạnh |
 | `analysis_bt_biot` | Биота | Biot's | 比奥式 | Thở Biot |
 | `analysis_bt_bradypnea` | Брадипноэ | Bradypnea | 呼吸缓慢 | Thở chậm |
 | `analysis_bt_cheyne` | Чейна-Стокса | Cheyne-Stokes | 陈-施式 | Cheyne-Stokes |
 | `analysis_bt_dyspnea` | Диспноэ | Dyspnea | 呼吸困难 | Khó thở |
+| `analysis_neonatal_dyspnea_candidate` | Возможное диспноэ | Possible dyspnea | 疑似呼吸困难 | Nghi khó thở |
+| `analysis_reason_neonatal_dyspnea_candidate` | Выдох удлинён относительно вдоха в большинстве циклов ЭИТ. | Expiration is prolonged relative to inspiration in most EIT cycles. | 多数 EIT 周期的呼气相相对于吸气相延长。 | Thì thở ra dài hơn thì hít vào trong phần lớn chu kỳ EIT. |
+| `analysis_neonatal_retraction_candidate` | Возможные ретракции | Possible retractive breathing | 疑似回缩性呼吸 | Nghi thở có co rút |
+| `analysis_reason_neonatal_retraction_candidate` | У большинства циклов ЭИТ узкая вершина, характерная для синтетического шаблона дыхания с ретракцией. | Most EIT cycles have a narrow peak consistent with the synthetic retractive breathing pattern. | 多数 EIT 周期的窄峰与模拟的回缩性呼吸模式一致。 | Phần lớn chu kỳ EIT có đỉnh hẹp giống mẫu mô phỏng thở có co rút. |
 | `analysis_bt_eupnea` | Эупноэ | Eupnea | 正常呼吸 | Thở bình thường |
 | `analysis_bt_gasping` | Гаспинг | Gasping | 喘息 | Thở hổn hển |
 | `analysis_bt_periodic` | Периодическое дыхание | Periodic breathing | 周期性呼吸 | Thở tuần hoàn |
@@ -306,7 +316,65 @@
 | `rep_indicators_section` | ПОКАЗАТЕЛИ ВЕНТИЛЯЦИИ | VENTILATION INDICATORS | 通气指标 | CHỈ SỐ THÔNG KHÍ |
 | `rep_new_btn` | + Новый отчёт | + New report | + 新报告 | + Báo cáo mới |
 | `rep_patient` | Пациент | Patient | 患者 | Bệnh nhân |
-| `rep_period` | Период | Period | 时间段 | Khoảng thời gian |
+| `rep_study_id` | ID исследования | Study ID | 检查 ID | Mã nghiên cứu |
+| `rep_metrics` | Показатели | Metrics | 指标 | Chỉ số |
+| `rep_metric` | Показатель | Metric | 指标 | Chỉ số |
+| `rep_value` | Значение | Value | 值 | Giá trị |
+| `rep_unit` | Единица измерения | Unit | 单位 | Đơn vị |
+| `rep_global_aeration` | Глобальная аэрация | Global aeration | 全肺充气 | Mức độ chứa khí toàn phổi |
+| `rep_roi` | Область интереса {number} | Region of interest {number} | 感兴趣区域 {number} | Vùng quan tâm {number} |
+| `rep_breathing_type` | Тип дыхания | Breathing type | 呼吸类型 | Kiểu thở |
+| `rep_trends` | Тренды | Trends | 趋势 | Xu hướng |
+| `rep_intervals` | Число интервалов | Interval count | 间隔数 | Số khoảng thời gian |
+| `rep_quality` | Качество данных | Data quality | 数据质量 | Chất lượng dữ liệu |
+| `rep_quality_valid` | В норме | Valid | 正常 | Hợp lệ |
+| `rep_quality_degraded` | Сниженное | Degraded | 较低 | Suy giảm |
+| `rep_quality_stale` | Без обновления | Stale | 未更新 | Chưa cập nhật |
+| `rep_quality_unavailable` | Недоступно | Unavailable | 不可用 | Không khả dụng |
+| `rep_events` | События | Events | 事件 | Sự kiện |
+| `rep_event_time` | Время (UTC) | Time (UTC) | 时间（UTC） | Thời gian (UTC) |
+| `rep_event_type` | Тип | Type | 类型 | Loại |
+| `rep_event_description` | Описание | Description | 描述 | Mô tả |
+| `rep_event_system` | Системное событие | System event | 系统事件 | Sự kiện hệ thống |
+| `rep_event_alarm` | Тревога | Alarm | 报警 | Cảnh báo |
+| `rep_event_operator` | Оператор | Operator | 操作员 | Thao tác viên |
+| `rep_no_events` | Нет зарегистрированных событий | No recorded events | 无记录事件 | Không có sự kiện đã ghi nhận |
+| `rep_page` | Страница | Page | 页 | Trang |
+| `rep_software_prototype` | Прототип ЭИТ | EIT prototype | EIT 原型 | Nguyên mẫu EIT |
+| `rep_medical_record` | Номер медкарты | Medical record number | 病历号 | Số hồ sơ bệnh án |
+| `rep_study_status` | Статус исследования | Study status | 检查状态 | Trạng thái nghiên cứu |
+| `rep_source` | Источник данных | Data source | 数据来源 | Nguồn dữ liệu |
+| `rep_test_data` | Тестовый режим | Test mode | 测试模式 | Chế độ thử nghiệm |
+| `rep_session_duration` | Длительность исследования | Study duration | 检查时长 | Thời lượng nghiên cứu |
+| `rep_active_duration` | Время без пауз | Time excluding pauses | 扣除暂停后的时长 | Thời gian không tính lúc tạm dừng |
+| `rep_period_duration` | Длительность периода отчёта | Report period duration | 报告时段长度 | Thời lượng kỳ báo cáo |
+| `rep_average` | Среднее | Mean | 平均值 | Trung bình |
+| `rep_min` | Минимум | Minimum | 最小值 | Tối thiểu |
+| `rep_max` | Максимум | Maximum | 最大值 | Tối đa |
+| `rep_stats_basis` | Сводка по интервалам, целиком входящим в период отчёта. Для каждого показателя учтены доступные значения из интервалов с нормальным качеством. | The summary covers intervals fully inside the report period. Each metric uses available values from intervals marked valid. | 汇总仅包含完全位于报告时段内的间隔。各项指标均使用质量标记为正常的间隔中的可用值。 | Bản tổng hợp dùng các khoảng nằm trọn trong kỳ báo cáo. Mỗi chỉ số dùng các giá trị có sẵn từ những khoảng có chất lượng hợp lệ. |
+| `rep_global_signal` | Глобальный сигнал ЭИТ | Global EIT signal | 全局 EIT 信号 | Tín hiệu EIT toàn phổi |
+| `rep_metric_eeli` | EELI | EELI | EELI | EELI |
+| `rep_metric_tvi` | TVi | TVi | TVi | TVi |
+| `rep_regions` | Области интереса | Regions of interest | 感兴趣区域 | Các vùng quan tâm |
+| `rep_right_distribution` | Доля правого лёгкого | Right lung share | 右肺占比 | Tỷ lệ phổi phải |
+| `rep_left_distribution` | Доля левого лёгкого | Left lung share | 左肺占比 | Tỷ lệ phổi trái |
+| `rep_trend_charts` | Графики трендов | Trend charts | 趋势图 | Biểu đồ xu hướng |
+| `rep_chart_period` | Данные на графиках с {start} по {end}. | Chart data from {start} to {end}. | 图表数据时段为 {start} 至 {end}。 | Dữ liệu trên biểu đồ từ {start} đến {end}. |
+| `rep_chart_basis` | Столбцы показывают значения интервалов с нормальным качеством. Ширина столбца соответствует длительности интервала. | Bars show the values of intervals with valid data. Each bar spans its interval. | 柱形表示质量正常的间隔数值，柱宽对应间隔时长。 | Các cột biểu thị giá trị của những khoảng hợp lệ. Chiều rộng mỗi cột tương ứng với thời lượng của khoảng đó. |
+| `rep_no_chart_data` | Нет доступных значений для графиков. | No values available to plot. | 没有可用于绘图的数值。 | Không có giá trị để vẽ biểu đồ. |
+| `rep_trend_table` | Таблица трендов | Trend table | 趋势表 | Bảng xu hướng |
+| `rep_no_intervals` | Нет полных сохранённых интервалов за выбранный период. | There are no complete stored intervals in the selected period. | 所选时段内没有完整的已保存间隔。 | Không có khoảng đã lưu nào nằm trọn trong thời gian đã chọn. |
+| `rep_elapsed` | Время от начала периода | Elapsed time in report period | 报告时段内的经过时间 | Thời gian từ đầu kỳ báo cáo |
+| `rep_valid_total` | В норме / всего | Valid / total | 正常 / 总数 | Hợp lệ / tổng số |
+| `rep_trend_table_single` | Одна строка на сохранённый интервал. Значения отображаются для интервалов с нормальным качеством. | One row per stored interval. Values are shown for intervals marked valid. | 每行对应一个已保存间隔。仅显示质量标记为正常的间隔的数值。 | Mỗi hàng tương ứng với một khoảng đã lưu. Chỉ hiển thị giá trị của những khoảng hợp lệ. |
+| `rep_trend_table_grouped` | Соседние интервалы объединены в строки. В каждой строке показаны средние по значениям нормального качества. | Adjacent intervals are grouped into rows. Each row shows mean values from intervals marked valid. | 相邻间隔合并在同一行。每行显示质量标记为正常的间隔的平均值。 | Các khoảng liền kề được nhóm thành từng hàng. Mỗi hàng hiển thị giá trị trung bình của các khoảng hợp lệ. |
+| `rep_minutes` | мин | min | 分 | phút |
+| `rep_seconds` | с | s | 秒 | giây |
+| `rep_hours` | ч | h | 时 | giờ |
+| `rep_days` | д | d | 天 | ngày |
+| `sys_element_reports_trend_charts` | Графики в новых отчётах | Charts in new reports | 在新报告中显示趋势图 | Biểu đồ trong báo cáo mới |
+| `sys_element_reports_trend_table` | Таблица трендов в новых отчётах | Trend table in new reports | 在新报告中显示趋势表 | Bảng xu hướng trong báo cáo mới |
+| `rep_period` | Период (UTC) | Period (UTC) | 时间段（UTC） | Khoảng thời gian (UTC) |
 | `rep_period_from` | С | From | 从 | Từ |
 | `rep_period_to` | По | To | 至 | Đến |
 | `rep_preview_empty` | Выберите отчёт из списка или сформируйте новый | Select a report from the list or create a new one | 从列表中选择报告 或创建新报告 | Chọn báo cáo từ danh sách hoặc tạo báo cáo mới |
@@ -362,6 +430,7 @@
 | `sys_element_main_mvi` | Отображать MVi | Show MVi | 显示 MVi | Hiển thị MVi |
 | `sys_element_main_breathing_type` | Тип дыхания в верхней панели | Breathing type in status bar | 状态栏中的呼吸类型 | Loại thở trên thanh trạng thái |
 | `sys_element_main_alarm` | Индикатор тревоги в верхней панели | Status bar alarm indicator | 状态栏警报指示 | Chỉ báo cảnh báo trên thanh trạng thái |
+| `sys_element_main_live_mode_icon` | Пиктограмма младенца в верхней панели | Newborn pictogram in the status bar | 状态栏中的新生儿图标 | Biểu tượng trẻ sơ sinh trên thanh trạng thái |
 | `sys_element_eit_settings_duration_limit` | Настройка порога длительности ЭИТ | EIT time limit setting | EIT 时限设置 | Cài đặt giới hạn thời gian EIT |
 | `sys_element_eit_settings_electrode_usage_limit` | Настройка порога времени использования ЭС | Electrode system usage limit setting | 电极系统使用时限设置 | Cài đặt giới hạn sử dụng hệ điện cực |
 | `sys_engineering_graph_period` | Период отображения данных на графиках: | Data display period on charts: | 图表数据的显示时段： | Khoảng thời gian hiển thị dữ liệu trên biểu đồ: |
@@ -611,7 +680,7 @@
 | Тренды | Тренды | Trends | 趋势 | Xu hướng | `screen_trends` |
 | Дыхательный цикл | Дыхательный цикл | Breathing cycle | 呼吸周期 | Chu kỳ thở | `lung_breath_cycle` |
 | Визуализация дыхательного цикла | динамической визуализации дыхательного цикла | breathing cycle dynamic visualisation | 呼吸周期动态可视化 | hình ảnh động của chu kỳ thở | `eit_viz_color_label` |
-| Частота дыхания | вд/мин | br/min | 次/分 | lần/phút | `wave_rr_unit` |
+| ЧД | вд/мин | br/min | 次/分 | lần/phút | `wave_rr_unit` |
 | Тип дыхания | тип дыхания | breathing type | 呼吸类型 | loại thở | `analysis_current_type` |
 | Патологическое дыхание | Тип патологического дыхания | Pathological Breathing Type | 病理呼吸类型 | Loại thở bệnh lý | `analysis_tab_pathology` |
 | Эупноэ | Эупноэ | Eupnea | 正常呼吸 | Thở bình thường | `analysis_bt_eupnea` |

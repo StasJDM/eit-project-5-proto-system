@@ -11,6 +11,7 @@ from .application import (
     StudyLifecycleService, StudyPlaybackService, StudyRecordingService,
     TrendService, StudyExportService, MedicalReportService, SpectralBreathingClassifier,
 )
+from .application.neonatal_breathing import NeonatalBreathingClassifier
 from .config import AppConfig
 from .data_sources import DataSource, JSONMeasurementDataSource, create_data_source
 from .domain import AcquisitionSettings
@@ -173,6 +174,7 @@ class ApplicationContainer:
         breathing_classifiers = {
             "model": BreathClfClassifier(resolved.breath_model_path),
             "spectral": SpectralBreathingClassifier(),
+            "neonatal": NeonatalBreathingClassifier(),
         }
         breathing_classification = BreathingClassificationService(
             breathing_classifiers[
@@ -187,7 +189,9 @@ class ApplicationContainer:
             )
         )
         export_service = StudyExportService(repositories, recording_store)
-        report_service = MedicalReportService(repositories, resolved.export_dir / "reports")
+        report_service = MedicalReportService(
+            repositories, resolved.export_dir / "reports", engineering_settings=engineering_settings,
+        )
         return cls(
             config=resolved,
             event_bus=event_bus,

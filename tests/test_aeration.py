@@ -1,5 +1,6 @@
+from dataclasses import replace
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
@@ -216,6 +217,22 @@ class AerationCalculationTest(unittest.TestCase):
         self.assertEqual(processor.quality, DataQuality.VALID)
         self.assertIsNone(processor.quality_reason)
         self.assertEqual(processor.waveforms(60.0)["global"].size, 31)
+
+    def test_contiguous_breathing_curve_excludes_gaps_and_invalid_source_frames(self):
+        processor = AerationProcessor(AerationAlgorithmParameters(smoothing_samples=3))
+        for sequence in (0, 1, 2, 4, 5, 6, 7):
+            processor.process(replace(
+                frame(sequence, float(sequence)),
+                timestamp_utc=NOW + timedelta(seconds=sequence / 25),
+            ))
+        self.assertEqual(processor.global_waveform(60.0).size, 7)
+        self.assertEqual(processor.global_waveform(60.0, contiguous=True).size, 2)
+
+        processor.process(frame(8, 8.0), source_quality=DataQuality.DEGRADED)
+        self.assertEqual(processor.global_waveform(60.0, contiguous=True).size, 0)
+        for sequence in (9, 10, 11):
+            processor.process(frame(sequence, float(sequence)))
+        self.assertEqual(processor.global_waveform(60.0, contiguous=True).size, 1)
 
     def test_spatial_map_is_reduced_to_synchronized_global_and_eight_rois(self):
         processor = AerationProcessor(capacity=10)

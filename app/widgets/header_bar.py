@@ -4,14 +4,17 @@ Supports runtime language switching via i18n.language_changed.
 """
 
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QPushButton, QFrame, QSizePolicy
-from PySide6.QtCore import Qt, QTimer, QDateTime
+from PySide6.QtCore import Qt, QTimer, QDateTime, QRectF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from ..application.breathing_classification import BreathingClass, BreathingClassificationResult
+from ..application.neonatal_breathing import NEONATAL_ALGORITHM_VERSION
 from ..styles import C, FONT_HEADER, FONT_SMALL, FONT_VALUE
 from ..i18n import t, i18n
-from ..ui_text import breathing_type_text
+from ..ui_text import breathing_result_text, breathing_type_text
 
 _HDR_STATUS_MIN_H = 36
 _ALARM_BLINK_INTERVAL_MS = 500
+_LIVE_MODE_COLOR = "#40c4ff"
 
 
 def _sep(parent=None):
@@ -19,6 +22,32 @@ def _sep(parent=None):
     f.setFrameShape(QFrame.VLine)
     f.setStyleSheet(f"color: {C['border']}; min-width: 1px; max-width: 1px;")
     return f
+
+
+def _newborn_pictogram() -> QPixmap:
+    pixmap = QPixmap(56, 56)
+    pixmap.setDevicePixelRatio(2)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(QColor(_LIVE_MODE_COLOR), 1.8)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    painter.setPen(pen)
+    painter.drawEllipse(QRectF(9.5, 2.5, 9, 9))
+
+    swaddle = QPainterPath()
+    swaddle.moveTo(9, 11)
+    swaddle.cubicTo(5, 13, 6, 19, 9, 23)
+    swaddle.cubicTo(11.5, 26.5, 16.5, 26.5, 19, 23)
+    swaddle.cubicTo(22, 19, 23, 13, 19, 11)
+    swaddle.moveTo(7, 14)
+    swaddle.quadTo(13, 15, 20, 21)
+    swaddle.moveTo(21, 14)
+    swaddle.quadTo(17, 15.5, 14, 17)
+    painter.drawPath(swaddle)
+    painter.end()
+    return pixmap
 
 
 class HeaderBar(QWidget):
@@ -45,17 +74,19 @@ class HeaderBar(QWidget):
 
         layout.addWidget(_sep())
 
-        self._patient_mode = "child"
-
         # ── Mode indicator ───────────────────────────────────────────────────
-        self.lbl_mode = QLabel(t("hdr_live"))
+        self.lbl_mode = QLabel()
         self._playback_mode = False
-        self.lbl_mode.setFixedSize(62, 34)
+        self._live_mode_icon = _newborn_pictogram()
+        self._live_mode_icon_visible = True
+        self.lbl_mode.setMinimumSize(62, 34)
+        self.lbl_mode.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.lbl_mode.setAlignment(Qt.AlignCenter)
-        self._set_mode_style(False)
         layout.addWidget(self.lbl_mode)
 
-        layout.addWidget(_sep())
+        self._mode_separator = _sep()
+        layout.addWidget(self._mode_separator)
+        self._render_mode_indicator()
 
         # ── Breathing type display ───────────────────────────────────────────
         self._breathing_result: BreathingClassificationResult | None = None
@@ -128,17 +159,30 @@ class HeaderBar(QWidget):
         self.btn_menu.setToolTip(t("hdr_menu_tooltip"))
         self._render_alarm_text()
         self._render_breath_type()
-        self.lbl_mode.setText(
-            t("hdr_playback") if self._playback_mode else t("hdr_live")
-        )
+        self._render_mode_indicator()
 
     def set_playback_mode(self, active: bool) -> None:
         self._playback_mode = active
-        self.lbl_mode.setText(t("hdr_playback") if active else t("hdr_live"))
-        self._set_mode_style(active)
+        self._render_mode_indicator()
 
-    def _set_mode_style(self, playback: bool) -> None:
-        color = C['warn'] if playback else "#40c4ff"
+    def set_live_mode_icon_visible(self, visible: bool) -> None:
+        self._live_mode_icon_visible = visible
+        self._sync_mode_visibility()
+
+    def _sync_mode_visibility(self) -> None:
+        visible = self._playback_mode or self._live_mode_icon_visible
+        self.lbl_mode.setVisible(visible)
+        self._mode_separator.setVisible(visible)
+
+    def _render_mode_indicator(self) -> None:
+        playback = self._playback_mode
+        label = t("hdr_playback" if playback else "hdr_live")
+        if playback:
+            self.lbl_mode.setText(label)
+        else:
+            self.lbl_mode.setPixmap(self._live_mode_icon)
+        self.lbl_mode.setAccessibleName(label)
+        color = C['warn'] if playback else _LIVE_MODE_COLOR
         background = "#3a2200" if playback else "#0d3a7a"
         self.lbl_mode.setStyleSheet(f"""
             background-color: {background};
@@ -147,7 +191,9 @@ class HeaderBar(QWidget):
             border-radius: 4px;
             font-size: {FONT_SMALL}px;
             font-weight: bold;
+            padding: 0 6px;
         """)
+        self._sync_mode_visibility()
 
     def set_alarm(self, active: bool, text: str = "", *, text_keys: tuple[str, ...] = ()) -> None:
         self._alarm_active = active
@@ -222,17 +268,16 @@ class HeaderBar(QWidget):
         return (
             not self._identifying_breathing_type
             and self._breathing_result is not None
+            and self._breathing_result.algorithm_version != NEONATAL_ALGORITHM_VERSION
             and self._breathing_result.breathing_class not in {
                 BreathingClass.UNDETERMINED, BreathingClass.EUPNEA,
             }
         )
 
     def _render_breath_type(self) -> None:
-        result = self._breathing_result
-        breathing_class = result.breathing_class if result else BreathingClass.UNDETERMINED
         text = (
             t("hdr_breath_identifying") if self._identifying_breathing_type
-            else breathing_type_text(breathing_class)
+            else breathing_result_text(self._breathing_result)
         )
         if self.lbl_breath_type.text() != text:
             self.lbl_breath_type.setText(text)

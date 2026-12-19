@@ -49,6 +49,7 @@ class AppConfig:
     log_max_bytes: int = 2_000_000
     log_backup_count: int = 5
     diagnostics: tuple[str, ...] = ()
+    show_engineering_menu: bool = True
 
     @property
     def simulated(self) -> bool:
@@ -173,6 +174,13 @@ class AppConfig:
             allow_zero=True,
         )
 
+        raw_engineering_menu = values.get("EIT_SHOW_ENGINEERING_MENU", "1")
+        engineering_menu = raw_engineering_menu.strip().lower()
+        if engineering_menu not in {"0", "1", "false", "true"}:
+            diagnostics.append(
+                f"Invalid EIT_SHOW_ENGINEERING_MENU={raw_engineering_menu!r}; using 1"
+            )
+
         return cls(
             data_mode=data_mode,
             simulation_seed=simulation_seed,
@@ -192,6 +200,7 @@ class AppConfig:
             log_max_bytes=log_max_bytes,
             log_backup_count=log_backup_count,
             diagnostics=tuple(diagnostics),
+            show_engineering_menu=engineering_menu not in {"0", "false"},
         )
 
 

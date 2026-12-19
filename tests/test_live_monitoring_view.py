@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -341,7 +341,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
         finally:
             screen.close()
 
-    def test_reconstruction_widget_paints_every_map_element_with_native_qt(self):
+    def test_reconstruction_widget_paints_lung_cells_in_delta_mode(self):
         reconstruction = tuple(
             tuple(float(row * 64 + column) for column in range(64))
             for row in range(64)
@@ -368,8 +368,8 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.assertEqual(widget.display_mode, "delta")
             self.assertTrue(widget.patient_left_is_screen_left)
             self.assertEqual(widget.delta_color_limit, fixed_limit)
-            self.assertGreater(widget.rendered_element_count, 64 * 64 // 2)
-            self.assertLess(widget.rendered_element_count, 64 * 64)
+            delta_count = widget.rendered_element_count
+            self.assertGreater(delta_count, 0)
             self.assertEqual(
                 widget.roi_grid_labels,
                 (
@@ -382,8 +382,57 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.assertFalse(image.isNull())
             QTest.mouseClick(widget, Qt.LeftButton)
             self.assertEqual(widget.display_mode, "absolute")
+            widget.render(image)
+            self.assertGreater(widget.rendered_element_count, 64 * 64 // 2)
+            self.assertLess(delta_count, widget.rendered_element_count)
             QTest.mouseClick(widget, Qt.LeftButton)
             self.assertEqual(widget.display_mode, "delta")
+        finally:
+            widget.close()
+
+    def test_reconstruction_delta_fill_follows_active_lung_contours(self):
+        widget = LungVizWidget()
+        widget.resize(600, 440)
+        profile = geometry_profile("adult_ellipse")
+
+        def render_pixels(value):
+            # A single cell covers the section, so only contour clipping can
+            # keep its color from reaching the gaps outside the lungs.
+            widget.update_state(0.5, (12.5,) * 8, ((value,),))
+            draw_map = widget._draw_map
+
+            def capture_rect(painter, map_rect):
+                nonlocal rect
+                rect = map_rect
+                draw_map(painter, map_rect)
+
+            rect = QRectF()
+            with patch.object(widget, "_draw_map", new=capture_rect):
+                image = widget.grab().toImage()
+            self.assertFalse(rect.isEmpty())
+            scale = image.devicePixelRatio()
+            y = round((rect.top() + rect.height() * 0.37) * scale)
+            return tuple(
+                image.pixel(round((rect.left() + rect.width() * x) * scale), y)
+                for x in (0.23, 0.36, 0.49, 0.64, 0.77)
+            )
+
+        try:
+            self.assertEqual(
+                tuple(a != b for a, b in zip(render_pixels(1.0), render_pixels(-1.0))),
+                (False, True, False, True, False),
+            )
+            left_factors = profile.lung_radius_factors("left")
+            widget.set_section_profile(profile.with_lung_contour(
+                "left", tuple(factor * 0.5 for factor in left_factors),
+            ))
+            self.assertEqual(
+                tuple(a != b for a, b in zip(render_pixels(1.0), render_pixels(-1.0))),
+                (False, False, False, True, False),
+            )
+            widget.set_section_profile(profile.with_lungs_enabled(False))
+            self.assertEqual(render_pixels(1.0), render_pixels(-1.0))
+            self.assertEqual(widget.rendered_element_count, 0)
         finally:
             widget.close()
 

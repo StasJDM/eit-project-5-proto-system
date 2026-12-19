@@ -122,6 +122,10 @@ class BreathingClassificationService:
         return self._selection[2]
 
     @property
+    def requires_contiguous_signal(self) -> bool:
+        return bool(getattr(self._selection[0], "requires_contiguous_signal", False))
+
+    @property
     def manual_assessment(self) -> ManualBreathingAssessment | None:
         return self._manual
 

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from functools import partial
 import hashlib
 import json
 import os
@@ -14,11 +16,21 @@ import tempfile
 from typing import Any
 from uuid import UUID
 
-from ..domain import Report, ReportStatus, serialize_model
+from PySide6.QtCore import QLocale
+
+from ..domain import Report, ReportStatus, deserialize_model, serialize_model
+from ..i18n import LANGUAGES, STRINGS, t
 from ..storage import RepositoryBundle
+from ..ui_text import format_display_number
+from .engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES, EngineeringSettingsService
+from .report_trends import (
+    SUMMARY_METRICS, TREND_METRICS, report_intervals, trend_chart_png, trend_table_groups, valid_values,
+)
+from .studies import DEFAULT_OPERATOR_NAME
 
 
-REPORT_TEMPLATE_VERSION = "eit-medical-report-1.0.0"
+REPORT_TEMPLATE_VERSION = "eit-medical-report-1.1.0"
+PDF_TEMPLATE_VERSION = "6"
 
 
 class ReportError(RuntimeError):
@@ -26,9 +38,19 @@ class ReportError(RuntimeError):
 
 
 class MedicalReportService:
-    def __init__(self, repositories: RepositoryBundle, output_dir: Path | str = "exports/reports") -> None:
+    def __init__(
+        self, repositories: RepositoryBundle, output_dir: Path | str = "exports/reports",
+        *, engineering_settings: EngineeringSettingsService | None = None,
+    ) -> None:
         self._repositories = repositories
         self.output_dir = Path(output_dir)
+        self._engineering_settings = engineering_settings
+
+    @property
+    def display_decimal_places(self) -> int:
+        if self._engineering_settings is None:
+            return DEFAULT_DISPLAY_DECIMAL_PLACES
+        return self._engineering_settings.current.display_decimal_places
 
     def list_reports(self):
         return tuple(self._repositories.reports.list_all())
@@ -45,6 +67,8 @@ class MedicalReportService:
         title: str,
         language: str = "ru",
         created_at_utc: datetime | None = None,
+        include_trend_charts: bool = True,
+        include_trend_table: bool = True,
     ) -> Report:
         start = _utc(period_start_utc, "period_start_utc")
         end = _utc(period_end_utc, "period_end_utc")
@@ -63,7 +87,10 @@ class MedicalReportService:
             session_end = session.ended_at_utc or study.updated_at_utc
             if end < session.started_at_utc or start > session_end:
                 raise ReportError("report period does not overlap the study session")
-        trends = tuple(self._repositories.trends.list_range(study_id, start, end, aggregation_kind="interval"))
+        trends = tuple(
+            item for item in self._repositories.trends.list_range(study_id, start, end, aggregation_kind="interval")
+            if start <= item.interval_start_utc and item.interval_end_utc <= end
+        )
         cycles = tuple(self._repositories.trends.list_range(study_id, start, end, aggregation_kind="breath_cycle"))
         events = tuple(self._repositories.events.search(study_id, start_utc=start, end_utc=end))
         now = _utc(created_at_utc or datetime.now(timezone.utc), "created_at_utc")
@@ -78,6 +105,8 @@ class MedicalReportService:
             "session": serialize_model(session) if session else None,
             "period_start_utc": start.isoformat(),
             "period_end_utc": end.isoformat(),
+            "include_trend_charts": include_trend_charts,
+            "include_trend_table": include_trend_table,
             "summary": _summary(trends),
             "breathing": {
                 "type": "undetermined",
@@ -114,76 +143,83 @@ class MedicalReportService:
         *,
         format_number: Callable[[float | None], str] | None = None,
     ) -> str:
-        display = format_number or _display
         snapshot = self.snapshot(report)
-        patient = snapshot["patient"]
-        summary = snapshot["summary"]
-        full_name = " ".join(filter(None, (
-            patient.get("family_name"), patient.get("given_name"), patient.get("middle_name")
-        ))) or patient.get("external_id") or "—"
+        language = _report_language(snapshot)
+        tr = partial(t, language=language)
+        if format_number is None:
+            format_number = partial(format_display_number, decimal_places=self.display_decimal_places)
+        intervals = report_intervals(snapshot)
         lines = [
             snapshot["title"],
-            f"Пациент: {full_name}",
-            f"ID исследования: {snapshot['study']['id']}",
-            f"Период: {snapshot['period_start_utc']} — {snapshot['period_end_utc']}",
+            *(f"{label}: {value}" for label, value in _report_details(snapshot, language)),
             "",
-            "Показатели:",
-            f"RR: {display(summary.get('respiratory_rate_bpm_mean'))} вд/мин",
-            f"Глобальная аэрация: {display(summary.get('global_value_mean'))} а.е.",
-            f"R/L: {display(summary.get('right_left_ratio'))}",
-            f"Тип дыхания: {snapshot['breathing']['type']}",
-            "ROI: " + ", ".join(display(value) for value in summary.get("roi_means", [])),
-            "",
-            "События:",
+            f"{tr('rep_metrics')}:",
+            tr("rep_stats_basis"),
         ]
-        if snapshot["events"]:
-            lines.extend(
-                f"{event['occurred_at_utc']} [{event['event_type']}] {event['text']} ({event['author']})"
-                for event in snapshot["events"]
-            )
-        else:
-            lines.append("Нет зарегистрированных событий")
+        metrics = _report_metrics(intervals, language, format_number)
+        regions = _report_regions(intervals, language, format_number)
+        for label, unit, average, low, high, count in (*metrics, *regions):
+            line = f"{label}: {average} {unit}".rstrip()
+            if count:
+                line += f" ({tr('rep_min')}: {low}, {tr('rep_max')}: {high})"
+            lines.append(line)
+        lines += [
+            f"{tr('rep_breathing_type')}: {_breathing_label(snapshot, language)}",
+            "",
+            f"{tr('rep_trends')}: {tr('rep_intervals')}: {len(intervals)}",
+            f"{tr('rep_quality')}: {_report_quality(intervals, language)}",
+            "",
+            f"{tr('rep_events')}:",
+        ]
+        for date, event_type, description in _report_events(snapshot, language):
+            lines.append(f"{date} [{event_type}] {description}")
+        if not snapshot["events"]:
+            lines.append(tr("rep_no_events"))
         return "\n".join(lines)
 
-    def render_html(self, report: Report | UUID) -> str:
+    def render_html(self, report: Report | UUID, *, decimal_places: int | None = None) -> str:
         snapshot = self.snapshot(report)
-        language = snapshot.get("language", "ru")
-        labels = _REPORT_LABELS.get(language, _REPORT_LABELS["ru"])
-        patient = snapshot["patient"]
-        summary = snapshot["summary"]
-        name = " ".join(filter(None, (
-            patient.get("family_name"), patient.get("given_name"), patient.get("middle_name")
-        ))) or patient.get("external_id") or "—"
-        roi_rows = "".join(
-            f"<tr><td>ROI {index}</td><td>{_display(value)}</td><td>a.u.</td></tr>"
-            for index, value in enumerate(summary.get("roi_means", []), 1)
+        language = _report_language(snapshot)
+        tr = partial(t, language=language)
+        precision = self.display_decimal_places if decimal_places is None else decimal_places
+        format_number = partial(format_display_number, decimal_places=precision)
+        intervals = report_intervals(snapshot)
+        details = "".join(
+            f"<tr><th>{_html(label)}</th><td>{_html(value)}</td></tr>"
+            for label, value in _report_details(snapshot, language)
+        )
+        metrics = _report_metrics(intervals, language, format_number)
+        regions = list(_report_regions(intervals, language, format_number))
+        region_section = (
+            f"<h2>{tr('rep_regions')}</h2>{_stats_table(regions, language)}" if regions else ""
         )
         event_rows = "".join(
-            "<tr><td>{}</td><td>{}</td><td>{}</td></tr>".format(
-                _html(event["occurred_at_utc"]), _html(event["event_type"]), _html(event["text"])
-            )
-            for event in snapshot["events"]
-        ) or f'<tr><td colspan="3">{labels["no_events"]}</td></tr>'
-        return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+            f"<tr><td>{_html(date)}</td><td>{_html(event_type)}</td><td>{_html(description)}</td></tr>"
+            for date, event_type, description in _report_events(snapshot, language)
+        ) or f'<tr><td colspan="3">{tr("rep_no_events")}</td></tr>'
+        chart_section = _report_chart_section(snapshot, intervals, language, precision)
+        trend_table = _report_trend_table(snapshot, intervals, language, format_number)
+        return f"""<!doctype html><html lang="{language}"><head><meta charset="utf-8"><style>
 body {{ font-family: Arial, sans-serif; font-size: 10pt; color:#162235; }}
 h1 {{ color:#123f70; font-size:18pt; margin:0 0 12px 0; }}
-h2 {{ color:#123f70; font-size:12pt; margin:16px 0 6px 0; }}
+h2 {{ color:#123f70; font-size:12pt; margin:13px 0 5px 0; }}
 table {{ border-collapse:collapse; width:100%; margin:4px 0 10px 0; }}
-th,td {{ border:1px solid #b8c2cc; padding:5px; vertical-align:top; }}
-th {{ background:#eaf1f8; text-align:left; }} .muted {{ color:#5f6b78; }}
+th,td {{ border:1px solid #b8c2cc; padding:3px; vertical-align:top; }}
+th {{ background:#eaf1f8; text-align:left; }}
 </style></head><body>
 <h1>{_html(snapshot['title'])}</h1>
-<table><tr><th>{labels['patient']}</th><td>{_html(name)}</td></tr>
-<tr><th>{labels['study_id']}</th><td>{_html(snapshot['study']['id'])}</td></tr>
-<tr><th>{labels['period']}</th><td>{_html(snapshot['period_start_utc'])}<br>{_html(snapshot['period_end_utc'])}</td></tr></table>
-<h2>{labels['metrics']}</h2><table><tr><th>{labels['metric']}</th><th>{labels['value']}</th><th>{labels['unit']}</th></tr>
-<tr><td>RR</td><td>{_display(summary.get('respiratory_rate_bpm_mean'))}</td><td>bpm</td></tr>
-<tr><td>Global aeration</td><td>{_display(summary.get('global_value_mean'))}</td><td>a.u.</td></tr>
-<tr><td>R/L</td><td>{_display(summary.get('right_left_ratio'))}</td><td></td></tr>
-<tr><td>{labels['breathing']}</td><td>{_html(snapshot['breathing']['type'])}</td><td></td></tr>{roi_rows}</table>
-<h2>{labels['trends']}</h2><p>{labels['intervals']}: {summary.get('interval_count', 0)}. 
-{labels['quality']}: {_html(json.dumps(summary.get('quality_counts', {}), ensure_ascii=False))}</p>
-<h2>{labels['events']}</h2><table><tr><th>UTC</th><th>{labels['type']}</th><th>{labels['description']}</th></tr>{event_rows}</table>
+<table width="100%">{details}</table>
+<h2>{tr('rep_metrics')}</h2><p>{tr('rep_stats_basis')}</p>
+{_stats_table(metrics, language)}
+<p>{tr('rep_breathing_type')}: {_html(_breathing_label(snapshot, language))}<br>
+{tr('rep_quality')}: {_html(_report_quality(intervals, language))}</p>
+{chart_section}
+<table width="100%"><thead><tr><th colspan="3" style="border:0;background-color:white">
+<h2>{tr('rep_events')}</h2></th></tr>
+{_table_row((tr('rep_event_time'), tr('rep_event_type'), tr('rep_event_description')), header=True)}
+</thead>{event_rows}</table>
+{trend_table}
+{region_section}
 </body></html>"""
 
     def generate_pdf(
@@ -191,11 +227,14 @@ th {{ background:#eaf1f8; text-align:left; }} .muted {{ color:#5f6b78; }}
         report: Report | UUID,
         destination: Path | str | None = None,
         *,
-        software_version: str = "EIT prototype",
+        software_version: str | None = None,
     ) -> Report:
         value = self._repositories.reports.get(report) if isinstance(report, UUID) else report
         if value is None:
             raise ReportError("report not found")
+        snapshot = self.snapshot(value)
+        language = _report_language(snapshot)
+        decimal_places = self.display_decimal_places
         target = Path(destination) if destination is not None else self.output_dir / f"report_{value.id}.pdf"
         target.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary_name = tempfile.mkstemp(prefix=f".{target.name}-", suffix=".pdf", dir=target.parent)
@@ -203,11 +242,10 @@ th {{ background:#eaf1f8; text-align:left; }} .muted {{ color:#5f6b78; }}
         temporary = Path(temporary_name)
         try:
             _write_pdf(
-                temporary, self.render_html(value), study_id=str(value.study_id),
-                created_at=value.created_at_utc, software_version=software_version,
-                page_label=_REPORT_LABELS.get(
-                    self.snapshot(value).get("language", "ru"), _REPORT_LABELS["ru"]
-                )["page"],
+                temporary, self.render_html(value, decimal_places=decimal_places),
+                title=snapshot["title"], study_id=str(value.study_id),
+                created_at=value.created_at_utc, language=language,
+                software_version=software_version or t("rep_software_prototype", language=language),
             )
             if temporary.stat().st_size == 0:
                 raise ReportError("generated PDF is empty")
@@ -216,25 +254,71 @@ th {{ background:#eaf1f8; text-align:left; }} .muted {{ color:#5f6b78; }}
             temporary.unlink(missing_ok=True)
             raise
         digest = hashlib.sha256(target.read_bytes()).hexdigest()
-        return self.attach_file(value, str(target), digest)
+        generated = replace(
+            value, pdf_template_version=PDF_TEMPLATE_VERSION, pdf_decimal_places=decimal_places,
+        )
+        return self.attach_file(generated, str(target), digest)
 
     def attach_file(self, report: Report, file_name: str, checksum_sha256: str) -> Report:
         updated = replace(report, file_name=file_name, checksum_sha256=checksum_sha256)
         self._repositories.reports.save(updated)
         return updated
 
+    def pdf_path(self, report: Report) -> Path:
+        latest = self._repositories.reports.get(report.id) or report
+        precision = self.display_decimal_places
+        if latest.file_name and latest.snapshot_json and (
+            latest.pdf_template_version != PDF_TEMPLATE_VERSION or latest.pdf_decimal_places != precision
+        ):
+            target = self.output_dir / f"report_{latest.id}_v{PDF_TEMPLATE_VERSION}_p{precision}.pdf"
+            self.generate_pdf(latest, target)
+            return target
+        if latest.file_name:
+            path = Path(latest.file_name)
+            try:
+                data = path.read_bytes()
+            except FileNotFoundError:
+                pass
+            else:
+                if data.startswith(b"%PDF-") and (
+                    not latest.checksum_sha256
+                    or hashlib.sha256(data).hexdigest() == latest.checksum_sha256
+                ):
+                    return path
+        generated = self.generate_pdf(latest)
+        return Path(generated.file_name)
+
+    def save_pdf_copy(self, report: Report, destination: Path) -> None:
+        from PySide6.QtCore import QIODevice, QSaveFile
+
+        source = self.pdf_path(report)
+        if source.resolve() == destination.resolve():
+            return
+        data = source.read_bytes()
+        output = QSaveFile(str(destination))
+        if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+            raise OSError(output.errorString())
+        if output.write(data) != len(data):
+            output.cancelWriting()
+            raise OSError(output.errorString())
+        if not output.commit():
+            raise OSError(output.errorString())
+
 
 def _summary(trends) -> dict[str, Any]:
+    valid = tuple(item for item in trends if item.quality.value == "valid")
+
     def average(name):
-        values = [getattr(item, name) for item in trends if getattr(item, name) is not None]
+        values = [getattr(item, name) for item in valid if getattr(item, name) is not None]
         return mean(values) if values else None
     right = average("right_value")
     left = average("left_value")
     roi = []
-    roi_count = max((len(item.roi_values) for item in trends), default=0)
+    ratios = [value for item in valid if (value := item.metric_value("right_left_ratio")) is not None]
+    roi_count = max((len(item.roi_values) for item in valid), default=0)
     for index in range(roi_count):
         values = [
-            item.roi_values[index] for item in trends
+            item.roi_values[index] for item in valid
             if index < len(item.roi_values) and item.roi_values[index] is not None
         ]
         roi.append(mean(values) if values else None)
@@ -243,7 +327,7 @@ def _summary(trends) -> dict[str, Any]:
         "global_value_mean": average("global_value"),
         "right_value_mean": right,
         "left_value_mean": left,
-        "right_left_ratio": right / left if right is not None and left not in (None, 0) else None,
+        "right_left_ratio": mean(ratios) if ratios else None,
         "respiratory_rate_bpm_mean": average("respiratory_rate_bpm"),
         "roi_means": roi,
         "quality_counts": {
@@ -259,24 +343,222 @@ def _utc(value: datetime, name: str) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-def _display(value) -> str:
-    return "—" if value is None else format(value, ".4g")
-
-
 def _html(value: Any) -> str:
     import html
     return html.escape(str(value))
 
 
-_REPORT_LABELS = {
-    "ru": {"patient":"Пациент","study_id":"ID исследования","period":"Период","metrics":"Показатели","metric":"Показатель","value":"Значение","unit":"Единица","breathing":"Тип дыхания","trends":"Тренды","intervals":"Интервалов","quality":"Качество","events":"События","type":"Тип","description":"Описание","no_events":"Нет зарегистрированных событий","page":"Страница"},
-    "en": {"patient":"Patient","study_id":"Study ID","period":"Period","metrics":"Metrics","metric":"Metric","value":"Value","unit":"Unit","breathing":"Breathing type","trends":"Trends","intervals":"Intervals","quality":"Quality","events":"Events","type":"Type","description":"Description","no_events":"No recorded events","page":"Page"},
-    "zh": {"patient":"患者","study_id":"检查 ID","period":"期间","metrics":"指标","metric":"指标","value":"值","unit":"单位","breathing":"呼吸类型","trends":"趋势","intervals":"间隔","quality":"质量","events":"事件","type":"类型","description":"描述","no_events":"无记录事件","page":"页"},
-    "vi": {"patient":"Bệnh nhân","study_id":"ID nghiên cứu","period":"Khoảng thời gian","metrics":"Chỉ số","metric":"Chỉ số","value":"Giá trị","unit":"Đơn vị","breathing":"Kiểu thở","trends":"Xu hướng","intervals":"Khoảng","quality":"Chất lượng","events":"Sự kiện","type":"Loại","description":"Mô tả","no_events":"Không có sự kiện","page":"Trang"},
+_DATE_FORMATS = {
+    "ru": "%d.%m.%Y", "en": "%Y-%m-%d", "zh": "%Y年%m月%d日", "vi": "%d/%m/%Y",
+}
+_MARKER_LABELS = {
+    "cough": "marker_type_cough",
+    "procedure": "marker_type_procedure",
+    "position_change": "marker_type_position",
+    "suction": "marker_type_suction",
+    "operator_note": "marker_type_note",
+}
+_ADVERSE_LABELS = {
+    "technical_error": "svc_type_tech_error",
+    "adverse_event": "svc_type_adverse_event",
+    "adverse_phenomenon": "svc_type_adverse_phenom",
+    "operator_note": "svc_type_operator_note",
+}
+_BREATHING_LABEL_SUFFIXES = {
+    "retractive": "retraction",
+    "central_apnea": "apnea_central",
+    "obstructive_apnea": "apnea_obstructive",
+    "mixed_apnea": "apnea_mixed",
+    "reflex_apnea": "apnea_reflex",
 }
 
 
-def _write_pdf(path: Path, html_text: str, *, study_id: str, created_at: datetime, software_version: str, page_label: str) -> None:
+def _report_language(snapshot: dict[str, Any]) -> str:
+    language = snapshot.get("language")
+    return language if language in LANGUAGES else "ru"
+
+
+def _report_datetime(value: str | datetime, language: str) -> str:
+    timestamp = datetime.fromisoformat(value) if isinstance(value, str) else value
+    timestamp = timestamp.astimezone(timezone.utc)
+    date_time = timestamp.strftime(_DATE_FORMATS[language] + " %H:%M:%S")
+    if timestamp.microsecond:
+        date_time += f"{QLocale(language).decimalPoint()}{timestamp.microsecond:06d}"
+    return f"{date_time} UTC"
+
+
+def _patient_name(snapshot: dict[str, Any]) -> str:
+    patient = snapshot["patient"]
+    return " ".join(filter(None, (
+        patient.get("family_name"), patient.get("given_name"), patient.get("middle_name")
+    ))) or patient.get("external_id") or "—"
+
+
+def _report_details(snapshot, language):
+    tr = partial(t, language=language)
+    study = snapshot["study"]
+    patient = snapshot["patient"]
+    start = datetime.fromisoformat(snapshot["period_start_utc"])
+    end = datetime.fromisoformat(snapshot["period_end_utc"])
+    yield tr("rep_patient"), _patient_name(snapshot)
+    if patient.get("medical_record_number"):
+        yield tr("rep_medical_record"), patient["medical_record_number"]
+    yield tr("rep_study_id"), study["id"]
+    status_key = f"study_status_{study['status']}"
+    yield tr("rep_study_status"), tr(status_key if status_key in STRINGS else "study_status_unknown")
+    if study.get("simulated"):
+        yield tr("rep_source"), tr("rep_test_data")
+    session = deserialize_model(snapshot["session"]) if snapshot.get("session") else None
+    if session and session.started_at_utc:
+        end_of_session = session.ended_at_utc or datetime.fromisoformat(snapshot["created_at_utc"])
+        elapsed = max(0, (end_of_session - session.started_at_utc).total_seconds())
+        yield tr("rep_session_duration"), _report_duration(elapsed, language)
+        yield tr("rep_active_duration"), _report_duration(session.duration_seconds(end_of_session), language)
+    else:
+        yield tr("rep_session_duration"), "—"
+        yield tr("rep_active_duration"), "—"
+    yield tr("rep_period"), f"{_report_datetime(start, language)} — {_report_datetime(end, language)}"
+    yield tr("rep_period_duration"), _report_duration((end - start).total_seconds(), language)
+
+
+def _report_duration(seconds, language):
+    hours, remainder = divmod(int(seconds), 3600)
+    minutes, whole_seconds = divmod(remainder, 60)
+    clock = f"{hours:02}:{minutes:02}:{whole_seconds:02}"
+    if 0 < seconds < 1:
+        fraction = f"{seconds:.6f}".split(".")[1].rstrip("0")
+        clock += QLocale(language).decimalPoint() + fraction
+    return clock
+
+
+def _report_number(value, language, format_number):
+    return format_number(value).replace(".", QLocale(language).decimalPoint())
+
+
+def _breathing_label(snapshot, language):
+    breathing = snapshot["breathing"]["type"]
+    key = "analysis_bt_" + _BREATHING_LABEL_SUFFIXES.get(breathing, breathing)
+    return t(key if key in STRINGS else "analysis_bt_undetermined", language=language)
+
+
+def _report_statistics(values, language, format_number):
+    statistics = (mean(values), min(values), max(values)) if values else (None, None, None)
+    return (*(_report_number(value, language, format_number) for value in statistics), len(values))
+
+
+def _report_metrics(intervals, language, format_number):
+    for metric in SUMMARY_METRICS:
+        values = valid_values(intervals, metric.key)
+        if values or metric in TREND_METRICS[:2]:
+            yield metric.label(language), metric.unit(language), *_report_statistics(values, language, format_number)
+
+
+def _report_regions(intervals, language, format_number):
+    roi_numbers = sorted({
+        int(key.removeprefix("roi_")) for row in intervals for key in row.values
+        if key.startswith("roi_") and key.removeprefix("roi_").isdigit()
+    })
+    for number in roi_numbers:
+        values = valid_values(intervals, f"roi_{number}")
+        if values:
+            label = t("rep_roi", language=language).format(number=number)
+            yield label, t("express_unit_au", language=language), *_report_statistics(values, language, format_number)
+
+
+def _report_quality(intervals, language):
+    counts = Counter(row.quality for row in intervals)
+    return ", ".join(
+        f"{t(f'rep_quality_{quality}', language=language)}: {counts[quality]}"
+        for quality in ("valid", "degraded", "stale", "unavailable")
+    )
+
+
+def _table_row(cells, *, header=False, widths=()):
+    tag = "th" if header else "td"
+    row = []
+    for index, cell in enumerate(cells):
+        width = f' width="{widths[index]}%"' if widths else ""
+        row.append(f"<{tag}{width}>{_html(cell)}</{tag}>")
+    return "<tr>" + "".join(row) + "</tr>"
+
+
+def _stats_table(metrics, language):
+    headings = ("rep_metric", "rep_unit", "rep_average", "rep_min", "rep_max", "rep_intervals")
+    header = _table_row((t(key, language=language) for key in headings), header=True)
+    rows = "".join(_table_row(row) for row in metrics)
+    return f'<table width="100%"><thead>{header}</thead>{rows}</table>'
+
+
+def _report_chart_section(snapshot, intervals, language, decimal_places):
+    if not snapshot.get("include_trend_charts", True):
+        return ""
+    tr = partial(t, language=language)
+    chart = trend_chart_png(intervals, language, decimal_places=decimal_places)
+    heading = f"<h2>{tr('rep_trend_charts')}</h2>"
+    if not chart:
+        return heading + f"<p>{tr('rep_no_chart_data')}</p>"
+    report_start = datetime.fromisoformat(snapshot["period_start_utc"])
+    chart_period = tr("rep_chart_period").format(
+        start=_report_datetime(report_start + timedelta(seconds=chart.start), language),
+        end=_report_datetime(report_start + timedelta(seconds=chart.end), language),
+    )
+    return (
+        '<table width="100%" cellspacing="0" cellpadding="0"><tr><td style="border:0;padding:0">'
+        f"{heading}<p>{_html(chart_period)}<br>{tr('rep_chart_basis')}</p>"
+        f'<p><img width="650" src="data:image/png;base64,{chart.image_base64}"></p></td></tr></table>'
+    )
+
+
+def _report_trend_table(snapshot, intervals, language, format_number):
+    if not snapshot.get("include_trend_table", True):
+        return ""
+    tr = partial(t, language=language)
+    heading = f"<h2>{tr('rep_trend_table')}</h2>"
+    if not intervals:
+        return heading + f"<p>{tr('rep_no_intervals')}</p>"
+    headers = [
+        tr("rep_elapsed"),
+        *(f"{metric.label(language)} ({metric.unit(language)})" for metric in TREND_METRICS),
+        tr("rep_valid_total"),
+    ]
+    widths = (24, 18, 18, 14, 14, 12)
+    rows = []
+    for start, end, values, valid, total in trend_table_groups(intervals):
+        period = f"{_report_duration(start, language)} – {_report_duration(end, language)}"
+        cells = (period, *(_report_number(value, language, format_number) for value in values), f"{valid}/{total}")
+        rows.append(_table_row(cells))
+    explanation = tr("rep_trend_table_grouped") if len(rows) < len(intervals) else tr("rep_trend_table_single")
+    return (
+        heading + f'<p>{explanation}</p><table width="100%"><thead>{_table_row(headers, header=True, widths=widths)}</thead>'
+        f"{''.join(rows)}</table>"
+    )
+
+
+def _report_events(snapshot, language):
+    for event in snapshot["events"]:
+        category = event.get("category")
+        event_type = event.get("event_type")
+        if category == "adverse_event":
+            key = _ADVERSE_LABELS.get(event_type, "svc_type_adverse_event")
+        elif category == "alarm":
+            key = "rep_event_alarm"
+        elif category == "system":
+            key = "rep_event_system"
+        else:
+            key = _MARKER_LABELS.get(event_type, "marker_type_other")
+        author = event.get("author")
+        if author in (DEFAULT_OPERATOR_NAME, "local-operator"):
+            author = t("rep_event_operator", language=language)
+        description = event["text"]
+        if author and author != "unknown":
+            description = f"{description} ({author})"
+        yield _report_datetime(event["occurred_at_utc"], language), t(key, language=language), description
+
+
+def _write_pdf(
+    path: Path, html_text: str, *, title: str, study_id: str, created_at: datetime,
+    software_version: str, language: str,
+) -> None:
     from PySide6.QtCore import QMarginsF, QRectF, QSizeF
     from PySide6.QtGui import QFont, QFontDatabase, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextDocument
 
@@ -284,17 +566,21 @@ def _write_pdf(path: Path, html_text: str, *, study_id: str, created_at: datetim
     writer.setResolution(144)
     writer.setPageSize(QPageSize(QPageSize.A4))
     writer.setPageMargins(QMarginsF(15, 15, 15, 18), QPageLayout.Millimeter)
-    writer.setTitle("EIT medical report")
+    writer.setTitle(title)
     writer.setCreator(software_version)
-    paint_rect = writer.pageLayout().paintRectPixels(writer.resolution())
-    footer_height = 34.0
+    page_layout = writer.pageLayout()
+    paint_rect = page_layout.paintRectPixels(writer.resolution())
+    page_layout.setMode(QPageLayout.Mode.FullPageMode)
+    writer.setPageLayout(page_layout)
+    scale = writer.resolution() / 96.0
+    footer_height = 38.0
     content_height = float(paint_rect.height()) - footer_height
     document = QTextDocument()
     families = set(QFontDatabase.families())
     family = "Arial" if "Arial" in families else "Sans Serif"
     document.setDefaultFont(QFont(family, 10))
     document.setHtml(html_text)
-    document.setPageSize(QSizeF(float(paint_rect.width()), content_height))
+    document.setPageSize(QSizeF(paint_rect.width() / scale, content_height / scale))
     page_count = max(1, document.pageCount())
     painter = QPainter(writer)
     if not painter.isActive():
@@ -305,14 +591,15 @@ def _write_pdf(path: Path, html_text: str, *, study_id: str, created_at: datetim
                 writer.newPage()
             painter.save()
             painter.translate(float(paint_rect.left()), float(paint_rect.top()) - page * content_height)
+            painter.scale(scale, scale)
             document.drawContents(
                 painter,
-                QRectF(0.0, page * content_height, float(paint_rect.width()), content_height),
+                QRectF(0.0, page * content_height / scale, paint_rect.width() / scale, content_height / scale),
             )
             painter.restore()
             footer = (
-                f"{created_at.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}  |  "
-                f"{software_version}  |  {study_id}  |  {page_label} {page + 1}/{page_count}"
+                f"{_report_datetime(created_at.replace(microsecond=0), language)}  |  {software_version}  |  "
+                f"{study_id}  |  {t('rep_page', language=language)} {page + 1}/{page_count}"
             )
             painter.drawText(
                 QRectF(float(paint_rect.left()), float(paint_rect.top()) + content_height + 6,

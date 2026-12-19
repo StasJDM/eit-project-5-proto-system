@@ -6,6 +6,7 @@ from math import isfinite
 
 from .application.breathing_classification import BreathingClass, BreathingClassificationResult
 from .application.engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES
+from .application.neonatal_breathing import NEONATAL_ALGORITHM_VERSION
 from .i18n import t
 
 
@@ -40,8 +41,36 @@ def breathing_type_text(breathing_class: BreathingClass) -> str:
     return t(_BREATHING_TYPE_KEYS[breathing_class])
 
 
+def breathing_result_text(
+    result: BreathingClassificationResult | None, *, include_profile: bool = False,
+) -> str:
+    if result is None:
+        return breathing_type_text(BreathingClass.UNDETERMINED)
+    if result.reason == "neonatal_eit_pause":
+        return t("analysis_neonatal_eit_pause")
+    if result.reason == "neonatal_eit_weak_cycles":
+        return t("analysis_neonatal_eit_weak_cycles")
+    if result.reason == "neonatal_eit_pause_then_weak_cycles":
+        return t("analysis_neonatal_eit_pause_then_weak_cycles")
+    if result.reason == "neonatal_gasping_candidate":
+        return t("analysis_neonatal_gasping_candidate")
+    if result.reason == "neonatal_dyspnea_candidate":
+        return t("analysis_neonatal_dyspnea_candidate")
+    if result.reason == "neonatal_retraction_candidate":
+        return t("analysis_neonatal_retraction_candidate")
+    label = breathing_type_text(result.breathing_class)
+    if (
+        include_profile and result.algorithm_version == NEONATAL_ALGORITHM_VERSION
+        and result.breathing_class not in {BreathingClass.UNDETERMINED, BreathingClass.APNEA}
+    ):
+        if result.breathing_class is BreathingClass.PERIODIC:
+            label = t("analysis_neonatal_periodic")
+        return f"{label} ({t('analysis_neonatal_profile')})"
+    return label
+
+
 def is_experimental_breathing_result(result: BreathingClassificationResult) -> bool:
-    return result.reason in {
+    return result.algorithm_version == NEONATAL_ALGORITHM_VERSION or result.reason in {
         "experimental_model_not_clinically_validated",
         "experimental_spectral_classifier",
     }
@@ -86,6 +115,13 @@ def quality_reason_text(reason: str | None) -> str:
     if not reason:
         return t("monitor_reason_unknown")
     return t(_QUALITY_REASON_KEYS.get(reason, "monitor_reason_unknown"))
+
+
+def respiratory_rate_status_text(snapshot) -> str:
+    if snapshot.rr is not None:
+        return ""
+    reason = snapshot.status_for("rr").reason
+    return f"{t('wave_rr_short')} — {quality_reason_text(reason)}"
 
 
 def study_status_text(value) -> str:

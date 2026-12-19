@@ -4,6 +4,7 @@ from concurrent.futures import Future
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -24,11 +25,14 @@ from PySide6.QtTest import QSignalSpy, QTest
 
 from app.main_window import MainWindow
 from app.data_sources import SimulationDataSource
-from app.domain import AcquisitionSettings, CalibrationStatus, Patient
-from app.application import ALL_INTERFACE_ELEMENTS, EngineeringSettings, MonitoringSnapshot
+from app.domain import AcquisitionSettings, CalibrationStatus, DataQuality, Patient
+from app.application import (
+    ALL_INTERFACE_ELEMENTS, EngineeringSettings, MetricAvailability, MonitoringSnapshot,
+)
 from app.application.breathing_classification import BreathingClass, BreathingClassificationResult
+from app.application.neonatal_breathing import NEONATAL_ALGORITHM_VERSION
 from app.application.rvd import RvdResult
-from app.i18n import LANGUAGES, STRINGS, i18n
+from app.i18n import LANGUAGES, STRINGS, i18n, t
 from app.reconstruction.geometry import geometry_profile
 from app.screens.eit_settings_screen import EITSettingsScreen
 from app.screens.event_marker_dialog import EventMarkerDialog
@@ -346,6 +350,110 @@ class UiContractTest(unittest.TestCase):
             window.close()
             i18n.set_language(previous_language)
 
+    def test_neonatal_breathing_selection_classifies_contiguous_samples(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            engineering = window._container.engineering_settings
+            system = window._screens["system"]
+            combo = system._breathing_identification_combo
+            index = combo.findData("neonatal")
+            self.assertGreaterEqual(index, 0)
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(combo.itemText(index), i18n.t("sys_breathing_identification_neonatal"))
+
+            rate = 25.0
+            times = np.arange(1000) / rate
+            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            phase = times % 4
+            waveform = np.select(
+                (phase < 0.94, phase < 3.29),
+                (np.sin(np.pi / 2 * phase / 0.94),
+                 np.cos(np.pi / 2 * (phase - 0.94) / 2.35)),
+            )
+            signal = (
+                waveform, rate, start,
+                start + timedelta(seconds=float(times[-1])),
+            )
+            monitoring = window._container.monitoring
+            with patch.object(monitoring, "read_breathing_signal", return_value=signal) as read:
+                engineering.save(replace(
+                    engineering.current, breathing_identification_enabled=True,
+                    breathing_identification_method="neonatal",
+                ))
+                window._update_breathing_result()
+                for _ in range(100):
+                    if window._breathing_result is not None:
+                        break
+                    QTest.qWait(20)
+                self.assertIsNotNone(window._breathing_result)
+                read.assert_called_with(contiguous=True)
+
+            self.assertIs(window._breathing_result.breathing_class, BreathingClass.DYSPNEA)
+            self.assertEqual(window._breathing_result.reason, "neonatal_dyspnea_candidate")
+            analysis = window._screens["analysis"]._path_tab._type_lbl
+            for language in LANGUAGES:
+                with self.subTest(result_language=language):
+                    i18n.set_language(language)
+                    label = STRINGS["analysis_neonatal_dyspnea_candidate"][language]
+                    self.assertEqual(window.header.lbl_breath_type.text(), label)
+                    self.assertIn(label, analysis.text())
+                    self.assertEqual(
+                        analysis.toolTip(), STRINGS["analysis_reason_neonatal_dyspnea_candidate"][language],
+                    )
+            self.assertFalse(window.header._alarm_blink_timer.isActive())
+        finally:
+            window.close()
+            i18n.set_language(previous_language)
+
+    def test_neonatal_waveform_descriptions_are_localized_without_alarm(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            engineering = window._container.engineering_settings
+            engineering.save(replace(
+                engineering.current, breathing_identification_enabled=True,
+                breathing_identification_method="neonatal",
+            ))
+            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            analysis = window._screens["analysis"]._path_tab._type_lbl
+            for reason, breathing_class, confidence in (
+                ("neonatal_retraction_candidate", BreathingClass.RETRACTIVE, 0.55),
+                ("neonatal_eit_weak_cycles", BreathingClass.UNDETERMINED, 0),
+                ("neonatal_eit_pause_then_weak_cycles", BreathingClass.UNDETERMINED, 0),
+            ):
+                result = BreathingClassificationResult(
+                    breathing_class, confidence, start, start + timedelta(seconds=30),
+                    NEONATAL_ALGORITHM_VERSION, reason,
+                )
+                window._show_breathing_result(result)
+                for language in LANGUAGES:
+                    with self.subTest(reason=reason, language=language):
+                        i18n.set_language(language)
+                        label = STRINGS[f"analysis_{reason}"][language]
+                        self.assertEqual(window.header.lbl_breath_type.text(), label)
+                        self.assertIn(label, analysis.text())
+                        self.assertEqual(analysis.toolTip(), STRINGS[f"analysis_reason_{reason}"][language])
+                        self.assertFalse(window.header._alarm_blink_timer.isActive())
+            window._show_breathing_result(BreathingClassificationResult(
+                BreathingClass.EUPNEA, 0.7, start, start + timedelta(seconds=30),
+                NEONATAL_ALGORITHM_VERSION, "neonatal_rate", (("brief_eit_pauses", 4),),
+            ))
+            for language in LANGUAGES:
+                with self.subTest(brief_pauses_language=language):
+                    i18n.set_language(language)
+                    self.assertIn(
+                        STRINGS["analysis_neonatal_brief_eit_pauses"][language].format(count=4),
+                        analysis.text(),
+                    )
+                    self.assertEqual(window.header.lbl_breath_type.text(), STRINGS["analysis_bt_eupnea"][language])
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
     def test_breathing_class_changes_only_after_three_new_matching_results(self):
         window = MainWindow()
         previous_language = i18n.lang
@@ -577,6 +685,39 @@ class UiContractTest(unittest.TestCase):
         finally:
             window.close()
 
+    def test_status_bar_uses_a_newborn_pictogram_in_live_mode(self):
+        previous_language = i18n.lang
+        window = MainWindow()
+        try:
+            window.resize(1280, 768)
+            window.show()
+            header = window.header
+            badge = header.lbl_mode
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.assertEqual(badge.text(), "")
+                    self.assertFalse(badge.pixmap().isNull())
+                    self.assertEqual(badge.accessibleName(), t("hdr_live"))
+
+                    header.set_playback_mode(True)
+                    self.app.processEvents()
+                    self.assertEqual(badge.text(), t("hdr_playback"))
+                    self.assertGreaterEqual(badge.width(), badge.sizeHint().width())
+                    header.set_playback_mode(False)
+
+            engineering = window._screens["system"]
+            engineering._element_visibility_checks["main.live_mode_icon"].setChecked(False)
+            engineering._engineering_apply.click()
+            self.assertTrue(badge.isHidden())
+            self.assertTrue(header._mode_separator.isHidden())
+            header.set_playback_mode(True)
+            self.assertFalse(badge.isHidden())
+            self.assertEqual(badge.text(), t("hdr_playback"))
+        finally:
+            window.close()
+            i18n.set_language(previous_language)
+
     def test_express_monitoring_is_large_live_view_with_engineering_visibility(self):
         window = MainWindow()
         previous_language = i18n.lang
@@ -750,6 +891,43 @@ class UiContractTest(unittest.TestCase):
         finally:
             window.close()
 
+    def test_hidden_engineering_menu_keeps_engineering_settings_active(self):
+        with patch.dict(os.environ, {"EIT_SHOW_ENGINEERING_MENU": "0"}):
+            window = MainWindow()
+        try:
+            window._switch_screen("system")
+            window.show()
+            system = window._screens["system"]
+            tabs = system._tabs
+            engineering_index = tabs.indexOf(system._engineering_tab)
+            self.assertFalse(tabs.isTabVisible(engineering_index))
+            self.assertTrue(system._info_tab.isVisible())
+
+            engineering = window._container.engineering_settings
+            initial = engineering.current
+            settings = replace(
+                initial,
+                visible_elements=tuple(
+                    element for element in initial.visible_elements
+                    if element not in {"main.global_waveform", "system.information"}
+                ),
+            )
+            engineering.save(settings)
+            self.app.processEvents()
+
+            self.assertEqual(engineering.current, settings)
+            self.assertTrue(window._screens["main"].waves.row_global.isHidden())
+            self.assertFalse(system._info_tab.isVisible())
+            self.assertFalse(tabs.isTabVisible(engineering_index))
+            self.assertFalse(system._engineering_tab.isVisible())
+
+            engineering.save(initial)
+            self.app.processEvents()
+            self.assertTrue(system._info_tab.isVisible())
+            self.assertFalse(tabs.isTabVisible(engineering_index))
+        finally:
+            window.close()
+
     def test_trend_roi_charts_follow_engineering_roi_count(self):
         window = MainWindow()
         try:
@@ -825,6 +1003,55 @@ class UiContractTest(unittest.TestCase):
             )
         finally:
             window.close()
+
+    def test_respiratory_rate_labels_follow_interface_language(self):
+        previous_language = i18n.lang
+        window = MainWindow()
+        try:
+            main = window._screens["main"].left.box_rr
+            express = window._screens["express_monitoring"].metric_rr
+            analysis = window._screens["analysis"]._global_tab
+            system = window._screens["system"]
+            trends = window._screens["trends"]
+            reference = next(
+                code_label for key, _, _, code_label, _ in system._reference_rows
+                if key == "wave_rr_short"
+            )
+            for language, short_name, unit in (
+                ("en", "RR", "br/min"),
+                ("zh", "呼吸率", "次/分"),
+                ("vi", "NT", "lần/phút"),
+                ("ru", "ЧД", "вд/мин"),
+            ):
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    for label in (
+                        main._lbl_title,
+                        analysis._left.bx_rr.title,
+                        analysis._waves.row_global._lbl_rr_title,
+                        system._trend_visibility_checks["rr_bpm"],
+                        system._aeration_visibility_checks["rr_bpm"],
+                        reference,
+                    ):
+                        self.assertEqual(label.text(), short_name)
+                    self.assertEqual(main._lbl_unit.text(), unit)
+                    self.assertEqual(express.unit.text(), unit)
+                    if language == "ru":
+                        self.assertEqual(express.title.text(), short_name)
+                        self.assertEqual(
+                            system._element_visibility_checks["main.respiratory_rate"].text(),
+                            short_name,
+                        )
+                    for tab in (trends.tab_global, trends.tab_all):
+                        index = next(
+                            i for i, (_, code, _) in enumerate(tab.metrics) if code == "rr_bpm"
+                        )
+                        caption = f"{short_name}, {unit}"
+                        self.assertEqual(tab.table.verticalHeaderItem(index).text(), caption)
+                        self.assertEqual(tab.wave._channels[index][0], caption)
+        finally:
+            window.close()
+            i18n.set_language(previous_language)
 
     def test_trend_table_arrows_pause_and_resume_latest_column_following(self):
         window = MainWindow()
@@ -1588,15 +1815,45 @@ class UiContractTest(unittest.TestCase):
 
     def test_main_screen_displays_respiratory_rate_with_numeric_parameters(self):
         window = MainWindow()
+        previous_language = i18n.lang
         try:
             main = window._screens["main"]
-            main.left.update_params(MonitoringSnapshot(rr=15.0))
+            analysis = window._screens["analysis"]._global_tab._left
+            unavailable = MonitoringSnapshot(
+                quality=DataQuality.VALID,
+                quality_reason=None,
+                metric_statuses=(
+                    ("rr", MetricAvailability(DataQuality.UNAVAILABLE, "insufficient_complete_cycles")),
+                ),
+            )
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    main.left.update_params(unavailable)
+                    main._update_quality_banner(unavailable)
+                    analysis.update_params(unavailable)
+                    reason = STRINGS["monitor_reason_cycles"][language]
+                    self.assertEqual(main.left.box_rr._lbl_val.text(), "—")
+                    self.assertIn(reason, main._quality_banner.text())
+                    self.assertIn(reason, analysis._analysis_status.text())
+
+            main.left.box_rr.hide()
+            main._update_quality_banner(unavailable)
+            self.assertNotIn(reason, main._quality_banner.text())
+            main.left.box_rr.show()
+            available = MonitoringSnapshot(rr=15.0, quality=DataQuality.VALID, quality_reason=None)
+            main.left.update_params(available)
+            main._update_quality_banner(available)
+            analysis.update_params(available)
+            self.assertNotIn(reason, main._quality_banner.text())
+            self.assertNotIn(reason, analysis._analysis_status.text())
 
             self.assertEqual(main.left.box_rr._lbl_val.text(), "15")
             self.assertFalse(main.left.box_rr.isHidden())
             self.assertTrue(main.waves.row_global.rr_box.isHidden())
             self.assertTrue(main.waves.row_velocity.rr_box.isHidden())
         finally:
+            i18n.set_language(previous_language)
             window.close()
 
     def test_main_screen_start_button_keeps_explicit_green_style(self):
@@ -1798,6 +2055,50 @@ class UiContractTest(unittest.TestCase):
                 len(window._container.repositories.patients.search("AUTO-PATIENT")),
                 1,
             )
+        finally:
+            window.close()
+
+    def test_export_checks_selection_before_opening_directory_picker(self):
+        window = MainWindow()
+        try:
+            patient = Patient(external_id="P-UI-EXPORT")
+            window._container.repositories.patients.save(patient)
+            lifecycle = window._container.study_lifecycle
+            lifecycle.select_patient(patient.id)
+            lifecycle.create_study()
+            window._switch_screen("export")
+            screen = window._screens["export"]
+
+            with (
+                TemporaryDirectory() as destination,
+                patch("app.screens.export_data_screen.QFileDialog.getExistingDirectory",
+                      return_value=destination) as picker,
+                patch("app.screens.export_data_screen.QMessageBox.warning") as warning,
+                patch("app.screens.export_data_screen.QMessageBox.information") as success,
+            ):
+                screen._btn_generate.click()
+                picker.assert_not_called()
+                self.assertEqual(warning.call_args.args[-1], t("exp_selection_error"))
+                self.assertEqual(screen._estimate.text(), t("exp_selection_error"))
+
+                screen._history_rows[0].checkbox.setChecked(True)
+                for checkbox in screen._category_checks.values():
+                    checkbox.setChecked(False)
+                screen._btn_generate.click()
+                picker.assert_not_called()
+                self.assertEqual(warning.call_count, 2)
+                self.assertEqual(screen._estimate.text(), t("exp_selection_error"))
+
+                screen._category_checks["metadata"].setChecked(True)
+                for fmt, filename in (("JSON", "data.json"), ("CSV", "metadata.csv"),
+                                      ("EXCEL", "data.xlsx")):
+                    with self.subTest(format=fmt):
+                        screen._fmt_btns[fmt].click()
+                        screen._btn_generate.click()
+                        self.assertTrue(any(Path(destination).glob(f"eit_export_*/{filename}")))
+                self.assertEqual(picker.call_count, 3)
+                self.assertEqual(success.call_count, 3)
+                self.assertEqual(warning.call_count, 2)
         finally:
             window.close()
 

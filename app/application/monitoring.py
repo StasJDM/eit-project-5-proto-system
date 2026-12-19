@@ -594,7 +594,9 @@ class MonitoringService:
                 and self._stream_state_locked() != "lost"
             )
 
-    def read_breathing_signal(self) -> tuple[np.ndarray, float, datetime, datetime] | None:
+    def read_breathing_signal(
+        self, *, contiguous: bool = False,
+    ) -> tuple[np.ndarray, float, datetime, datetime] | None:
         """Read the recent global curve with its sampling rate and source timestamps."""
         with self._lock:
             frame = self._latest_reconstructed_frame
@@ -604,7 +606,7 @@ class MonitoringService:
                 or self._stream_state_locked() in {"empty", "lost"}
             ):
                 return None
-            values = self._aeration.global_waveform(DISPLAY_WINDOW_SEC)
+            values = self._aeration.global_waveform(DISPLAY_WINDOW_SEC, contiguous=contiguous)
             if not values.size:
                 return None
             rate = self._aeration.parameters.sample_rate_hz
@@ -947,7 +949,7 @@ class MonitoringService:
                     reconstructed.reconstructed_delta_z,
                     reconstructed.global_impedance,
                 )
-                processed = self._aeration.process(reconstructed)
+                processed = self._aeration.process(reconstructed, source_quality=frame.quality)
                 analysis = self._aeration.result()
                 if processed is None:
                     trend_sample = TrendSample(

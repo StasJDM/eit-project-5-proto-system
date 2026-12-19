@@ -50,10 +50,19 @@ _GLOBAL_TREND_METRICS = (
     ("TVi", "tvi_au", ""),
     ("MLI", "mli_au", ""),
     ("MVi", "mvi_au_per_min", ""),
-    ("RR", "rr_bpm", "bpm"),
+    ("", "rr_bpm", ""),
     ("R/L", "right_left_ratio", ""),
     ("V/D", "ventral_dorsal_ratio", ""),
 )
+
+
+def _metric_caption(label: str, code: str, unit: str) -> str:
+    if code == "rr_bpm":
+        label = t("wave_rr_short")
+        unit = t("wave_rr_unit")
+    return f"{label}, {unit}" if unit else label
+
+
 def _regional_trend_metrics(roi_count: int) -> tuple[tuple[str, str, str], ...]:
     return (
         ("R", "right_percent", "%"),
@@ -1223,8 +1232,7 @@ class _MetricValueTable(QTableWidget):
         self.setWordWrap(False)
         self.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setVerticalHeaderLabels([
-            f"{label}, {unit}" if unit else label
-            for label, _code, unit in self.metrics
+            _metric_caption(*metric) for metric in self.metrics
         ])
         self.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
         self.verticalHeader().setDefaultSectionSize(self.HEADER_ROW_HEIGHT)
@@ -1399,15 +1407,8 @@ class _MetricChartsTab(QWidget):
         layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(4)
 
-        channels = [
-            (
-                f"{label}, {unit}" if unit else label,
-                _TREND_COLORS[index % len(_TREND_COLORS)],
-            )
-            for index, (label, _code, unit) in enumerate(self.metrics)
-        ]
-        self.wave = _MultiWave(channels)
-        self.wave.setMinimumHeight(max(420, len(channels) * 92))
+        self.wave = _MultiWave(self._channels())
+        self.wave.setMinimumHeight(max(420, len(self.metrics) * 92))
 
         self.table = _MetricValueTable(self.metrics)
         self.table_panel = QWidget()
@@ -1518,7 +1519,16 @@ class _MetricChartsTab(QWidget):
     def set_decimal_places(self, decimal_places: int) -> None:
         self.table.set_decimal_places(decimal_places)
 
+    def _channels(self) -> list[tuple[str, str]]:
+        return [
+            (_metric_caption(*metric), _TREND_COLORS[index % len(_TREND_COLORS)])
+            for index, metric in enumerate(self.metrics)
+        ]
+
     def retranslate(self) -> None:
+        channels = self._channels()
+        self.wave.set_channels(channels)
+        self.table.setVerticalHeaderLabels([caption for caption, _color in channels])
         self.empty_label.setText(t("trends_no_visible_metrics"))
         self.table_previous_button.setToolTip(t("trends_previous_columns"))
         self.table_previous_button.setAccessibleName(t("trends_previous_columns"))

@@ -67,7 +67,7 @@ class CycleBreathingClassifier:
             sample_rate_hz=sample_rate_hz,
             derivative_window_seconds=0.25,
         )
-        starts, stops, amplitudes = _complete_cycles(signal, parameters)
+        starts, _, stops, amplitudes = _complete_cycles(signal, parameters)
         periods = (stops - starts) / sample_rate_hz
         valid = (
             (periods >= 60.0 / MAX_SEARCH_RATE_BPM - 0.5 / sample_rate_hz)
@@ -145,30 +145,33 @@ class CycleBreathingClassifier:
 
 def _complete_cycles(
     signal: np.ndarray, parameters: AerationAlgorithmParameters,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Pair adjacent end-expiration zones with the intervening inspiration."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return start, strongest intervening peak, end and amplitude of each cycle."""
     _, maxima, minima = _derivative_transition_regions(signal, parameters)
     if len(minima) < 2 or not maxima:
         empty = np.empty(0)
-        return empty, empty, empty
+        return empty, empty, empty, empty
     ends = np.array([np.mean(zone) for zone in minima])
     peaks = np.array([np.mean(zone) for zone in maxima])
     trough_values = np.array([np.mean(signal[zone]) for zone in minima])
     peak_values = np.array([np.mean(signal[zone]) for zone in maxima])
-    starts, stops, amplitudes = [], [], []
+    starts, inspirations, stops, amplitudes = [], [], [], []
     for index, (start, stop) in enumerate(zip(ends[:-1], ends[1:])):
-        intervening = peak_values[(start < peaks) & (peaks < stop)]
+        intervening = np.flatnonzero((start < peaks) & (peaks < stop))
         if intervening.size:
+            peak = intervening[np.argmax(peak_values[intervening])]
             starts.append(start)
+            inspirations.append(peaks[peak])
             stops.append(stop)
-            amplitudes.append(float(np.max(intervening)) - max(trough_values[index:index + 2]))
-    return np.asarray(starts), np.asarray(stops), np.asarray(amplitudes)
+            amplitudes.append(float(peak_values[peak]) - max(trough_values[index:index + 2]))
+    return np.asarray(starts), np.asarray(inspirations), np.asarray(stops), np.asarray(amplitudes)
 
 
 def _quiet_spans(
     signal: np.ndarray, sample_rate_hz: float, amplitude_threshold: float,
+    *, include_window_end: bool = False, window_seconds: float = 1.5,
 ) -> tuple[np.ndarray, np.ndarray]:
-    width = max(3, round(1.5 * sample_rate_hz)) | 1
+    width = max(3, round(window_seconds * sample_rate_hz)) | 1
     if width > signal.size:
         empty = np.empty(0, dtype=int)
         return empty, empty
@@ -176,4 +179,8 @@ def _quiet_spans(
     quiet = np.ptp(windows, axis=-1) < amplitude_threshold
     transitions = np.diff(np.r_[False, quiet, False].astype(int))
     center = width // 2
-    return np.flatnonzero(transitions == 1) + center, np.flatnonzero(transitions == -1) + center
+    starts = np.flatnonzero(transitions == 1) + center
+    stops = np.flatnonzero(transitions == -1) + center
+    if include_window_end and quiet[-1]:
+        stops[-1] = signal.size
+    return starts, stops

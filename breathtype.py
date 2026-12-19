@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from datetime import datetime, timedelta
+import json
 import logging
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -24,11 +25,12 @@ from app.application.engineering_settings import (
     DEFAULT_BREATHING_IDENTIFICATION_METHOD,
 )
 from app.application.monitoring import DISPLAY_WINDOW_SEC
+from app.application.neonatal_breathing import NeonatalBreathingClassifier, NeonatalEvidence
 from app.application.spectral_breathing import SpectralBreathingClassifier
 from app.data_sources import JSONMeasurementDataSource
 from app.domain import AcquisitionSettings
 from app.reconstruction import RawFrameReconstructor, ReconstructionError
-from app.ui_text import breathing_type_text
+from app.ui_text import breathing_result_text, breathing_type_text
 
 
 logger = logging.getLogger("breathtype")
@@ -80,6 +82,10 @@ def main(argv: list[str] | None = None) -> int:
         "--loop", action=argparse.BooleanOptionalAction,
         help="include a repeat-to-60-s experiment for short recordings (default for directories)",
     )
+    parser.add_argument(
+        "--neonatal-evidence", type=Path,
+        help="aligned respiratory and clinical observations (JSON, single neonatal recording)",
+    )
     args = parser.parse_args(argv)
     input_path = args.input.expanduser().resolve()
     is_batch = input_path.is_dir()
@@ -111,7 +117,11 @@ def main(argv: list[str] | None = None) -> int:
         )
     if not np.isfinite(sample_rate) or sample_rate <= 0:
         parser.error("--sample-rate must be positive and finite")
-    loop = is_batch if args.loop is None else args.loop
+    if args.neonatal_evidence is not None and (method != "neonatal" or is_batch):
+        parser.error("--neonatal-evidence requires --method neonatal and a single recording")
+    if method == "neonatal" and args.loop:
+        parser.error("--method neonatal requires an uninterrupted recording")
+    loop = is_batch and method != "neonatal" if args.loop is None else args.loop
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if method == "all":
         root = input_path if is_batch else input_path.parent
@@ -126,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             label, report = _analyze_recording(
                 path, sample_rate, method, service, loop=loop,
+                evidence_path=args.neonatal_evidence,
             )
         except RECORDING_ERRORS as error:
             logger.error("Analysis failed for %s: %s", path, error)
@@ -151,6 +162,8 @@ def _classifier_service(method: str, model_path: Path | None) -> BreathingClassi
         classifier = BreathClfClassifier(model_path)
     elif method == "spectral":
         classifier = SpectralBreathingClassifier()
+    elif method == "neonatal":
+        classifier = NeonatalBreathingClassifier()
     else:
         classifier = CycleBreathingClassifier()
     return BreathingClassificationService(classifier, allow_experimental=True)
@@ -158,17 +171,45 @@ def _classifier_service(method: str, model_path: Path | None) -> BreathingClassi
 
 def _analyze_recording(
     path: Path, sample_rate: float, method: str, service: BreathingClassificationService,
-    *, loop: bool,
+    *, loop: bool, evidence_path: Path | None = None,
 ) -> tuple[str, str]:
-    source, windows, recording_details, reconstruction_details = _reconstruct(path, sample_rate, loop=loop)
+    source, windows, recording_details, reconstruction_details = _reconstruct(
+        path, sample_rate, loop=loop, contiguous=method == "neonatal",
+    )
     window = windows[-1]
     logger.info("method=%s", method)
-    result = service.classify(window.values, window.rate, window.start, window.end)
+    if evidence_path is not None:
+        evidence = _read_neonatal_evidence(
+            evidence_path, len(source.recording.frames), window.values.size,
+        )
+        result = NeonatalBreathingClassifier().classify(
+            window.values, window.rate, window.start, window.end, evidence=evidence,
+        )
+    else:
+        result = service.classify(window.values, window.rate, window.start, window.end)
     return _format_result(result, window, source, recording_details, reconstruction_details)
 
 
+def _read_neonatal_evidence(path: Path, frame_count: int, window_count: int) -> NeonatalEvidence:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    allowed = {entry.name for entry in fields(NeonatalEvidence)}
+    if not isinstance(data, dict) or set(data) - allowed:
+        raise ValueError("invalid neonatal evidence fields")
+    for key, value in data.items():
+        if key.startswith("observed_"):
+            if not isinstance(value, bool):
+                raise ValueError(f"{key} must be a boolean")
+        elif value is not None:
+            if not isinstance(value, list) or len(value) != frame_count or any(
+                item is not None and not isinstance(item, bool) for item in value
+            ):
+                raise ValueError(f"{key} must have one true/false/null state per recording frame")
+            data[key] = value[frame_count - window_count:]
+    return NeonatalEvidence(**data)
+
+
 def _reconstruct(
-    path: Path, sample_rate: float, *, loop: bool,
+    path: Path, sample_rate: float, *, loop: bool, contiguous: bool = False,
 ) -> tuple[JSONMeasurementDataSource, list[SignalWindow], str, str]:
     source = JSONMeasurementDataSource(path, fallback_frame_rate_hz=sample_rate)
     recording = source.recording
@@ -200,9 +241,10 @@ def _reconstruct(
     for raw_frame in frames:
         frame = reconstructor.process(raw_frame)
         if frame is not None:
-            aeration.process(frame)
+            aeration.process(frame, source_quality=raw_frame.quality)
     windows = [SignalWindow(
-        aeration.global_waveform(DISPLAY_WINDOW_SEC), rate, origin, frames[-1].timestamp_utc, False,
+        aeration.global_waveform(DISPLAY_WINDOW_SEC, contiguous=contiguous),
+        rate, origin, frames[-1].timestamp_utc, False,
     )]
     if loop and len(frames) < window_samples:
         interval_end = frames[-1].timestamp_utc
@@ -248,7 +290,7 @@ def _format_result(
     for line in (result_details, interval_details, *diagnostics):
         logger.info("%s", line)
 
-    label = breathing_type_text(result.breathing_class)
+    label = breathing_result_text(result, include_profile=True)
     summary = [
         f"Тип дыхания: {label}",
         f"Основание: {_decision_reason(result)}",
@@ -296,6 +338,33 @@ def _decision_reason(result: BreathingClassificationResult) -> str:
             f"Границы обычной ЧД: {data['bradypnea_limit_bpm']:g}–{data['tachypnea_limit_bpm']:g} в мин."
         )
     descriptions = {
+        "neonatal_insufficient_signal": "Недостаточно непрерывных данных для неонатального расчёта.",
+        "neonatal_no_confirmed_cycles": "Недостаточно устойчивых дыхательных циклов.",
+        "neonatal_rate": f"Медианная ЧД {rate} в мин. Подтверждённых циклов: {cycles}.",
+        "neonatal_eit_pause": f"Пауза вентиляции по ЭИТ: {float(pause):.1f} с.",
+        "neonatal_eit_weak_cycles": (
+            f"Ослабление сигнала ЭИТ на {data.get('reduced_eit_signal_s', '—')} с. "
+            f"Слабых циклов подряд: {data.get('weak_eit_cycles', 0)}."
+        ),
+        "neonatal_eit_pause_then_weak_cycles": (
+            f"После ровного участка ЭИТ длительностью {data.get('leading_flat_eit_s', '—')} с "
+            f"выделены слабые циклы подряд: {data.get('weak_eit_cycles', 0)}."
+        ),
+        "neonatal_repeated_pauses": "Обнаружена серия пауз с восстановлением дыхательных циклов.",
+        "neonatal_gasping_candidate": "Выделены редкие импульсы с паузами. Требуется подтверждение гаспинга.",
+        "neonatal_dyspnea_candidate": (
+            f"Медиана отношения выдоха ко вдоху: {data.get('expiration_inspiration_ratio', '—')}. "
+            f"Шаблону соответствуют {data.get('dyspnea_matching_cycles', 0)} из {cycles} циклов."
+        ),
+        "neonatal_retraction_candidate": (
+            f"Медианная доля цикла выше половины высоты пика: "
+            f"{data.get('median_half_height_width_fraction', '—')}. "
+            f"Шаблону соответствуют {data.get('retraction_matching_cycles', 0)} из {cycles} циклов."
+        ),
+        "neonatal_flow_and_effort": "Подтип определён по синхронным состояниям потока и усилия.",
+        "neonatal_apnea_effort_unknown": "Отсутствие потока подтверждено, данных об усилии недостаточно.",
+        "neonatal_reflex_documented": "Во время апноэ зарегистрирована клиническая оценка рефлекторного механизма.",
+        "neonatal_observed_sign": "Использован наблюдаемый клинический признак.",
         "breathclf_insufficient_signal": (
             f"Модели требуется {float(data.get('model_window_s', 0)):.1f} с входного сигнала."
         ),

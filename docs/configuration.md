@@ -17,6 +17,7 @@
 | `EIT_EXPORT_DIR` | `exports` | Каталог экспорта |
 | `EIT_BREATH_MODEL_PATH` | соседний `breathclf_identification_0.0.4/models/newborn_mlp_tanh_20261103_112718.joblib` | Путь к модели классификации типа дыхания breathclf 0.0.4 |
 | `EIT_DEVICE_ENDPOINT` | не задан | Адрес или идентификатор реального устройства |
+| `EIT_SHOW_ENGINEERING_MENU` | `1` | `0` или `false` скрывает вкладку «Инженерный режим», `1` или `true` показывает её. Инженерные настройки продолжают действовать. При некорректном значении вкладка отображается, а приложение выдаёт диагностическое сообщение |
 | `EIT_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` или `CRITICAL` |
 | `EIT_LOG_PATH` | `data/<mode>/logs/eit.jsonl` | Файл структурированного технического журнала |
 | `EIT_LOG_MAX_BYTES` | `2000000` | Максимальный размер одного файла до ротации |
