@@ -1,4 +1,4 @@
-"""Счётчики «Длительность ЭИТ» и «Время использ. ЭС» — общий виджет."""
+"""Общие виджеты счётчиков мониторинга и использования электродной системы."""
 
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QVBoxLayout
 from PySide6.QtCore import Qt
@@ -50,7 +50,7 @@ class DurationCounter(QWidget):
         self._lbl = QLabel(t(label_key))
         self._lbl.setWordWrap(stacked and not single_line_label)
         if stacked:
-            self._lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            self._lbl.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         self._lbl.setStyleSheet(
             f"color:{C['text_dim']};font-size:{label_font}px;background:transparent;"
         )
@@ -65,9 +65,12 @@ class DurationCounter(QWidget):
         self._limit_reached = False
         self._val.setStyleSheet(f"color:{C['text']};{self._value_style}")
 
-        lay.addWidget(self._lbl)
-        lay.addWidget(self._val)
-        if not stacked:
+        if stacked:
+            lay.addWidget(self._lbl, stretch=1)
+            lay.addWidget(self._val, alignment=Qt.AlignLeft | Qt.AlignBottom)
+        else:
+            lay.addWidget(self._lbl)
+            lay.addWidget(self._val)
             lay.addStretch()
 
         i18n.language_changed.connect(self.retranslate)
@@ -79,8 +82,18 @@ class DurationCounter(QWidget):
             color = C["alarm_text"] if limit_reached else C["text"]
             self._val.setStyleSheet(f"color:{color};{self._value_style}")
 
+    def _fit_label(self) -> None:
+        if self._lbl.wordWrap() and self.width() > 0:
+            self._lbl.setMinimumHeight(self._lbl.heightForWidth(self.width()))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_label()
+
     def retranslate(self):
         self._lbl.setText(t(self._label_key))
+        if self.isVisible():
+            self._fit_label()
 
 
 class DurationCounterPair(QWidget):
@@ -114,8 +127,8 @@ class DurationCounterPair(QWidget):
             single_line_label=single_line_labels,
             label_font_size=label_font_size,
         )
-        lay.addWidget(self.cnt_eit)
-        lay.addWidget(self.cnt_es)
+        lay.addWidget(self.cnt_eit, stretch=2 if horizontal else 0)
+        lay.addWidget(self.cnt_es, stretch=3 if horizontal else 0)
 
     def set_values(
         self, eit: str, es: str, eit_limit_reached: bool = False, es_limit_reached: bool = False,
@@ -140,16 +153,14 @@ class DurationCounterBar(QWidget):
         self._es_limit_reached = False
 
         mon_block, self._lbl_mon, self._val_mon = self._make_counter_block(
-            "sq_lbl_monitor_duration",
+            "param_eit_duration",
         )
-        lay.addWidget(mon_block)
-
-        lay.addStretch()
+        lay.addWidget(mon_block, stretch=1)
 
         es_block, self._lbl_es, self._val_es = self._make_counter_block(
-            "sq_lbl_es_duration",
+            "param_es_time",
         )
-        lay.addWidget(es_block)
+        lay.addWidget(es_block, stretch=1)
 
         i18n.language_changed.connect(self.retranslate)
 
@@ -161,6 +172,8 @@ class DurationCounterBar(QWidget):
         vlay.setSpacing(4)
 
         lbl = QLabel(t(label_key))
+        lbl.setWordWrap(True)
+        lbl.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         lbl.setStyleSheet(
             f"color:{C['text_dim']};font-size:{_BAR_LABEL_FONT}px;background:transparent;"
         )
@@ -168,7 +181,7 @@ class DurationCounterBar(QWidget):
         val = QLabel("00:00:00")
         val.setStyleSheet(self._boxed_style())
 
-        vlay.addWidget(lbl)
+        vlay.addWidget(lbl, stretch=1)
         vlay.addWidget(val, alignment=Qt.AlignLeft)
         return block, lbl, val
 
@@ -194,5 +207,5 @@ class DurationCounterBar(QWidget):
             self._val_es.setStyleSheet(self._boxed_style(es_limit_reached))
 
     def retranslate(self):
-        self._lbl_mon.setText(t("sq_lbl_monitor_duration"))
-        self._lbl_es.setText(t("sq_lbl_es_duration"))
+        self._lbl_mon.setText(t("param_eit_duration"))
+        self._lbl_es.setText(t("param_es_time"))

@@ -18,6 +18,7 @@ os.environ.setdefault("EIT_RAW_DATA_DIR", "/tmp/eit-test-frames")
 os.environ.setdefault("EIT_EXPORT_DIR", "/tmp/eit-test-exports")
 
 from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
 )
@@ -25,7 +26,7 @@ from PySide6.QtTest import QSignalSpy, QTest
 
 from app.main_window import MainWindow
 from app.data_sources import SimulationDataSource
-from app.domain import AcquisitionSettings, CalibrationStatus, DataQuality, Patient
+from app.domain import AcquisitionSettings, DataQuality, Patient
 from app.application import (
     ALL_INTERFACE_ELEMENTS, EngineeringSettings, MetricAvailability, MonitoringSnapshot,
 )
@@ -724,34 +725,21 @@ class UiContractTest(unittest.TestCase):
             i18n.set_language(previous_language)
             window.close()
 
-    def test_navigation_and_window_geometry_remain_unchanged(self):
+    def test_navigation_order_matches_specification_with_existing_touch_targets(self):
         window = MainWindow()
         try:
             self.assertEqual(window.minimumWidth(), 1280)
             self.assertEqual(window.minimumHeight(), 768)
-            self.assertEqual(
-                set(window._screens),
-                {
-                    "main",
-                    "express_monitoring",
-                    "patient",
-                    "eit_settings",
-                    "trends",
-                    "analysis",
-                    "peep",
-                    "reports",
-                    "export",
-                    "system",
-                    "service",
-                    "debug",
-                },
+            expected = (
+                "main", "patient", "analysis", "trends", "eit_settings", "service",
+                "system", "export", "reports", "debug", "express_monitoring", "peep",
             )
-            nav_order = [key for key, _label in window._nav._item_keys]
+            self.assertEqual(set(window._screens), set(expected))
+            layout = window._nav.layout()
+            self.assertEqual(layout.count(), len(expected))
             self.assertEqual(
-                nav_order.index("express_monitoring"), nav_order.index("main") + 1
-            )
-            self.assertEqual(
-                nav_order.index("peep"), nav_order.index("analysis") + 1
+                tuple(layout.itemAt(index).widget() for index in range(layout.count())),
+                tuple(window._nav._item_frames[key] for key in expected),
             )
             for button in window._nav._buttons.values():
                 self.assertGreaterEqual(button.minimumHeight(), 44)
@@ -1026,8 +1014,11 @@ class UiContractTest(unittest.TestCase):
             self.assertFalse(tabs.isTabVisible(engineering_index))
             self.assertFalse(system._engineering_tab.isVisible())
 
+            self.assertIs(tabs.currentWidget(), system._requirements_tab)
             engineering.save(initial)
             self.app.processEvents()
+            self.assertTrue(tabs.isTabVisible(tabs.indexOf(system._info_tab)))
+            tabs.setCurrentWidget(system._info_tab)
             self.assertTrue(system._info_tab.isVisible())
             self.assertFalse(tabs.isTabVisible(engineering_index))
         finally:
@@ -1152,7 +1143,7 @@ class UiContractTest(unittest.TestCase):
                             i for i, (_, code, _) in enumerate(tab.metrics) if code == "rr_bpm"
                         )
                         caption = f"{short_name}, {unit}"
-                        self.assertEqual(tab.table.verticalHeaderItem(index).text(), caption)
+                        self.assertEqual(tab.table.verticalHeaderItem(index).text(), short_name)
                         self.assertEqual(tab.wave._channels[index][0], caption)
         finally:
             window.close()
@@ -1983,34 +1974,141 @@ class UiContractTest(unittest.TestCase):
         finally:
             panel.close()
 
-    def test_main_timers_are_single_line_left_of_event_marker(self):
+    def test_main_timers_wrap_full_specification_labels_left_of_event_marker(self):
         window = MainWindow()
+        previous_language = i18n.lang
         try:
+            window.resize(window.minimumSize())
+            window.show()
             main = window._screens["main"]
             counters = main.left.counters
             bottom_layout = main.waves._bottom_layout
+            analysis = window._screens["analysis"]
+            debug = window._screens["debug"]
+            peep = window._screens["peep"]
+            monitor_labels = (
+                counters.cnt_eit._lbl,
+                analysis._global_tab._left.cnt_eit._lbl,
+                peep._tab._bar.cnt_eit._lbl,
+                debug._dur_bar._lbl_mon,
+            )
+            electrode_labels = (
+                counters.cnt_es._lbl,
+                analysis._global_tab._left.cnt_es._lbl,
+                peep._tab._bar.cnt_es._lbl,
+                debug._dur_bar._lbl_es,
+            )
 
             self.assertIs(counters.parentWidget(), main.waves._bottom_bar)
             self.assertLess(
                 bottom_layout.indexOf(counters),
                 bottom_layout.indexOf(main.waves.btn_event),
             )
-            self.assertIn(
-                f"font-size:{FONT_LABEL + 2}px",
-                counters.cnt_eit._lbl.styleSheet(),
+            self.assertIn(f"font-size:{FONT_LABEL + 2}px", counters.cnt_eit._lbl.styleSheet())
+            self.assertIn(f"font-size:{FONT_VALUE + 8}px", counters.cnt_eit._val.styleSheet())
+            i18n.set_language("ru")
+            self.assertEqual(
+                monitor_labels[0].text(), "Текущая длительность мониторинга",
             )
-            self.assertFalse(counters.cnt_eit._lbl.wordWrap())
-            self.assertFalse(counters.cnt_es._lbl.wordWrap())
-            self.assertIn(
-                f"font-size:{FONT_VALUE + 8}px",
-                counters.cnt_eit._val.styleSheet(),
+            self.assertEqual(
+                electrode_labels[0].text(), "Счетчик длительности использования электродной системы",
             )
-            self.assertGreaterEqual(
-                main.waves._bottom_bar.minimumHeight(),
-                counters.sizeHint().height() + 8,
-            )
+            for language in LANGUAGES:
+                i18n.set_language(language)
+                for label in monitor_labels:
+                    self.assertEqual(label.text(), t("param_eit_duration"))
+                for label in electrode_labels:
+                    self.assertEqual(label.text(), t("param_es_time"))
+                for screen in ("main", "analysis", "peep", "debug"):
+                    window._switch_screen(screen)
+                    self.app.processEvents()
+                    if screen == "main":
+                        with self.subTest(language=language, screen=screen):
+                            for eit, es in (
+                                (counters.cnt_eit._lbl, counters.cnt_es._lbl),
+                                (counters.cnt_eit._val, counters.cnt_es._val),
+                            ):
+                                self.assertEqual(
+                                    eit.mapTo(counters, QPoint()).y(),
+                                    es.mapTo(counters, QPoint()).y(),
+                                )
+                    for label in (*monitor_labels, *electrode_labels):
+                        if label.isVisible():
+                            with self.subTest(language=language, screen=screen, label=label.text()):
+                                self.assertTrue(label.wordWrap())
+                                self.assertLessEqual(label.heightForWidth(label.width()), label.height())
         finally:
             window.close()
+            i18n.set_language(previous_language)
+
+    def test_engineering_visibility_can_hide_each_patient_card_section(self):
+        window = MainWindow()
+        try:
+            patient = window._screens["patient"]
+            settings = window._container.engineering_settings
+            initial = settings.current
+            sections = {
+                "patient.personal": patient._box_personal,
+                "patient.measurements": patient._box_measurements,
+                "patient.identifiers": patient._box_identifiers,
+            }
+            legacy = initial.to_payload()
+            legacy["interface_elements_version"] = 30
+            legacy["visible_elements"] = [
+                key for key in legacy["visible_elements"] if key not in sections
+            ]
+            self.assertTrue(sections.keys() <= set(EngineeringSettings.from_payload(legacy).visible_elements))
+            for key, section in sections.items():
+                with self.subTest(section=key):
+                    settings.save(replace(initial, visible_elements=tuple(
+                        element for element in initial.visible_elements if element != key
+                    )))
+                    self.assertTrue(section.isHidden())
+                    self.assertTrue(all(
+                        not other.isHidden() for name, other in sections.items() if name != key
+                    ))
+            settings.save(replace(initial, visible_elements=tuple(
+                element for element in initial.visible_elements if element != "patient.card"
+            )))
+            self.assertTrue(patient._box_card.isHidden())
+        finally:
+            window.close()
+
+    def test_system_requirements_tab_is_localized_and_configurable(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            window._switch_screen("system")
+            window.show()
+            system = window._screens["system"]
+            index = system._tabs.indexOf(system._requirements_tab)
+            self.assertTrue(system._tabs.isTabVisible(index))
+            system._tabs.setCurrentIndex(index)
+            self.assertEqual(len(system._requirement_labels), 3)
+            for language in LANGUAGES:
+                i18n.set_language(language)
+                self.app.processEvents()
+                self.assertEqual(system._tabs.tabText(index), t("sys_tab_requirements"))
+                for key, label in system._requirement_labels.items():
+                    self.assertEqual(label.text(), t(key))
+                    self.assertTrue(label.isVisible())
+                    self.assertLessEqual(label.heightForWidth(label.width()), label.height())
+
+            service = window._container.engineering_settings
+            settings = service.current
+            payload = settings.to_payload()
+            payload["interface_elements_version"] = 29
+            payload["visible_elements"].remove("system.requirements")
+            self.assertIn("system.requirements", EngineeringSettings.from_payload(payload).visible_elements)
+            system._element_visibility_checks["system.requirements"].setChecked(False)
+            system._engineering_apply.click()
+            self.assertFalse(system._tabs.isTabVisible(index))
+            self.assertNotIn("system.requirements", service.current.visible_elements)
+            service.save(settings)
+            self.assertTrue(system._tabs.isTabVisible(index))
+        finally:
+            window.close()
+            i18n.set_language(previous_language)
 
     def test_key_medical_values_use_large_readable_typography(self):
         window = MainWindow()
@@ -2306,28 +2404,145 @@ class UiContractTest(unittest.TestCase):
         finally:
             window.close()
 
-    def test_debug_screen_calibrates_and_persists_current_study(self):
+    def test_debug_screen_uses_section_constructor_and_two_contact_states(self):
+        from app.screens.debug_screen import _sig_color
+
         window = MainWindow()
         try:
-            patient = Patient(external_id="P-UI-CALIBRATION")
-            window._container.repositories.patients.save(patient)
-            lifecycle = window._container.study_lifecycle
-            lifecycle.select_patient(patient.id)
-            study = lifecycle.create_study()
-            lifecycle.prepare()
-            window._container.data_source.electrode_contact_levels = lambda: (0.9,) * 16
             screen = window._screens["debug"]
-
-            screen._btn_calibrate.click()
-            QTest.qWait(300)
-            self.app.processEvents()
-
-            restored = window._container.repositories.studies.get(study.id)
-            self.assertIsNotNone(restored.calibration)
-            self.assertEqual(restored.calibration.status, CalibrationStatus.SUCCEEDED)
-            self.assertIn("сохранена", screen._quality_status.text())
+            self.assertNotIn(t("sq_btn_calibrate"), [
+                button.text() for button in screen.findChildren(QPushButton)
+            ])
+            self.assertEqual(len(screen._legend_lbls), 2)
+            window._container.data_source.electrode_contact_levels = (
+                lambda: (0.9, 0.5, 0.49, None) * 4
+            )
+            engineering = window._container.engineering_settings
+            profile = engineering.current.section_profile.with_lung_center("left", (0.4, 0.1))
+            engineering.save(replace(engineering.current, section_profile=profile))
+            self.assertEqual(screen._diagram._section_profile, profile)
+            self.assertEqual(screen._chart._signals[:4], [0.9, 0.5, 0.49, 0.0])
+            self.assertEqual(_sig_color(0.9), _sig_color(0.5))
+            self.assertEqual(_sig_color(0.49), _sig_color(0.0))
+            self.assertNotEqual(_sig_color(0.5), _sig_color(0.49))
+            window._switch_screen("debug")
+            window.show()
+            self.assertFalse(screen._diagram.grab().isNull())
         finally:
             window.close()
+
+    def test_alarm_dialog_acknowledges_active_occurrence_and_reopens_for_new_alarm(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            window.show()
+            window._show_counter_alarms(True, False)
+            first = window._alarm_dialog
+            self.assertTrue(first.isModal())
+            self.assertTrue(first.isVisible())
+            self.app.processEvents()
+            icon = first.icon.grab()
+            scale = icon.devicePixelRatio()
+            self.assertEqual(
+                icon.toImage().pixelColor(round(20 * scale), round(44 * scale)),
+                QColor(C["alarm"]),
+            )
+            for language in LANGUAGES:
+                i18n.set_language(language)
+                self.assertIn(t("hdr_eit_duration_alarm"), first.message.text())
+                self.assertEqual(first.close_button.text(), t("rep_btn_close"))
+            first.close_button.click()
+            window._show_counter_alarms(True, False)
+            self.assertFalse(window._alarm_dialog.isVisible())
+            self.assertTrue(window.header._alarm_active)
+            window._show_counter_alarms(True, True)
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertIn(t("hdr_electrode_usage_alarm"), first.message.text())
+                    self.assertIn(t("hdr_eit_duration_alarm"), first.message.text())
+                    self.assertLessEqual(
+                        abs(first.icon.geometry().center().y() - first.message.geometry().center().y()),
+                        1,
+                    )
+                    self.assertGreaterEqual(
+                        first.message.height(), first.message.heightForWidth(first.message.width()),
+                    )
+                    self.assertLess(
+                        first.message.geometry().bottom(), first.close_button.geometry().top(),
+                    )
+            window._show_counter_alarms(False, False)
+            self.assertFalse(window._alarm_dialog.isVisible())
+            window._show_counter_alarms(True, False)
+            self.assertTrue(window._alarm_dialog.isVisible())
+            engineering = window._container.engineering_settings
+            current = engineering.current
+            engineering.save(replace(current, visible_elements=tuple(
+                key for key in current.visible_elements if key != "main.alarm_dialog"
+            )))
+            self.assertFalse(window._alarm_dialog.isVisible())
+
+            window._show_counter_alarms(False, False)
+            engineering.save(current)
+            now = datetime.now(timezone.utc)
+            window._show_breathing_result(BreathingClassificationResult(
+                BreathingClass.GASPING, 0.8, now, now, "test",
+            ))
+            self.assertEqual(window._alarm_dialog.message.text(), window.header.lbl_breath_type.text())
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_saved_breathing_selection_filters_automatic_result(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            service = window._container.breathing_classification
+            screen = window._screens["eit_settings"]
+            now = datetime.now(timezone.utc)
+            result = BreathingClassificationResult(
+                BreathingClass.GASPING, 0.8, now, now, "test",
+            )
+            service.set_classifier(SimpleNamespace(
+                clinically_validated=True, classify=lambda *_: result,
+            ))
+            window._switch_screen("eit_settings")
+            window.show()
+            self.app.processEvents()
+            dropdown = screen._breathing_types
+            self.assertEqual(len(dropdown.value()), 11)
+            combo = dropdown._combo
+            palette = screen._color_map._combo
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertEqual(combo.size(), palette.size())
+                    self.assertEqual(combo.currentText(), t("eit_breathing_types_count").format(count=11))
+            menu = combo.menu
+            QTest.mouseClick(combo, Qt.LeftButton, pos=combo.rect().center())
+            self.app.processEvents()
+            self.assertTrue(menu.isVisible())
+            gasping = dropdown._checks[BreathingClass.GASPING]
+            dropdown._scroll.ensureWidgetVisible(gasping)
+            QTest.mouseClick(gasping, Qt.LeftButton, pos=gasping.rect().center())
+            self.assertTrue(menu.isVisible())
+            self.assertFalse(gasping.isChecked())
+            menu.hide()
+            self.assertEqual(combo.currentText(), t("eit_breathing_types_count").format(count=10))
+            self.assertEqual(service.classify([1], 1, now, now), result)
+            screen._btn_save.click()
+            self.assertNotIn(BreathingClass.GASPING, window._container.eit_settings.current.breathing_types)
+            filtered = service.classify([1], 1, now, now)
+            self.assertIs(filtered.breathing_class, BreathingClass.UNDETERMINED)
+            self.assertEqual(filtered.confidence, 0.0)
+            dropdown._checks[BreathingClass.GASPING].click()
+            screen._btn_save.click()
+            self.assertEqual(service.classify([1], 1, now, now), result)
+        finally:
+            window.close()
+            i18n.set_language(previous_language)
 
     def test_event_marker_buttons_journal_and_timelines_share_persisted_marker(self):
         window = MainWindow()

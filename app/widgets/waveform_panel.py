@@ -802,18 +802,18 @@ class WaveformPanel(QWidget):
             bottom = QWidget()
             bottom_height = EVENT_MARKER_BTN_HEIGHT + 12
             if bottom_left_widget is not None:
-                # The large two-line counters polish to a 101 px size hint;
-                # reserve it up front so the 24/32 px typography is not clipped.
-                bottom_height = max(bottom_height, 112)
-            bottom.setFixedHeight(bottom_height)
+                bottom.setMinimumHeight(max(bottom_height, 112))
+            else:
+                bottom.setFixedHeight(bottom_height)
             b_lay = QHBoxLayout(bottom)
             b_lay.setContentsMargins(8, 4, 8, 4)
             b_lay.setSpacing(16)
             self._bottom_bar = bottom
             self._bottom_layout = b_lay
             if bottom_left_widget is not None:
-                b_lay.addWidget(bottom_left_widget)
-            b_lay.addStretch()
+                b_lay.addWidget(bottom_left_widget, stretch=1)
+            else:
+                b_lay.addStretch()
             self.btn_event = QPushButton(t("wave_event_marker"))
             configure_event_marker_btn(self.btn_event)
             b_lay.addWidget(self.btn_event)

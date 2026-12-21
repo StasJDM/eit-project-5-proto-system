@@ -557,19 +557,7 @@ class LungVizWidget(QWidget):
                 painter.restore()
                 self._rendered_element_count = len(cells)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setBrush(Qt.NoBrush if self._peep else QColor(190, 177, 151, 24))
-        painter.setPen(QPen(QColor(225, 214, 191, 185), 1.6))
-        for lung in self._lungs:
-            painter.drawPath(lung)
-        painter.setBrush(Qt.NoBrush)
-        thorax_pen = QPen(
-            QColor(185, 211, 225, 205),
-            self._thorax_contour_width(rect.width()),
-        )
-        thorax_pen.setCapStyle(Qt.RoundCap)
-        thorax_pen.setJoinStyle(Qt.RoundJoin)
-        painter.setPen(thorax_pen)
-        painter.drawPath(self._thorax)
+        self._draw_section_contours(painter, rect, self._lungs, self._thorax)
         if not self._peep:
             painter.setPen(QPen(QColor(185, 211, 225, 85), 0.8, Qt.DashLine))
             painter.drawLine(
@@ -583,6 +571,21 @@ class LungVizWidget(QWidget):
             painter.drawEllipse(electrode)
         if self._peep:
             self._draw_peep_markers(painter, rect, rows, columns, result)
+
+    def _draw_section_contours(self, painter, rect, lungs, thorax) -> None:
+        painter.setBrush(Qt.NoBrush if self._peep else QColor(190, 177, 151, 24))
+        painter.setPen(QPen(QColor(225, 214, 191, 185), 1.6))
+        for lung in lungs:
+            painter.drawPath(lung)
+        painter.setBrush(Qt.NoBrush)
+        thorax_pen = QPen(
+            QColor(185, 211, 225, 205),
+            self._thorax_contour_width(rect.width()),
+        )
+        thorax_pen.setCapStyle(Qt.RoundCap)
+        thorax_pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(thorax_pen)
+        painter.drawPath(thorax)
 
     def _draw_peep_markers(
         self, painter: QPainter, rect: QRectF, rows: int, columns: int, result: PeepResult,
@@ -630,6 +633,19 @@ class LungVizWidget(QWidget):
                 x0 = rect.left() + display_column * cell_w
                 x1 = rect.left() + (display_column + 1) * cell_w
                 cells.append((row_index, column_index, QRectF(x0, y0, x1 - x0, y1 - y0)))
+        lungs, thorax, electrodes = self._section_geometry(rect)
+        lung_clip = QPainterPath()
+        lung_clip.setFillRule(Qt.WindingFill)
+        delta_cells = []
+        if lungs and not self._peep:
+            for lung in lungs:
+                lung_clip.addPath(lung)
+            delta_cells = [cell for cell in cells if lung_clip.intersects(cell[2])]
+
+        return cells, delta_cells, lung_clip, lungs, thorax, electrodes
+
+    def _section_geometry(self, rect):
+        extent = self._section_profile.map_extent()
         lungs = []
         if self._section_profile.lungs_enabled:
             for side in ("left", "right"):
@@ -645,14 +661,6 @@ class LungVizWidget(QWidget):
                     lung.lineTo(*point)
                 lung.closeSubpath()
                 lungs.append(lung)
-
-        lung_clip = QPainterPath()
-        lung_clip.setFillRule(Qt.WindingFill)
-        delta_cells = []
-        if lungs and not self._peep:
-            for lung in lungs:
-                lung_clip.addPath(lung)
-            delta_cells = [cell for cell in cells if lung_clip.intersects(cell[2])]
 
         thorax = QPainterPath()
         contour_points: list[tuple[float, float]] = []
@@ -676,7 +684,7 @@ class LungVizWidget(QWidget):
             x = rect.center().x() - radius * math.cos(angle) / (2 * extent) * rect.width()
             y = rect.center().y() - radius * math.sin(angle) / (2 * extent) * rect.height()
             electrodes.append(QRectF(x - dot, y - dot, dot * 2, dot * 2))
-        return cells, delta_cells, lung_clip, lungs, thorax, electrodes
+        return lungs, thorax, electrodes
 
     def _draw_roi_grid(
         self,

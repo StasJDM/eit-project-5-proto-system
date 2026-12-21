@@ -8,15 +8,18 @@
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QDoubleSpinBox, QSpinBox, QComboBox, QFrame, QSizePolicy, QMessageBox,
-    QColorDialog, QScrollArea, QScroller,
+    QColorDialog, QScrollArea, QScroller, QCheckBox, QMenu, QWidgetAction,
 )
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QColor
 from ..styles import C, configure_action_btn, FONT_BASE, FONT_LABEL, FONT_BTN
 from ..i18n import t, i18n
 from ..application import DiagnosisCatalogService, EITSettingsService
 from ..domain import AcquisitionSettings
-from ..domain.models import MAX_COUNTER_LIMIT_MINUTES, MAX_PATIENT_TILT_DEGREES
+from ..domain.models import (
+    BREATHING_TYPES, MAX_COUNTER_LIMIT_MINUTES, MAX_PATIENT_TILT_DEGREES, BreathingClass,
+)
+from ..ui_text import breathing_type_text
 from ..color_maps import COLOR_MAPS, CUSTOM_COLOR_MAP_ID
 
 
@@ -353,6 +356,92 @@ class _ColorMapRow(QWidget):
 
 # ── EIT settings screen ───────────────────────────────────────────────────────
 
+class _BreathingTypeCheckBox(QCheckBox):
+    def hitButton(self, pos) -> bool:
+        return self.rect().contains(pos)
+
+
+class _BreathingTypesComboBox(QComboBox):
+    """Use a combo box summary with a popup that allows multiple choices."""
+
+    def __init__(self):
+        super().__init__()
+        self.addItem("")
+        self.menu = QMenu(self)
+        self.menu.aboutToHide.connect(self.hidePopup)
+
+    def showPopup(self) -> None:
+        self.menu.popup(self.mapToGlobal(QPoint(0, self.height())))
+
+
+class _BreathingTypesDropdown(QWidget):
+    def __init__(self):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        self._label = QLabel()
+        self._label.setWordWrap(True)
+        self._label.setAlignment(Qt.AlignCenter)
+        self._label.setStyleSheet(_sublabel_style())
+        layout.addWidget(self._label)
+
+        self._combo = _BreathingTypesComboBox()
+        self._combo.setStyleSheet(_field_style())
+        self._label.setBuddy(self._combo)
+        layout.addWidget(self._combo)
+
+        items = QWidget()
+        choices = QVBoxLayout(items)
+        choices.setContentsMargins(8, 4, 8, 4)
+        choices.setSpacing(2)
+        self._checks = {}
+        for kind in BREATHING_TYPES:
+            check = _BreathingTypeCheckBox()
+            check.setMinimumHeight(44)
+            check.setStyleSheet(f"QCheckBox {{ font-size:{FONT_BASE}px; }}")
+            check.toggled.connect(self._update_summary)
+            self._checks[kind] = check
+            choices.addWidget(check)
+
+        self._scroll = QScrollArea()
+        self._scroll.setFrameShape(QFrame.NoFrame)
+        self._scroll.setWidget(items)
+        self._scroll.setWidgetResizable(True)
+        QScroller.grabGesture(self._scroll.viewport(), QScroller.TouchGesture)
+        menu = self._combo.menu
+        menu.aboutToShow.connect(self._size_popup)
+        action = QWidgetAction(menu)
+        action.setDefaultWidget(self._scroll)
+        menu.addAction(action)
+        self.retranslate()
+
+    def _size_popup(self) -> None:
+        items = self._scroll.widget().sizeHint()
+        content_width = items.width() + self._scroll.verticalScrollBar().sizeHint().width() + 4
+        self._scroll.setFixedSize(
+            max(self._combo.width(), content_width),
+            min(items.height(), self.screen().availableGeometry().height() // 2),
+        )
+
+    def value(self) -> tuple[BreathingClass, ...]:
+        return tuple(kind for kind, check in self._checks.items() if check.isChecked())
+
+    def set_value(self, value: tuple[BreathingClass, ...]) -> None:
+        for kind, check in self._checks.items():
+            check.setChecked(kind in value)
+
+    def _update_summary(self) -> None:
+        self._combo.setItemText(0, t("eit_breathing_types_count").format(count=len(self.value())))
+
+    def retranslate(self) -> None:
+        self._label.setText(t("eit_breathing_types"))
+        self._combo.setAccessibleName(self._label.text())
+        for kind, check in self._checks.items():
+            check.setText(breathing_type_text(kind))
+        self._update_summary()
+
+
 class EITSettingsScreen(QWidget):
 
     def __init__(
@@ -460,6 +549,9 @@ class EITSettingsScreen(QWidget):
             default="a",
         )
         right.addWidget(self._grp_pathology)
+
+        self._breathing_types = _BreathingTypesDropdown()
+        right.addWidget(self._breathing_types)
 
         right.addStretch()
 
@@ -587,6 +679,7 @@ class EITSettingsScreen(QWidget):
             custom_color_low=self._color_map.custom_colors[0],
             custom_color_high=self._color_map.custom_colors[1],
             pathology_detection=self._grp_pathology._state == "a",
+            breathing_types=self._breathing_types.value(),
             eit_duration_limit_minutes=self._duration_limit.spin.value(),
             electrode_usage_limit_minutes=self._electrode_usage_limit.spin.value(),
             patient_tilt_degrees=self._patient_tilt.spin.value(),
@@ -605,6 +698,7 @@ class EITSettingsScreen(QWidget):
         )
         self._color_map.set_value(settings.color_map_id)
         self._grp_pathology._select("a" if settings.pathology_detection else "b")
+        self._breathing_types.set_value(settings.breathing_types)
         self._duration_limit.spin.setValue(settings.eit_duration_limit_minutes)
         self._electrode_usage_limit.spin.setValue(settings.electrode_usage_limit_minutes)
         self._patient_tilt.spin.setValue(settings.patient_tilt_degrees)
@@ -619,6 +713,7 @@ class EITSettingsScreen(QWidget):
         self._grp_color.retranslate()
         self._color_map.retranslate()
         self._grp_pathology.retranslate()
+        self._breathing_types.retranslate()
         self._grp_diagnosis_catalog.retranslate()
         self._btn_start.setText(t("btn_start"))
         self._btn_reset.setText(t("eit_btn_reset"))

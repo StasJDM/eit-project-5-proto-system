@@ -10,6 +10,8 @@ from ..measurement_patterns import ADJACENT_PATTERN
 from .models import (
     CURRENT_FORMAT_VERSION,
     AcquisitionSettings,
+    BREATHING_TYPES,
+    BreathingClass,
     Alarm,
     AlarmSeverity,
     AlarmStatus,
@@ -67,6 +69,7 @@ def serialize_model(model: DomainModel) -> dict[str, Any]:
             "custom_color_low": model.custom_color_low,
             "custom_color_high": model.custom_color_high,
             "pathology_detection": model.pathology_detection,
+            "breathing_types": [kind.value for kind in model.breathing_types],
             "eit_duration_limit_minutes": model.eit_duration_limit_minutes,
             "electrode_usage_limit_minutes": model.electrode_usage_limit_minutes,
             "patient_tilt_degrees": model.patient_tilt_degrees,
@@ -249,6 +252,10 @@ def deserialize_model(data: dict[str, Any]) -> DomainModel:
     kwargs = {"format_version": version}
 
     if model_type == "AcquisitionSettings":
+        breathing_types = (
+            tuple(BreathingClass(kind) for kind in _required(data, "breathing_types", list))
+            if "breathing_types" in data else BREATHING_TYPES
+        )
         return AcquisitionSettings(
             injection_current_ma=float(data.get("injection_current_ma", 1.0)),
             injection_frequency_khz=float(data.get("injection_frequency_khz", 200.0)),
@@ -263,6 +270,7 @@ def deserialize_model(data: dict[str, Any]) -> DomainModel:
             custom_color_low=data.get("custom_color_low", "#29b6d1"),
             custom_color_high=data.get("custom_color_high", "#ffc857"),
             pathology_detection=data.get("pathology_detection", True),
+            breathing_types=breathing_types,
             eit_duration_limit_minutes=data.get("eit_duration_limit_minutes", 0),
             electrode_usage_limit_minutes=data.get("electrode_usage_limit_minutes", 0),
             patient_tilt_degrees=data.get("patient_tilt_degrees", 0),

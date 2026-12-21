@@ -252,7 +252,6 @@ class LeftPanel(QWidget):
             stacked=True,
             large=True,
             horizontal=True,
-            single_line_labels=True,
             label_font_size=FONT_LABEL + 2,
         )
 

@@ -182,6 +182,10 @@ class ApplicationContainer:
                 engineering_settings.current.breathing_identification_method
             ],
             allow_experimental=True,
+            breathing_types=eit_settings.current.breathing_types,
+        )
+        eit_settings.subscribe(
+            lambda settings: breathing_classification.set_breathing_types(settings.breathing_types)
         )
         engineering_settings.subscribe(
             lambda settings: breathing_classification.set_classifier(

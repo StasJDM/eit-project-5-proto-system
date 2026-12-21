@@ -514,16 +514,16 @@ STRINGS: dict[str, dict[str, str]] = {
 
     # ── Left panel / parameters ────────────────────────────────────────────
     "param_eit_duration": {
-        "ru": "Длительность ЭИТ:",
-        "en": "EIT Duration:",
-        "zh": "EIT持续时间:",
-        "vi": "Thời gian EIT:",
+        "ru": "Текущая длительность мониторинга",
+        "en": "Current monitoring duration",
+        "zh": "当前监测时长",
+        "vi": "Thời lượng giám sát hiện tại",
     },
     "param_es_time": {
-        "ru": "Время использ. ЭС:",
-        "en": "ES Usage Time:",
-        "zh": "ES使用时间:",
-        "vi": "Thời gian sử dụng ES:",
+        "ru": "Счетчик длительности использования электродной системы",
+        "en": "Electrode system usage duration counter",
+        "zh": "电极系统使用时长计数器",
+        "vi": "Bộ đếm thời lượng sử dụng hệ thống điện cực",
     },
     "btn_start": {
         "ru": "▶  СТАРТ",
@@ -631,6 +631,24 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Patient card",
         "zh": "患者卡",
         "vi": "Thẻ bệnh nhân",
+    },
+    "pat_personal_data_title": {
+        "ru": "Персональные данные",
+        "en": "Personal information",
+        "zh": "个人信息",
+        "vi": "Thông tin cá nhân",
+    },
+    "pat_measurements_title": {
+        "ru": "Антропометрия",
+        "en": "Body measurements",
+        "zh": "人体测量",
+        "vi": "Số đo cơ thể",
+    },
+    "pat_identifiers_title": {
+        "ru": "Идентификаторы",
+        "en": "Identifiers",
+        "zh": "标识符",
+        "vi": "Mã định danh",
     },
     "pat_last_name": {
         "ru": "Фамилия",
@@ -1265,6 +1283,53 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "更改语言",
         "vi": "Thay đổi ngôn ngữ",
     },
+    "sys_tab_requirements": {
+        "ru": "Системные требования",
+        "en": "System requirements",
+        "zh": "系统要求",
+        "vi": "Yêu cầu hệ thống",
+    },
+    "sys_requirements_computer": {
+        "ru": (
+            "1) Программное обеспечение прототипа Системы должно функционировать на одноплатном "
+            "персональном компьютере со следующими минимальными системными требованиями к "
+            "персональному компьютеру: Intel или AMD x86-64 процессор, обладающий не менее 8 "
+            "ядрами, кэшем уровня L3 размером не менее 6 Мб, тактовой частотой не менее 3,2 ГГц, не "
+            "менее 12 ГБ оперативной памяти, не менее 2 ТБ свободного места на жестком диске."
+        ),
+        "en": (
+            "1) The System prototype software must run on a single-board personal computer with "
+            "the following minimum specifications: an Intel or AMD x86-64 processor with at least "
+            "8 cores, 6 MB of L3 cache and a clock speed of 3.2 GHz, at least 12 GB of RAM, "
+            "and at least 2 TB of free hard disk space."
+        ),
+        "zh": (
+            "1) 系统原型软件必须在符合以下最低要求的单板个人计算机上运行："
+            "Intel 或 AMD x86-64 处理器，至少 8 个核心，L3 缓存至少 6 MB，"
+            "时钟频率至少 3.2 GHz，内存至少 12 GB，硬盘可用空间至少 2 TB。"
+        ),
+        "vi": (
+            "1) Phần mềm nguyên mẫu Hệ thống phải chạy trên máy tính cá nhân một bo mạch có "
+            "cấu hình tối thiểu sau: bộ xử lý Intel hoặc AMD x86-64 với ít nhất 8 lõi, "
+            "bộ nhớ đệm L3 ít nhất 6 MB và xung nhịp ít nhất 3,2 GHz, RAM ít nhất 12 GB "
+            "và ít nhất 2 TB dung lượng trống trên ổ cứng."
+        ),
+    },
+    "sys_requirements_windows": {
+        "ru": (
+            "2) Программное обеспечение прототипа Системы должно функционировать под "
+            "управлением операционной среды Windows не старше версии 10."
+        ),
+        "en": "2) The System prototype software must run on Windows 10 or later.",
+        "zh": "2) 系统原型软件必须在 Windows 10 或更高版本上运行。",
+        "vi": "2) Phần mềm nguyên mẫu Hệ thống phải chạy trên Windows 10 trở lên.",
+    },
+    "sys_requirements_usb": {
+        "ru": "3) Прототип Системы должен иметь интерфейс передачи данных: USB.",
+        "en": "3) The System prototype must have a USB data transfer interface.",
+        "zh": "3) 系统原型必须配备 USB 数据传输接口。",
+        "vi": "3) Nguyên mẫu Hệ thống phải có giao diện truyền dữ liệu USB.",
+    },
     "sys_tab_information": {
         "ru": "Системная информация", "en": "System information",
         "zh": "系统信息", "vi": "Thông tin hệ thống",
@@ -1589,6 +1654,9 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_express_monitoring_metrics": {"ru":"Основные параметры дыхания","en":"Core respiratory parameters","zh":"主要呼吸参数","vi":"Các thông số hô hấp chính"},
     "sys_element_express_monitoring_left_right_ratio": {"ru":"Соотношение L/R","en":"L/R ratio","zh":"L/R 比值","vi":"Tỷ lệ L/R"},
     "sys_element_patient_card": {"ru":"Карточка пациента","en":"Patient card","zh":"患者卡片","vi":"Thẻ bệnh nhân"},
+    "sys_element_patient_personal": {"ru":"Персональные данные","en":"Personal information","zh":"个人信息","vi":"Thông tin cá nhân"},
+    "sys_element_patient_measurements": {"ru":"Антропометрия","en":"Body measurements","zh":"人体测量","vi":"Số đo cơ thể"},
+    "sys_element_patient_identifiers": {"ru":"Идентификаторы","en":"Identifiers","zh":"标识符","vi":"Mã định danh"},
     "sys_element_patient_clinical": {"ru":"Клинические данные","en":"Clinical data","zh":"临床数据","vi":"Dữ liệu lâm sàng"},
     "sys_element_patient_history": {"ru":"История исследований","en":"Study history","zh":"检查历史","vi":"Lịch sử nghiên cứu"},
     "sys_element_patient_controls": {"ru":"Действия с пациентом","en":"Patient actions","zh":"患者操作","vi":"Thao tác bệnh nhân"},
@@ -1648,6 +1716,13 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_peep_eeli_metrics": {"ru": "Падение EELI — выбор ступени и показатели", "en": "EELI loss step and metrics", "zh": "EELI 下降阶梯与指标", "vi": "Bậc và chỉ số mức giảm EELI"},
     "sys_element_eit_settings_acquisition": {"ru":"Параметры сбора ЭИТ","en":"EIT acquisition parameters","zh":"EIT 采集参数","vi":"Tham số thu nhận EIT"},
     "sys_element_eit_settings_visualization": {"ru":"Настройка визуализации","en":"Visualization settings","zh":"可视化设置","vi":"Cài đặt hiển thị"},
+    "sys_element_eit_settings_breathing_types": {"ru":"Выбор типов дыхания","en":"Breathing type selection","zh":"呼吸类型选择","vi":"Chọn kiểu thở"},
+    "sys_element_main_alarm_dialog": {"ru":"Модальное окно сигнализации","en":"Modal alarm warning","zh":"警报弹窗","vi":"Hộp thoại cảnh báo"},
+    "eit_breathing_types": {"ru":"Распознаваемые типы дыхания","en":"Breathing types to identify","zh":"要识别的呼吸类型","vi":"Các kiểu thở cần nhận dạng"},
+    "eit_breathing_types_count": {"ru":"Выбрано: {count} из 11","en":"Selected: {count} of 11","zh":"已选择 {count} / 11 项","vi":"Đã chọn {count} / 11"},
+    "alarm_dialog_title": {"ru":"Предупреждение","en":"Warning","zh":"警告","vi":"Cảnh báo"},
+    "sq_contact_usable": {"ru":"Хороший контакт","en":"Good contact","zh":"接触良好","vi":"Tiếp xúc tốt"},
+    "sq_contact_unusable": {"ru":"Плохой контакт или нет сигнала","en":"Poor contact or no signal","zh":"接触不良或无信号","vi":"Tiếp xúc kém hoặc mất tín hiệu"},
     "sys_element_eit_settings_pathology": {"ru":"Настройка патологии","en":"Pathology settings","zh":"病理设置","vi":"Cài đặt bệnh lý"},
     "sys_element_eit_settings_diagnosis": {"ru":"Справочник диагнозов","en":"Diagnosis catalogue","zh":"诊断目录","vi":"Danh mục chẩn đoán"},
     "sys_element_eit_settings_controls": {"ru":"Кнопки настроек ЭИТ","en":"EIT settings controls","zh":"EIT 设置控件","vi":"Điều khiển cài đặt EIT"},
@@ -1698,6 +1773,12 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_service_events": {"ru":"Список событий","en":"Event list","zh":"事件列表","vi":"Danh sách sự kiện"},
     "sys_element_service_controls": {"ru":"Действия с журналом","en":"Log actions","zh":"日志操作","vi":"Thao tác nhật ký"},
     "sys_element_system_title": {"ru":"Заголовок экрана","en":"Screen title","zh":"屏幕标题","vi":"Tiêu đề màn hình"},
+    "sys_element_system_requirements": {
+        "ru": "Вкладка «Системные требования»",
+        "en": "System requirements tab",
+        "zh": "系统要求选项卡",
+        "vi": "Thẻ Yêu cầu hệ thống",
+    },
     "sys_element_system_information": {"ru":"Таблица системной информации","en":"System information table","zh":"系统信息表","vi":"Bảng thông tin hệ thống"},
     "sys_element_system_eit_measurement_pattern": {
         "ru": "Настройки ЭИТ · Схема измерений",
@@ -1726,7 +1807,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_debug_duration": {"ru":"Счётчики времени","en":"Duration counters","zh":"时长计数器","vi":"Bộ đếm thời gian"},
     "sys_element_debug_diagram": {"ru":"Схема электродов","en":"Electrode diagram","zh":"电极图","vi":"Sơ đồ điện cực"},
     "sys_element_debug_chart": {"ru":"График сигналов","en":"Signal chart","zh":"信号图","vi":"Biểu đồ tín hiệu"},
-    "sys_element_debug_status": {"ru":"Статус калибровки","en":"Calibration status","zh":"校准状态","vi":"Trạng thái hiệu chuẩn"},
+    "sys_element_debug_status": {"ru":"Статус контакта","en":"Contact status","zh":"接触状态","vi":"Trạng thái tiếp xúc"},
     "sys_element_debug_controls": {"ru":"Кнопки отладки","en":"Debug controls","zh":"调试控件","vi":"Điều khiển gỡ lỗi"},
     "sys_engineering_modes": {
         "ru": "Режимы работы", "en": "Operating modes",
@@ -2197,18 +2278,6 @@ STRINGS: dict[str, dict[str, str]] = {
     },
 
     # ── Signal quality screen ──────────────────────────────────────────────
-    "sq_lbl_monitor_duration": {
-        "ru": "Длительность мониторинга",
-        "en": "Monitoring duration",
-        "zh": "监测持续时间",
-        "vi": "Thời gian giám sát",
-    },
-    "sq_lbl_es_duration": {
-        "ru": "Длительность использования ЭС",
-        "en": "Electrode system usage time",
-        "zh": "电极系统使用时间",
-        "vi": "Thời gian sử dụng hệ điện cực",
-    },
     "sq_btn_calibrate": {
         "ru": "Калибровка",
         "en": "Calibrate",

@@ -56,10 +56,10 @@ _GLOBAL_TREND_METRICS = (
 )
 
 
-def _metric_caption(label: str, code: str, unit: str) -> str:
+def _metric_caption(label: str, code: str, unit: str, *, show_rr_unit: bool = True) -> str:
     if code == "rr_bpm":
         label = t("wave_rr_short")
-        unit = t("wave_rr_unit")
+        unit = t("wave_rr_unit") if show_rr_unit else ""
     return f"{label}, {unit}" if unit else label
 
 
@@ -1231,9 +1231,7 @@ class _MetricValueTable(QTableWidget):
         self.setAlternatingRowColors(True)
         self.setWordWrap(False)
         self.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
-        self.setVerticalHeaderLabels([
-            _metric_caption(*metric) for metric in self.metrics
-        ])
+        self.retranslate()
         self.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
         self.verticalHeader().setDefaultSectionSize(self.HEADER_ROW_HEIGHT)
         self.verticalHeader().setMinimumWidth(self.DESIGNATION_MIN_WIDTH)
@@ -1282,6 +1280,11 @@ class _MetricValueTable(QTableWidget):
         scrollbar.sliderPressed.connect(lambda: self._set_follow_latest(False))
         scrollbar.valueChanged.connect(self._on_horizontal_scroll)
         scrollbar.rangeChanged.connect(self._on_horizontal_range_changed)
+
+    def retranslate(self) -> None:
+        self.setVerticalHeaderLabels([
+            _metric_caption(*metric, show_rr_unit=False) for metric in self.metrics
+        ])
 
     @property
     def follow_latest(self) -> bool:
@@ -1526,9 +1529,8 @@ class _MetricChartsTab(QWidget):
         ]
 
     def retranslate(self) -> None:
-        channels = self._channels()
-        self.wave.set_channels(channels)
-        self.table.setVerticalHeaderLabels([caption for caption, _color in channels])
+        self.wave.set_channels(self._channels())
+        self.table.retranslate()
         self.empty_label.setText(t("trends_no_visible_metrics"))
         self.table_previous_button.setToolTip(t("trends_previous_columns"))
         self.table_previous_button.setAccessibleName(t("trends_previous_columns"))

@@ -13,18 +13,18 @@ _NAV_FONT = FONT_NAV
 _NAV_PAD_V = 6
 _NAV_PAD_H = 12
 NAV_ITEMS = [
-    ("main",         "nav_main"),
-    ("express_monitoring", "nav_express_monitoring"),
-    ("patient",      "nav_patient"),
-    ("trends",       "nav_trends"),
-    ("analysis",     "nav_analysis"),
-    ("peep",         "nav_peep"),
+    ("main", "nav_main"),
+    ("patient", "nav_patient"),
+    ("analysis", "nav_analysis"),
+    ("trends", "nav_trends"),
     ("eit_settings", "nav_eit_settings"),
-    ("reports",      "nav_reports"),
-    ("export",       "nav_export"),
-    ("service",      "nav_service"),
-    ("system",       "nav_system"),
-    ("debug",        "nav_debug"),
+    ("service", "nav_service"),
+    ("system", "nav_system"),
+    ("export", "nav_export"),
+    ("reports", "nav_reports"),
+    ("debug", "nav_debug"),
+    ("express_monitoring", "nav_express_monitoring"),
+    ("peep", "nav_peep"),
 ]
 
 

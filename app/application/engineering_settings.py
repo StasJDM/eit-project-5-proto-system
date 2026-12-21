@@ -12,7 +12,7 @@ from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
 
 ENGINEERING_SETTINGS_KEY = "engineering_settings"
-INTERFACE_ELEMENTS_VERSION = 28
+INTERFACE_ELEMENTS_VERSION = 31
 WORK_MODES = ("adult", "infant", "ventilation")
 MIN_ROI_COUNT = 2
 MAX_ROI_COUNT = 20
@@ -66,6 +66,7 @@ INTERFACE_TABS = (
     "debug",
 )
 REQUIRED_INTERFACE_TABS = ("main", "system")
+PATIENT_CARD_SECTIONS = ("patient.personal", "patient.measurements", "patient.identifiers")
 PEEP_TAB_ELEMENTS = (
     "peep.tabs", "peep.silent_spaces_tab", "peep.compliance_tab",
     "peep.demo_impedance", "peep.demo_pressure", "peep.demo_metrics",
@@ -91,7 +92,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "main.rl", "main.vd", "main.tvi", "main.eeli", "main.eili", "main.mvi",
         "main.global_waveform", "main.regional_waveforms",
         "main.velocity", "main.respiratory_rate", "main.trends", "main.controls",
-        "main.breathing_type", "main.alarm", "main.live_mode_icon",
+        "main.breathing_type", "main.alarm", "main.live_mode_icon", "main.alarm_dialog",
     ),
     "express_monitoring": (
         "express_monitoring.lung_map",
@@ -100,7 +101,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "express_monitoring.left_right_ratio",
     ),
     "patient": (
-        "patient.card", "patient.clinical", "patient.history", "patient.controls",
+        "patient.card", *PATIENT_CARD_SECTIONS, "patient.clinical", "patient.history", "patient.controls",
     ),
     "trends": (
         "trends.tabs", "trends.period", "trends.charts", "trends.controls",
@@ -118,7 +119,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
     ),
     "eit_settings": (
         "eit_settings.acquisition", "eit_settings.visualization",
-        "eit_settings.pathology", "eit_settings.diagnosis",
+        "eit_settings.pathology", "eit_settings.breathing_types", "eit_settings.diagnosis",
         "eit_settings.duration_limit", "eit_settings.electrode_usage_limit",
         "eit_settings.patient_tilt",
         "eit_settings.controls",
@@ -136,7 +137,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "service.title", "service.filters", "service.events", "service.controls",
     ),
     "system": (
-        "system.title", "system.information", "system.eit_measurement_pattern",
+        "system.title", "system.information", "system.requirements", "system.eit_measurement_pattern",
         "system.display_rounding", "system.breathing_identification",
         "system.section_load_ct",
     ),
@@ -478,6 +479,17 @@ class EngineeringSettings:
             if "analysis.classification" in visible_elements:
                 new_elements.append("analysis.breathing_manual")
             visible_elements.extend(element for element in new_elements if element not in visible_elements)
+        if interface_elements_version < 29:
+            visible_elements.extend(
+                element for element in ("main.alarm_dialog", "eit_settings.breathing_types")
+                if element not in visible_elements
+            )
+        if interface_elements_version < 30 and "system.requirements" not in visible_elements:
+            visible_elements.append("system.requirements")
+        if interface_elements_version < 31:
+            visible_elements.extend(
+                element for element in PATIENT_CARD_SECTIONS if element not in visible_elements
+            )
         section_payload = payload.get("section_profile")
         section_profile = (
             geometry_profile("adult_ellipse")

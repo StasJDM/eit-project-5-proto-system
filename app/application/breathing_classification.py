@@ -6,31 +6,14 @@ No clinically validated classifier is bundled. The service therefore returns
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
-from enum import Enum
 from typing import Protocol, Sequence
 
 import numpy as np
 
 from ..domain import utc_now
-
-
-class BreathingClass(str, Enum):
-    UNDETERMINED = "undetermined"
-    EUPNEA = "eupnea"
-    TACHYPNEA = "tachypnea"
-    BRADYPNEA = "bradypnea"
-    APNEA = "apnea"
-    PERIODIC = "periodic"
-    RESTRICTIVE = "restrictive"
-    RETRACTIVE = "retractive"
-    GASPING = "gasping"
-    DYSPNEA = "dyspnea"
-    CENTRAL_APNEA = "central_apnea"
-    OBSTRUCTIVE_APNEA = "obstructive_apnea"
-    MIXED_APNEA = "mixed_apnea"
-    REFLEX_APNEA = "reflex_apnea"
+from ..domain.models import APNEA_SUBTYPES, BreathingClass
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +82,9 @@ class BreathingClassificationService:
         classifier: ValidatedBreathingClassifier | None = None,
         *,
         allow_experimental: bool = False,
+        breathing_types: tuple[BreathingClass, ...] | None = None,
     ) -> None:
-        self._selection = (classifier, allow_experimental, 0)
+        self._selection = (classifier, allow_experimental, breathing_types, 0)
         self._manual: ManualBreathingAssessment | None = None
 
     def set_classifier(
@@ -110,16 +94,21 @@ class BreathingClassificationService:
         allow_experimental: bool | None = None,
     ) -> None:
         """Switch the active classifier without changing manual assessments."""
-        previous, previous_experimental, revision = self._selection
+        previous, previous_experimental, breathing_types, revision = self._selection
         experimental = (
             previous_experimental if allow_experimental is None else bool(allow_experimental)
         )
         if classifier is not previous or experimental != previous_experimental:
-            self._selection = (classifier, experimental, revision + 1)
+            self._selection = (classifier, experimental, breathing_types, revision + 1)
+
+    def set_breathing_types(self, breathing_types: tuple[BreathingClass, ...]) -> None:
+        classifier, experimental, previous, revision = self._selection
+        if previous != breathing_types:
+            self._selection = (classifier, experimental, breathing_types, revision + 1)
 
     @property
     def classifier_revision(self) -> int:
-        return self._selection[2]
+        return self._selection[3]
 
     @property
     def requires_contiguous_signal(self) -> bool:
@@ -140,7 +129,7 @@ class BreathingClassificationService:
             raise ValueError("classification interval must be timezone-aware")
         if interval_end_utc < interval_start_utc:
             raise ValueError("classification interval is reversed")
-        classifier, allow_experimental, _ = self._selection
+        classifier, allow_experimental, breathing_types, _ = self._selection
         if classifier is None or (
             not classifier.clinically_validated
             and not (
@@ -162,12 +151,27 @@ class BreathingClassificationService:
         )
         if not 0.0 <= result.confidence <= 1.0:
             raise ValueError("classifier confidence must be between 0 and 1")
+        # General apnea is a finding without a subtype. Keep it when all
+        # apnea subtypes are enabled, without assigning a mechanism.
+        if (
+            breathing_types is not None
+            and result.breathing_class is not BreathingClass.UNDETERMINED
+            and result.breathing_class not in breathing_types
+            and not (
+                result.breathing_class is BreathingClass.APNEA
+                and all(kind in breathing_types for kind in APNEA_SUBTYPES)
+            )
+        ):
+            return replace(
+                result, breathing_class=BreathingClass.UNDETERMINED,
+                confidence=0.0, reason="breathing_type_disabled", diagnostics=(),
+            )
         return result
 
     def visualization(
         self, values: Sequence[float], sample_rate_hz: float
     ) -> BreathingModelVisualization | None:
-        classifier, _, _ = self._selection
+        classifier, _, _, _ = self._selection
         provider = getattr(classifier, "visualization", None)
         if provider is None:
             return None

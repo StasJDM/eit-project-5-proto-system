@@ -218,7 +218,7 @@ class HeaderBar(QWidget):
     def _sync_alarm_blink(self) -> None:
         if (
             (self._alarm_active and self.btn_alarm.isVisible())
-            or (self._pathological_breathing and self.lbl_breath_type.isVisible())
+            or (self.pathological_breathing and self.lbl_breath_type.isVisible())
         ):
             if not self._alarm_blink_timer.isActive():
                 self._alarm_dimmed = False
@@ -235,7 +235,7 @@ class HeaderBar(QWidget):
     def _update_warning_styles(self) -> None:
         for widget, style in (
             (self.btn_alarm, self._alarm_style(self._alarm_active)),
-            (self.lbl_breath_type, self._breath_style(self._pathological_breathing)),
+            (self.lbl_breath_type, self._breath_style(self.pathological_breathing)),
         ):
             if widget.styleSheet() != style:
                 widget.setStyleSheet(style)
@@ -264,7 +264,7 @@ class HeaderBar(QWidget):
     # ── Private ───────────────────────────────────────────────────────────────
 
     @property
-    def _pathological_breathing(self) -> bool:
+    def pathological_breathing(self) -> bool:
         return (
             not self._identifying_breathing_type
             and self._breathing_result is not None

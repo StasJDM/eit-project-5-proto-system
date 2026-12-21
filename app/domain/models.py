@@ -153,6 +153,42 @@ def _validate_optional_text(value: str | None, field_name: str) -> None:
         raise ValueError(f"{field_name} must not be blank when present")
 
 
+class BreathingClass(str, Enum):
+    UNDETERMINED = "undetermined"
+    EUPNEA = "eupnea"
+    TACHYPNEA = "tachypnea"
+    BRADYPNEA = "bradypnea"
+    APNEA = "apnea"
+    PERIODIC = "periodic"
+    RESTRICTIVE = "restrictive"
+    RETRACTIVE = "retractive"
+    GASPING = "gasping"
+    DYSPNEA = "dyspnea"
+    CENTRAL_APNEA = "central_apnea"
+    OBSTRUCTIVE_APNEA = "obstructive_apnea"
+    MIXED_APNEA = "mixed_apnea"
+    REFLEX_APNEA = "reflex_apnea"
+
+
+APNEA_SUBTYPES = (
+    BreathingClass.CENTRAL_APNEA,
+    BreathingClass.OBSTRUCTIVE_APNEA,
+    BreathingClass.MIXED_APNEA,
+    BreathingClass.REFLEX_APNEA,
+)
+BREATHING_TYPES = (
+    BreathingClass.EUPNEA,
+    BreathingClass.PERIODIC,
+    BreathingClass.TACHYPNEA,
+    BreathingClass.RETRACTIVE,
+    BreathingClass.GASPING,
+    BreathingClass.BRADYPNEA,
+    BreathingClass.DYSPNEA,
+    *APNEA_SUBTYPES,
+)
+
+
+
 MAX_COUNTER_LIMIT_MINUTES = 7 * 24 * 60
 MAX_PATIENT_TILT_DEGREES = 90
 
@@ -176,6 +212,7 @@ class AcquisitionSettings:
     eit_duration_limit_minutes: int = 0
     electrode_usage_limit_minutes: int = 0
     patient_tilt_degrees: int = 0
+    breathing_types: tuple[BreathingClass, ...] = BREATHING_TYPES
 
     def __post_init__(self) -> None:
         _validate_format_version(self.format_version)
@@ -242,6 +279,15 @@ class AcquisitionSettings:
                 raise ValueError(f"{field_name} must be a #RRGGBB colour")
         if not isinstance(self.pathology_detection, bool):
             raise TypeError("pathology_detection must be bool")
+        if (
+            not isinstance(self.breathing_types, tuple)
+            or any(
+                not isinstance(kind, BreathingClass) or kind not in BREATHING_TYPES
+                for kind in self.breathing_types
+            )
+            or len(set(self.breathing_types)) != len(self.breathing_types)
+        ):
+            raise ValueError("breathing_types must contain distinct supported types")
         for value, field_name in (
             (self.eit_duration_limit_minutes, "eit_duration_limit_minutes"),
             (self.electrode_usage_limit_minutes, "electrode_usage_limit_minutes"),

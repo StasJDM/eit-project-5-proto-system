@@ -14,6 +14,7 @@ from app.application import EITSettingsService, EngineeringSettingsService, Even
 from app.color_maps import COLOR_MAPS, CUSTOM_COLOR_MAP_ID
 from app.config import DataMode
 from app.domain import AcquisitionSettings, Patient, serialize_model
+from app.domain.models import BreathingClass
 from app.i18n import LANGUAGES, i18n
 from app.measurement_patterns import ADJACENT_PATTERN, DISJOINT_ADJACENT_PATTERN
 from app.screens.eit_settings_screen import EITSettingsScreen
@@ -53,6 +54,7 @@ class EITSettingsTest(unittest.TestCase):
             eit_duration_limit_minutes=45,
             electrode_usage_limit_minutes=90,
             patient_tilt_degrees=-10,
+            breathing_types=(BreathingClass.EUPNEA, BreathingClass.GASPING),
         )
         self.service.save(expected)
         self.database.close()
@@ -95,6 +97,7 @@ class EITSettingsTest(unittest.TestCase):
         payload = serialize_model(existing)
         del payload["electrode_usage_limit_minutes"]
         del payload["patient_tilt_degrees"]
+        del payload["breathing_types"]
         self.repositories.settings.save({"eit_acquisition_settings": payload})
         self.assertEqual(self.service.current, existing)
 

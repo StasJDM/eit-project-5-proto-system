@@ -113,7 +113,7 @@ class _BottomBar(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(max(EVENT_MARKER_BTN_HEIGHT, _VALUE_FONT * 2) + 28)
+        self.setMinimumHeight(max(EVENT_MARKER_BTN_HEIGHT, _VALUE_FONT * 2) + 28)
         self.setStyleSheet(f"background:{C['bg_panel']};border-top:1px solid {C['border']};")
 
         lay = QHBoxLayout(self)
@@ -134,9 +134,9 @@ class _BottomBar(QWidget):
         cl.setVerticalSpacing(4)
         cl.addWidget(self.cnt_eit, 0, 0)
         cl.addWidget(self.cnt_es,  0, 1)
-        lay.addWidget(counters)
-
-        lay.addStretch()
+        cl.setColumnStretch(0, 2)
+        cl.setColumnStretch(1, 3)
+        lay.addWidget(counters, stretch=1)
 
         self.btn_event = _make_event_btn()
         lay.addWidget(self.btn_event)
@@ -257,6 +257,8 @@ class _GlobalLeftPanel(QWidget):
         self.cnt_es  = DurationCounter("param_es_time", stacked=True)
         cl.addWidget(self.cnt_eit, 0, 0)
         cl.addWidget(self.cnt_es,  0, 1)
+        cl.setColumnStretch(0, 2)
+        cl.setColumnStretch(1, 3)
         lay.addWidget(counters)
 
         i18n.language_changed.connect(self.retranslate)

@@ -24,7 +24,7 @@ from app.application import (
 )
 from app.config import DataMode
 from app.domain import Diagnosis, VentilationDetails, deserialize_model, serialize_model
-from app.i18n import i18n
+from app.i18n import LANGUAGES, i18n, t
 from app.screens.patient_screen import PatientScreen
 from app.screens.eit_settings_screen import EITSettingsScreen
 from app.storage import Database, RepositoryBundle
@@ -244,6 +244,62 @@ class PatientScreenContractTest(unittest.TestCase):
             self.assertFalse(screen.has_unsaved_changes)
         finally:
             screen.close()
+
+    def test_card_sections_keep_fields_readable_and_save_edits(self):
+        previous_language = i18n.lang
+        with TemporaryDirectory() as directory:
+            database = Database(Path(directory) / "patient.sqlite3", DataMode.SIMULATION)
+            repository = RepositoryBundle.build(database).patients
+            service = PatientService(repository)
+            patient = service.save(valid_draft())
+            screen = PatientScreen(patient_service=service)
+            try:
+                screen.load_patient(patient)
+                screen.resize(1085, 680)
+                screen.show()
+                sections = (
+                    (screen._box_personal, "pat_personal_data_title", (
+                        screen._fr_last, screen._fr_first, screen._fr_patr,
+                        screen._fr_dob, screen._fr_age, screen._fr_gender,
+                    )),
+                    (screen._box_measurements, "pat_measurements_title", (
+                        screen._fr_weight, screen._fr_height, screen._fr_chest,
+                    )),
+                    (screen._box_identifiers, "pat_identifiers_title", (
+                        screen._fr_id, screen._fr_record,
+                    )),
+                )
+                for language in LANGUAGES:
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    for section, title_key, rows in sections:
+                        self.assertEqual(section._lbl_title.text(), t(title_key))
+                        self.assertLessEqual(
+                            section._lbl_title.heightForWidth(section._lbl_title.width()),
+                            section._lbl_title.height(),
+                        )
+                        for row in rows:
+                            self.assertTrue(section.isAncestorOf(row))
+                            self.assertLessEqual(
+                                row._lbl.heightForWidth(row._lbl.width()), row._lbl.height(),
+                            )
+                self.assertTrue(screen._box_identifiers.isAncestorOf(screen._btn_assign_id))
+                screen._e_last.setText("Петров")
+                screen._fr_weight._steps[1][1].click()
+                screen._e_record.setText("MR-0002")
+                with patch("app.screens.patient_screen.QMessageBox.information") as saved:
+                    screen._btn_save.click()
+                saved.assert_called_once()
+                restored = repository.get(patient.id)
+                self.assertEqual(restored.family_name, "Петров")
+                self.assertEqual(restored.weight_kg, 79.5)
+                self.assertEqual(restored.medical_record_number, "MR-0002")
+                self.assertEqual(restored.external_id, patient.external_id)
+                self.assertFalse(screen.has_unsaved_changes)
+            finally:
+                screen.close()
+                i18n.set_language(previous_language)
+                database.close()
 
     def test_patient_diagnosis_title_follows_interface_language(self):
         screen = PatientScreen()

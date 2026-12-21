@@ -1,6 +1,6 @@
 """Окно ПАЦИЕНТ.
 
-Левая колонка:  Карточка пациента
+Левая колонка:  Персональные данные, антропометрия, идентификаторы
 Правая колонка: Клинические данные + История исследований
 Нижняя строка:  Старт | Сохранить карточку | Привязать исследование
 """
@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QLineEdit, QComboBox, QFrame, QScrollArea, QSizePolicy,
     QDateEdit, QDoubleSpinBox, QDialog, QDialogButtonBox, QFormLayout,
-    QListWidget, QMessageBox, QCompleter, QFileDialog,
+    QListWidget, QMessageBox, QCompleter, QFileDialog, QScroller,
 )
 from PySide6.QtCore import Qt, QDate, QTimer, QStringListModel, Signal
 from ..application import (
@@ -35,6 +35,7 @@ from ..ui_text import study_conclusion_text
 # ── Style helpers ─────────────────────────────────────────────────────────────
 
 _FIELD_MIN_H = 28
+_TOUCH_TARGET = 44
 _DETAIL_BTN_H = 32
 _DETAIL_BTN_W = 110
 
@@ -144,7 +145,7 @@ class _SectionBox(QWidget):
 
         # Title bar
         title_bar = QWidget()
-        title_bar.setFixedHeight(28)
+        title_bar.setMinimumHeight(28)
         title_bar.setStyleSheet(f"""
             background-color: {C['blue_dark']};
             border: 1px solid {C['border']};
@@ -153,6 +154,7 @@ class _SectionBox(QWidget):
         tbl = QHBoxLayout(title_bar)
         tbl.setContentsMargins(10, 0, 10, 0)
         self._lbl_title = QLabel(t(title_key))
+        self._lbl_title.setWordWrap(True)
         self._lbl_title.setStyleSheet(
             f"color: white; font-size: {FONT_TITLE}px; font-weight: bold; background: transparent;"
         )
@@ -200,13 +202,43 @@ class _FieldRow(QWidget):
         self._lbl.setStyleSheet(_label_style(dim=True))
         self._lbl.setWordWrap(True)
         self._lbl.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
+        self._lbl.setBuddy(widget)
         lay.addWidget(self._lbl)
-        lay.addWidget(widget)
+        widget.setMinimumHeight(_TOUCH_TARGET)
+        self._steps = ()
+        if isinstance(widget, QDoubleSpinBox):
+            widget.setButtonSymbols(QDoubleSpinBox.NoButtons)
+            widget.setInputMethodHints(Qt.ImhFormattedNumbersOnly)
+            widget.setAlignment(Qt.AlignCenter)
+            controls = QHBoxLayout()
+            controls.setSpacing(6)
+            decrease = QPushButton("−")
+            increase = QPushButton("+")
+            self._steps = (
+                ("eit_parameter_decrease", decrease),
+                ("eit_parameter_increase", increase),
+            )
+            for _, button in self._steps:
+                button.setMinimumSize(_TOUCH_TARGET, _TOUCH_TARGET)
+                button.setAutoRepeat(True)
+            decrease.clicked.connect(widget.stepDown)
+            increase.clicked.connect(lambda: widget.setValue(max(
+                widget.property("validMinimum"), widget.value() + widget.singleStep(),
+            )))
+            controls.addWidget(decrease)
+            controls.addWidget(widget, stretch=1)
+            controls.addWidget(increase)
+            lay.addLayout(controls)
+        else:
+            lay.addWidget(widget)
         self.retranslate()
 
     def retranslate(self):
+        label = t(self._label_key)
         suffix = f'&#160;<span style="color:{C["alarm"]};">*</span>' if self.required else ""
-        self._lbl.setText(f"{t(self._label_key)}{suffix}")
+        self._lbl.setText(f"{label}{suffix}")
+        for key, button in self._steps:
+            button.setAccessibleName(t(key).format(parameter=label))
 
 
 # ── History row ───────────────────────────────────────────────────────────────
@@ -386,6 +418,7 @@ class PatientScreen(QWidget):
         # ── Scroll area for content ───────────────────────────────────────────
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        QScroller.grabGesture(scroll.viewport(), QScroller.TouchGesture)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         outer.addWidget(scroll, stretch=1)
@@ -408,23 +441,29 @@ class PatientScreen(QWidget):
         left.setSpacing(10)
         cols.addLayout(left, stretch=42)
 
-        # · Карточка пациента ·················································
-        self._box_card = _SectionBox("pat_card_title")
-        card_lay = self._box_card.body_layout
+        self._box_card = QWidget()
+        self._box_card.setAccessibleName(t("pat_card_title"))
+        card_lay = QVBoxLayout(self._box_card)
+        card_lay.setContentsMargins(0, 0, 0, 0)
+        card_lay.setSpacing(10)
 
-        # Row 1: Фамилия | Имя | Отчество
-        r1 = QHBoxLayout(); r1.setSpacing(8)
-        self._e_last  = QLineEdit(); self._e_last.setStyleSheet(_field_style())
-        self._e_first = QLineEdit(); self._e_first.setStyleSheet(_field_style())
-        self._e_patr  = QLineEdit(); self._e_patr.setStyleSheet(_field_style())
-        self._fr_last  = _FieldRow("pat_last_name",   self._e_last, required=True)
-        self._fr_first = _FieldRow("pat_first_name",  self._e_first, required=True)
-        self._fr_patr  = _FieldRow("pat_patronymic",  self._e_patr)
-        r1.addWidget(self._fr_last);  r1.addWidget(self._fr_first);  r1.addWidget(self._fr_patr)
-        card_lay.addLayout(r1)
+        self._box_personal = _SectionBox("pat_personal_data_title")
+        personal_layout = self._box_personal.body_layout
+        self._e_last = QLineEdit()
+        self._e_first = QLineEdit()
+        self._e_patr = QLineEdit()
+        self._e_age = QLineEdit()
+        self._e_age.setReadOnly(True)
+        for field in (self._e_last, self._e_first, self._e_patr, self._e_age):
+            field.setStyleSheet(_field_style())
+        self._fr_last = _FieldRow("pat_last_name", self._e_last, required=True)
+        self._fr_first = _FieldRow("pat_first_name", self._e_first, required=True)
+        self._fr_patr = _FieldRow("pat_patronymic", self._e_patr)
+        names = QHBoxLayout()
+        for row in (self._fr_last, self._fr_first, self._fr_patr):
+            names.addWidget(row, stretch=1)
+        personal_layout.addLayout(names)
 
-        # Row 2: Дата рождения | Пол | Номер истории болезни
-        r2 = QHBoxLayout(); r2.setSpacing(8)
         self._e_dob = QDateEdit()
         self._e_dob.setCalendarPopup(True)
         self._e_dob.setDisplayFormat("dd.MM.yyyy")
@@ -435,44 +474,46 @@ class PatientScreen(QWidget):
         self._cmb_gender = QComboBox()
         self._cmb_gender.setStyleSheet(_combo_style())
         self._cmb_gender.addItems([t("pat_gender_m"), t("pat_gender_f")])
-        self._e_record = QLineEdit(); self._e_record.setStyleSheet(_field_style())
-        self._fr_dob    = _FieldRow("pat_dob",        self._e_dob, required=True)
-        self._fr_gender = _FieldRow("pat_gender",     self._cmb_gender, required=True)
-        self._fr_record = _FieldRow("pat_record_num", self._e_record, required=True)
-        r2.addWidget(self._fr_dob, stretch=2)
-        r2.addWidget(self._fr_gender, stretch=1)
-        r2.addWidget(self._fr_record, stretch=2)
-        card_lay.addLayout(r2)
+        self._fr_dob = _FieldRow("pat_dob", self._e_dob, required=True)
+        self._fr_gender = _FieldRow("pat_gender", self._cmb_gender, required=True)
+        self._fr_age = _FieldRow("pat_age", self._e_age)
+        demographics = QHBoxLayout()
+        for row in (self._fr_dob, self._fr_age, self._fr_gender):
+            demographics.addWidget(row, stretch=1)
+        personal_layout.addLayout(demographics)
+        card_lay.addWidget(self._box_personal)
 
-        # Row 3: Вес | Рост | ID
-        r3 = QHBoxLayout(); r3.setSpacing(8)
+        self._box_measurements = _SectionBox("pat_measurements_title")
         self._e_weight = self._number_field(0.5, 500.0, 1)
         self._e_height = self._number_field(20.0, 250.0, 1)
-        self._e_id     = QLineEdit(); self._e_id.setStyleSheet(_field_style())
+        self._e_chest = self._number_field(20.0, 250.0, 1)
         self._fr_weight = _FieldRow("pat_weight", self._e_weight, required=True)
         self._fr_height = _FieldRow("pat_height", self._e_height, required=True)
-        self._fr_id     = _FieldRow("pat_id",     self._e_id, required=True)
-        r3.addWidget(self._fr_weight); r3.addWidget(self._fr_height); r3.addWidget(self._fr_id)
-        card_lay.addLayout(r3)
-
-        # Row 4: Охват грудной клетки | Полных лет | Присвоить код ID
-        r4 = QHBoxLayout(); r4.setSpacing(8)
-        self._e_chest = self._number_field(20.0, 250.0, 1)
-        self._e_age   = QLineEdit(); self._e_age.setReadOnly(True)
-        self._e_age.setStyleSheet(_field_style())
-        self._btn_assign_id = QPushButton(t("pat_assign_id"))
-        self._btn_assign_id.setFixedHeight(_FIELD_MIN_H + 4)
-        self._btn_assign_id.setStyleSheet(yellow_btn_style())
         self._fr_chest = _FieldRow("pat_chest", self._e_chest, required=True)
-        self._fr_age   = _FieldRow("pat_age",   self._e_age)
-        r4.addWidget(self._fr_chest, stretch=2)
-        r4.addWidget(self._fr_age,   stretch=1)
-        assign_wrap = QWidget(); assign_wrap.setStyleSheet("background:transparent;")
-        aw_lay = QVBoxLayout(assign_wrap); aw_lay.setContentsMargins(0, 0, 0, 0); aw_lay.setSpacing(3)
-        aw_lay.addWidget(QLabel(" ", styleSheet="background:transparent; font-size:1px;"))
-        aw_lay.addWidget(self._btn_assign_id)
-        r4.addWidget(assign_wrap, stretch=2)
-        card_lay.addLayout(r4)
+        measurements = QHBoxLayout()
+        measurements.addWidget(self._fr_weight, stretch=1)
+        measurements.addWidget(self._fr_height, stretch=1)
+        self._box_measurements.body_layout.addLayout(measurements)
+        self._box_measurements.body_layout.addWidget(self._fr_chest)
+        card_lay.addWidget(self._box_measurements)
+
+        self._box_identifiers = _SectionBox("pat_identifiers_title")
+        self._e_id = QLineEdit()
+        self._e_record = QLineEdit()
+        for field in (self._e_id, self._e_record):
+            field.setStyleSheet(_field_style())
+        self._fr_id = _FieldRow("pat_id", self._e_id, required=True)
+        self._fr_record = _FieldRow("pat_record_num", self._e_record, required=True)
+        identifiers = QHBoxLayout()
+        identifiers.addWidget(self._fr_id, stretch=1)
+        identifiers.addWidget(self._fr_record, stretch=1)
+        identifiers_layout = self._box_identifiers.body_layout
+        identifiers_layout.addLayout(identifiers)
+        self._btn_assign_id = QPushButton(t("pat_assign_id"))
+        self._btn_assign_id.setMinimumHeight(_TOUCH_TARGET)
+        self._btn_assign_id.setStyleSheet(yellow_btn_style())
+        identifiers_layout.addWidget(self._btn_assign_id)
+        card_lay.addWidget(self._box_identifiers)
 
         left.addWidget(self._box_card)
         left.addStretch()
@@ -1116,7 +1157,11 @@ class PatientScreen(QWidget):
     # ── Retranslate ────────────────────────────────────────────────────────────
 
     def retranslate(self):
-        for box in (self._box_card, self._box_clinical, self._box_history):
+        self._box_card.setAccessibleName(t("pat_card_title"))
+        for box in (
+            self._box_personal, self._box_measurements, self._box_identifiers,
+            self._box_clinical, self._box_history,
+        ):
             box.retranslate()
         for fr in (self._fr_last, self._fr_first, self._fr_patr,
                    self._fr_dob, self._fr_gender, self._fr_record,

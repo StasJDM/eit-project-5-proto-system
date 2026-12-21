@@ -456,6 +456,12 @@ class SystemInfoScreen(QWidget):
         self._tabs.addTab(self._info_tab, t("sys_tab_information"))
         engineering_index = self._tabs.addTab(self._engineering_tab, t("sys_tab_engineering"))
         self._tabs.setTabVisible(engineering_index, self._config.show_engineering_menu)
+        self._requirements_tab = QScrollArea()
+        self._requirements_tab.setFrameShape(QFrame.NoFrame)
+        self._requirements_tab.setWidgetResizable(True)
+        QScroller.grabGesture(self._requirements_tab.viewport(), QScroller.TouchGesture)
+        self._tabs.addTab(self._requirements_tab, t("sys_tab_requirements"))
+        self._build_requirements_tab()
         outer.addWidget(self._tabs, stretch=1)
 
         info_lay = QVBoxLayout(self._info_tab)
@@ -500,6 +506,24 @@ class SystemInfoScreen(QWidget):
         self._tick()
 
         i18n.language_changed.connect(self.retranslate)
+
+    def _build_requirements_tab(self) -> None:
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(16)
+        self._requirement_labels = {}
+        for key in ("sys_requirements_computer", "sys_requirements_windows", "sys_requirements_usb"):
+            label = QLabel(t(key))
+            label.setWordWrap(True)
+            label.setTextFormat(Qt.PlainText)
+            label.setStyleSheet(
+                f"color:{C['text']};font-size:{FONT_BASE}px;background:transparent;"
+            )
+            self._requirement_labels[key] = label
+            layout.addWidget(label)
+        layout.addStretch()
+        self._requirements_tab.setWidget(content)
 
     def _build_engineering_tab(self) -> None:
         outer = QVBoxLayout(self._engineering_tab)
@@ -1446,8 +1470,12 @@ class SystemInfoScreen(QWidget):
     def set_section_load_ct_visible(self, visible: bool) -> None:
         self._section_profile_editor.load_ct_button.setVisible(visible)
 
+    def set_requirements_visible(self, visible: bool) -> None:
+        self._tabs.setTabVisible(self._tabs.indexOf(self._requirements_tab), visible)
+
     def _load_engineering_settings(self, settings: EngineeringSettings) -> None:
         self.set_section_load_ct_visible(settings.is_element_visible("system.section_load_ct"))
+        self.set_requirements_visible(settings.is_element_visible("system.requirements"))
         self.set_breathing_identification_controls_visible(
             settings.is_element_visible("system.breathing_identification")
         )
@@ -1542,6 +1570,7 @@ class SystemInfoScreen(QWidget):
                 custom_visibility=self._custom_visibility,
             )
         self.set_section_load_ct_visible(settings.is_element_visible("system.section_load_ct"))
+        self.set_requirements_visible(settings.is_element_visible("system.requirements"))
         self.set_breathing_identification_controls_visible(
             settings.is_element_visible("system.breathing_identification")
         )
@@ -1739,6 +1768,9 @@ class SystemInfoScreen(QWidget):
         self._lbl_h_value.setText(t("sys_tbl_value"))
         self._tabs.setTabText(0, t("sys_tab_information"))
         self._tabs.setTabText(1, t("sys_tab_engineering"))
+        self._tabs.setTabText(self._tabs.indexOf(self._requirements_tab), t("sys_tab_requirements"))
+        for key, label in self._requirement_labels.items():
+            label.setText(t(key))
         self._engineering_sections.setTabText(0, t("sys_engineering_tab_general"))
         self._engineering_sections.setTabText(1, t("sys_engineering_tab_trends"))
         self._engineering_sections.setTabText(2, t("sys_engineering_tab_peep"))

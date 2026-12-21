@@ -112,8 +112,8 @@
 | `study_details_status` | Статус | Status | 状态 | Trạng thái |
 | `study_details_conclusion` | Заключение | Conclusion | 结论 | Kết luận |
 | `study_details_author` | Автор | Author | 作者 | Tác giả |
-| `param_eit_duration` | Длительность ЭИТ: | EIT Duration: | EIT持续时间: | Thời gian EIT: |
-| `param_es_time` | Время использ. ЭС: | ES Usage Time: | ES使用时间: | Thời gian sử dụng ES: |
+| `param_eit_duration` | Текущая длительность мониторинга | Current monitoring duration | 当前监测时长 | Thời lượng giám sát hiện tại |
+| `param_es_time` | Счетчик длительности использования электродной системы | Electrode system usage duration counter | 电极系统使用时长计数器 | Bộ đếm thời lượng sử dụng hệ thống điện cực |
 | **Заголовки экранов** | | | | |
 | `screen_analysis` | АНАЛИЗ | ANALYSIS | 分析 | PHÂN TÍCH |
 | `screen_debug` | ОТЛАДКА И ТЕСТИРОВАНИЕ | DEBUG AND TESTING | 调试与测试 | GỠ LỖI VÀ KIỂM TRA |
@@ -416,8 +416,6 @@
 | `sq_calibration_no_study` | Сначала подготовьте исследование пациента | Prepare a patient study before calibration | 请先准备患者检查 | Hãy chuẩn bị nghiên cứu bệnh nhân trước khi hiệu chỉnh |
 | `sq_calibration_running` | Выполняется калибровка… | Calibration in progress… | 正在校准… | Đang hiệu chỉnh… |
 | `sq_calibration_success` | Калибровка завершена и сохранена в исследовании | Calibration completed and saved in the study | 校准完成并已保存到检查中 | Hiệu chỉnh hoàn tất và đã lưu vào nghiên cứu |
-| `sq_lbl_es_duration` | Длительность использования ЭС | Electrode system usage time | 电极系统使用时间 | Thời gian sử dụng hệ điện cực |
-| `sq_lbl_monitor_duration` | Длительность мониторинга | Monitoring duration | 监测持续时间 | Thời gian giám sát |
 | `sq_quality_adequate` | Адекватный | Adequate | 适中 | Phù hợp |
 | `sq_quality_insufficient` | Недостаточно | Insufficient | 不足 | Không đủ |
 | `sq_quality_strong` | Сильный | Strong | 强 | Mạnh |
@@ -674,7 +672,7 @@
 |---|---|---|---|---|---|
 | ЭИТ | ЭИТ | EIT | EIT | EIT | `screen_eit_settings` |
 | Электроимпедансная томография | электроимпедансной томографии | Electrical impedance tomography | 电阻抗断层扫描 | chụp cắt lớp điện trở | `sub_eit_settings` |
-| ЭС (электродная система) | ЭС | ES | 电极系统 | hệ điện cực | `sq_lbl_es_duration` |
+| ЭС (электродная система) | ЭС | ES | 电极系统 | hệ điện cực | `param_es_time` |
 | ПО (программное обеспечение) | ПО | Software | 软件 | phần mềm | `sys_lbl_sw_name` |
 | Монитор пациента | Монитор пациента | Patient Monitor | 患者监护仪 | Màn hình bệnh nhân | `app_title` |
 | Пациент | Пациент | Patient | 患者 | Bệnh nhân | `screen_patient` |
@@ -696,10 +694,10 @@
 | Параметры вентиляции | параметров вентиляции | ventilation parameter | 通气参数 | thông số thông khí | `sub_analysis` |
 | Левое лёгкое | Левое лёгкое | Left lung | 左肺 | Phổi trái | `wave_l_label` |
 | Правое лёгкое | Правое лёгкое | Right lung | 右肺 | Phổi phải | `wave_r_label` |
-| Мониторинг | мониторинга | Monitoring | 监测 | giám sát | `sq_lbl_monitor_duration` |
-| Длительность мониторинга | Длительность мониторинга | Monitoring duration | 监测持续时间 | Thời gian giám sát | `sq_lbl_monitor_duration` |
+| Мониторинг | мониторинга | Monitoring | 监测 | giám sát | `param_eit_duration` |
+| Текущая длительность мониторинга | Текущая длительность мониторинга | Current monitoring duration | 当前监测时长 | Thời lượng giám sát hiện tại | `param_eit_duration` |
 | Порог длительности ЭИТ | Порог длительности ЭИТ | EIT time limit | EIT 时限 | Giới hạn thời gian EIT | `eit_duration_limit_label` |
-| Длительность использования ЭС | Длительность использования ЭС | Electrode system usage time | 电极系统使用时间 | Thời gian sử dụng hệ điện cực | `sq_lbl_es_duration` |
+| Счетчик длительности использования электродной системы | Счетчик длительности использования электродной системы | Electrode system usage duration counter | 电极系统使用时长计数器 | Bộ đếm thời lượng sử dụng hệ thống điện cực | `param_es_time` |
 | Исследование ЭИТ | Исследование ЭИТ | EIT Study | EIT检查 | Nghiên cứu EIT | `rep_eit_study` |
 | ИВЛ | ИВЛ | Mechanical ventilation | 机械通气 | Thở máy | `pat_ivl` |
 | Маркер событий | Маркер событий | Event marker | 事件标记 | Đánh dấu sự kiện | `trends_btn_marker` |
