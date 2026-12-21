@@ -46,6 +46,7 @@ class StudyPlaybackService:
         *,
         live_source: DataSource,
         live_settings_provider: Callable[[], AcquisitionSettings],
+        external_sample_rate_hz: float = 25.0,
     ) -> None:
         self._store = store
         self._monitoring = monitoring
@@ -53,6 +54,7 @@ class StudyPlaybackService:
         self._event_bus = event_bus
         self._live_source = live_source
         self._live_settings_provider = live_settings_provider
+        self._external_sample_rate_hz = external_sample_rate_hz
         self._source: RecordingPlaybackDataSource | JSONMeasurementDataSource | None = None
 
     @property
@@ -93,7 +95,9 @@ class StudyPlaybackService:
 
     def open_file(self, path: str | Path, *, speed: float = 1.0) -> None:
         """Open an external JSON, CSV or XLSX recording for reconstruction."""
-        source = JSONMeasurementDataSource(path, playback_speed=speed)
+        source = JSONMeasurementDataSource(
+            path, fallback_frame_rate_hz=self._external_sample_rate_hz, playback_speed=speed,
+        )
         preferred = self._live_settings_provider()
         settings = replace(
             source.suggested_settings,

@@ -11,6 +11,7 @@
 | `EIT_SIMULATION_RR_BPM` | `12.0` | Частота дыхания для обычного сценария, 5–30 дыханий/мин |
 | `EIT_SIMULATION_DURATION_SECONDS` | `300.0` | Длительность конечного сценария |
 | `EIT_FROMFILE_PATH` | `examples/fromfile/test_1.csv` | Файл измерений для режима `fromfile` |
+| `EIT_FROMFILE_SAMPLE_RATE_HZ` | 25 | Частота отсчётов для CSV, XLSX и JSON без частоты в метаданных. Она задаёт временную шкалу расчёта ЧД |
 | `EIT_FROMFILE_SPEED` | Не задана | Переопределяет скорость множителем относительно частоты кадров записи. По умолчанию воспроизведение идёт со скоростью 11 кадров/с |
 | `EIT_DATABASE_PATH` | `data/<mode>/eit.sqlite3` | SQLite-файл метаданных |
 | `EIT_RAW_DATA_DIR` | `data/<mode>/frames` | Каталог сжатых NPZ-чанков кадров |

@@ -12,7 +12,7 @@ from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
 
 ENGINEERING_SETTINGS_KEY = "engineering_settings"
-INTERFACE_ELEMENTS_VERSION = 26
+INTERFACE_ELEMENTS_VERSION = 28
 WORK_MODES = ("adult", "infant", "ventilation")
 MIN_ROI_COUNT = 2
 MAX_ROI_COUNT = 20
@@ -20,7 +20,8 @@ DEFAULT_ROI_COUNT = 8
 PEAK_DETECTION_METHODS = ("mad_mean", "derivative", "legacy")
 DEFAULT_PEAK_DETECTION_METHOD = "mad_mean"
 BREATHING_IDENTIFICATION_METHODS = ("model", "spectral", "neonatal")
-DEFAULT_BREATHING_IDENTIFICATION_METHOD = "spectral"
+DEFAULT_BREATHING_IDENTIFICATION_METHOD = "neonatal"
+DEFAULT_BREATHING_IDENTIFICATION_ENABLED = True
 MIN_GRAPH_DISPLAY_PERIOD_SECONDS = 10
 MAX_GRAPH_DISPLAY_PERIOD_SECONDS = 120
 DEFAULT_GRAPH_DISPLAY_PERIOD_SECONDS = 60
@@ -107,6 +108,8 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
     "analysis": (
         "analysis.tabs", "analysis.lung_map", "analysis.metrics",
         "analysis.waveforms", "analysis.classification", "analysis.controls",
+        "analysis.breathing_tab", "analysis.breathing_waveform",
+        "analysis.breathing_rate", "analysis.breathing_manual",
     ),
     "peep": (
         "peep.map", "peep.legend", "peep.cov_hom",
@@ -117,6 +120,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "eit_settings.acquisition", "eit_settings.visualization",
         "eit_settings.pathology", "eit_settings.diagnosis",
         "eit_settings.duration_limit", "eit_settings.electrode_usage_limit",
+        "eit_settings.patient_tilt",
         "eit_settings.controls",
     ),
     "reports": (
@@ -174,7 +178,7 @@ class EngineeringSettings:
     display_decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES
     hidden_trend_metrics: tuple[str, ...] = ()
     hidden_aeration_metrics: tuple[str, ...] = ()
-    breathing_identification_enabled: bool = False
+    breathing_identification_enabled: bool = DEFAULT_BREATHING_IDENTIFICATION_ENABLED
 
     def __post_init__(self) -> None:
         normalized = tuple(dict.fromkeys(self.work_modes))
@@ -465,6 +469,15 @@ class EngineeringSettings:
             )
         if interface_elements_version < 26 and "main.live_mode_icon" not in visible_elements:
             visible_elements.append("main.live_mode_icon")
+        if interface_elements_version < 27 and "eit_settings.patient_tilt" not in visible_elements:
+            visible_elements.append("eit_settings.patient_tilt")
+        if interface_elements_version < 28:
+            new_elements = [
+                "analysis.breathing_tab", "analysis.breathing_waveform", "analysis.breathing_rate",
+            ]
+            if "analysis.classification" in visible_elements:
+                new_elements.append("analysis.breathing_manual")
+            visible_elements.extend(element for element in new_elements if element not in visible_elements)
         section_payload = payload.get("section_profile")
         section_profile = (
             geometry_profile("adult_ellipse")
@@ -521,7 +534,9 @@ class EngineeringSettings:
             ),
             tuple(hidden_trend_metrics),
             tuple(hidden_aeration_metrics),
-            breathing_identification_enabled=payload.get("breathing_identification_enabled", False),
+            breathing_identification_enabled=payload.get(
+                "breathing_identification_enabled", DEFAULT_BREATHING_IDENTIFICATION_ENABLED,
+            ),
         )
 
     def is_element_visible(self, element: str) -> bool:

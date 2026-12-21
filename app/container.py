@@ -142,6 +142,7 @@ class ApplicationContainer:
             event_bus,
             live_source=source,
             live_settings_provider=lambda: eit_settings.current,
+            external_sample_rate_hz=resolved.fromfile_sample_rate_hz,
         )
         electrode_quality = ElectrodeQualityService(
             monitoring, lifecycle, event_bus

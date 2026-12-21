@@ -16,7 +16,7 @@ from ..styles import C, configure_action_btn, FONT_BASE, FONT_LABEL, FONT_BTN
 from ..i18n import t, i18n
 from ..application import DiagnosisCatalogService, EITSettingsService
 from ..domain import AcquisitionSettings
-from ..domain.models import MAX_COUNTER_LIMIT_MINUTES
+from ..domain.models import MAX_COUNTER_LIMIT_MINUTES, MAX_PATIENT_TILT_DEGREES
 from ..color_maps import COLOR_MAPS, CUSTOM_COLOR_MAP_ID
 
 
@@ -106,9 +106,11 @@ class _ParamRow(QWidget):
         layout.addWidget(self._label)
 
         self.spin.setButtonSymbols(QSpinBox.NoButtons)
+        signed_or_decimal = spin.minimum() < 0 or (
+            isinstance(spin, QDoubleSpinBox) and spin.decimals() > 0
+        )
         self.spin.setInputMethodHints(
-            Qt.ImhFormattedNumbersOnly if isinstance(spin, QDoubleSpinBox) and spin.decimals()
-            else Qt.ImhDigitsOnly
+            Qt.ImhFormattedNumbersOnly if signed_or_decimal else Qt.ImhDigitsOnly
         )
         self.spin.setAlignment(Qt.AlignCenter)
         self.spin.setStyleSheet(_field_style())
@@ -403,6 +405,8 @@ class EITSettingsScreen(QWidget):
         duration_limit.setRange(0, MAX_COUNTER_LIMIT_MINUTES)
         electrode_usage_limit = QSpinBox()
         electrode_usage_limit.setRange(0, MAX_COUNTER_LIMIT_MINUTES)
+        patient_tilt = QSpinBox()
+        patient_tilt.setRange(-MAX_PATIENT_TILT_DEGREES, MAX_PATIENT_TILT_DEGREES)
 
         self._row_current = _ParamRow("eit_current_label", "eit_unit_ma", current)
         self._row_freq = _ParamRow("eit_freq_label", "eit_unit_khz", frequency)
@@ -421,9 +425,11 @@ class EITSettingsScreen(QWidget):
             special_value_key="eit_duration_limit_off",
         )
 
+        self._patient_tilt = _ParamRow("eit_patient_tilt_label", "eit_unit_degrees", patient_tilt)
+
         self._parameter_rows = (
             self._row_current, self._row_freq, self._row_electrodes,
-            self._row_belts, self._duration_limit, self._electrode_usage_limit,
+            self._row_belts, self._patient_tilt, self._duration_limit, self._electrode_usage_limit,
         )
         for row in self._parameter_rows:
             left.addWidget(row)
@@ -583,6 +589,7 @@ class EITSettingsScreen(QWidget):
             pathology_detection=self._grp_pathology._state == "a",
             eit_duration_limit_minutes=self._duration_limit.spin.value(),
             electrode_usage_limit_minutes=self._electrode_usage_limit.spin.value(),
+            patient_tilt_degrees=self._patient_tilt.spin.value(),
         )
 
     def _load_settings(self, settings: AcquisitionSettings) -> None:
@@ -600,6 +607,7 @@ class EITSettingsScreen(QWidget):
         self._grp_pathology._select("a" if settings.pathology_detection else "b")
         self._duration_limit.spin.setValue(settings.eit_duration_limit_minutes)
         self._electrode_usage_limit.spin.setValue(settings.electrode_usage_limit_minutes)
+        self._patient_tilt.spin.setValue(settings.patient_tilt_degrees)
 
     # ── Retranslate ────────────────────────────────────────────────────────────
 

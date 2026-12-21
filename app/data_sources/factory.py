@@ -28,6 +28,7 @@ def create_data_source(config: AppConfig) -> DataSource:
     if config.data_mode is DataMode.FROMFILE:
         source = JSONMeasurementDataSource(
             config.fromfile_path,
+            fallback_frame_rate_hz=config.fromfile_sample_rate_hz,
             simulated=True,
             restart_on_connect=True,
             loop_playback=True,

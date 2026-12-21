@@ -58,7 +58,9 @@ class AppConfigTest(unittest.TestCase):
                 "metadata": {"frame_rate_hz": 50},
                 "0": {"0": [0.1] * 208},
             }), encoding="utf-8")
-            config = AppConfig.from_env({"EIT_FROMFILE_PATH": str(path)})
+            config = AppConfig.from_env({
+                "EIT_FROMFILE_PATH": str(path), "EIT_FROMFILE_SAMPLE_RATE_HZ": "10",
+            })
             source = create_data_source(config)
             settings = source.reconstruction_settings(AcquisitionSettings())
 
@@ -70,6 +72,29 @@ class AppConfigTest(unittest.TestCase):
             first = source.read_frame()
             second = source.read_frame()
             self.assertEqual((second.timestamp_utc - first.timestamp_utc).total_seconds(), 0.02)
+
+    def test_tabular_file_sample_rate_is_independent_of_playback_speed(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "recording.csv"
+            frame = ",".join(["0.1"] * 208)
+            path.write_text(f"{frame}\n{frame}\n", encoding="utf-8")
+            for speed in ("0.5", "3"):
+                with self.subTest(speed=speed):
+                    config = AppConfig.from_env({
+                        "EIT_FROMFILE_PATH": str(path),
+                        "EIT_FROMFILE_SAMPLE_RATE_HZ": "10",
+                        "EIT_FROMFILE_SPEED": speed,
+                    })
+                    source = create_data_source(config)
+                    settings = source.reconstruction_settings(AcquisitionSettings())
+                    self.assertEqual(source.playback_speed, float(speed))
+                    self.assertEqual(settings.sample_rate_hz, 10)
+                    source.connect()
+                    source.configure(settings)
+                    source.start()
+                    first, second, loop_start = (source.read_frame() for _ in range(3))
+                    self.assertEqual((second.timestamp_utc - first.timestamp_utc).total_seconds(), 0.1)
+                    self.assertEqual((loop_start.timestamp_utc - first.timestamp_utc).total_seconds(), 0.2)
 
     def test_default_recording_builds_and_streams(self):
         with TemporaryDirectory() as directory:

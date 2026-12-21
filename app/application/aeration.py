@@ -8,7 +8,7 @@ no conversion to millilitres is implied.
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 import math
 
@@ -366,7 +366,7 @@ class AerationProcessor:
 
 def calculate_aeration_metrics(
     global_values: np.ndarray,
-    roi_values: list[np.ndarray],
+    roi_values: list[np.ndarray] | None,
     parameters: AerationAlgorithmParameters,
     *,
     source_quality: DataQuality = DataQuality.VALID,
@@ -374,7 +374,7 @@ def calculate_aeration_metrics(
     time_values: np.ndarray | None = None,
     selected_cycle_count: int | None = None,
 ) -> AerationResult:
-    """Calculate breath-based metrics, falling back to a marked time window."""
+    """Calculate breath-based metrics. Pass None for an already summed global trace."""
 
     global_values = np.asarray(global_values, dtype=float)
     times = (
@@ -382,20 +382,21 @@ def calculate_aeration_metrics(
         if time_values is None else np.asarray(time_values, dtype=float)
     )
     roi_count = parameters.roi_count
-    if len(roi_values) != roi_count:
+    if roi_values is not None and len(roi_values) != roi_count:
         raise ValueError(f"exactly {roi_count} ROI channels are required")
     if times.ndim != 1 or times.size != global_values.size:
         raise ValueError("time_values must match the global channel")
     minimum = max(2, round(
         parameters.minimum_metric_seconds * parameters.sample_rate_hz
     ))
-    if global_values.size < minimum or any(len(values) != global_values.size for values in roi_values):
+    channels = roi_values if roi_values is not None else ()
+    if global_values.size < minimum or any(len(values) != global_values.size for values in channels):
         return _unavailable(
             parameters, source_reason or "insufficient_data", time_values=times,
             selected_cycle_count=selected_cycle_count,
         )
     if not np.all(np.isfinite(global_values)) or any(
-        not np.all(np.isfinite(values)) for values in roi_values
+        not np.all(np.isfinite(values)) for values in channels
     ):
         return _unavailable(
             parameters, "non_finite_data", time_values=times,
@@ -496,6 +497,50 @@ def calculate_aeration_metrics(
             selected_cycle_count=selected_cycle_count,
         )
 
+    phase = float(np.clip((global_values[-1] - eeli) / max(tvi, 1e-12), 0.0, 1.0))
+
+    # Temporary prototype policy: available calculated signal is always valid.
+    # Structural metric availability (for example RR before enough cycles) is
+    # still represented per metric without downgrading the whole signal.
+    quality = DataQuality.VALID
+    reason = None
+    base_status = MetricAvailability(quality, reason)
+    statuses = {name: base_status for name in _metric_names(roi_count)}
+    if rr is None:
+        statuses["rr"] = MetricAvailability(
+            DataQuality.UNAVAILABLE, "insufficient_complete_cycles"
+        )
+        statuses["mvi"] = MetricAvailability(
+            DataQuality.UNAVAILABLE, "insufficient_complete_cycles"
+        )
+    result = AerationResult(
+        quality=quality,
+        quality_reason=reason,
+        algorithm_version=str(parameters.version),
+        respiratory_rate_bpm=rr,
+        tvi_au=tvi,
+        minute_ventilation_au_per_min=(tvi * rr if rr is not None else None),
+        eeli_au=eeli,
+        eili_au=eili,
+        phase=phase,
+        parameters=parameters,
+        interval_start_seconds=float(times[0]) if times.size else None,
+        interval_end_seconds=float(times[-1]) if times.size else None,
+        analyzed_sample_count=int(times.size),
+        complete_cycle_count=cycle_count,
+        selected_cycle_count=selected_cycle_count,
+    )
+    if roi_values is None:
+        unavailable = MetricAvailability(DataQuality.UNAVAILABLE, "regional_signal_unavailable")
+        for name in ("r_pct", "l_pct", "rl_ratio", "vd_ratio", *(f"roi_{i}" for i in range(1, roi_count + 1))):
+            statuses[name] = unavailable
+        return replace(
+            result,
+            roi_tvi_au=(None,) * roi_count,
+            roi_percent=(None,) * roi_count,
+            metric_statuses=tuple(statuses.items()),
+        )
+
     roi_tvi = np.asarray([
         max(0.0, float(
             np.mean(values[inspiration_region]) - np.mean(values[expiration_region])
@@ -524,22 +569,6 @@ def calculate_aeration_metrics(
         for offset in (0, bands_per_lung)
         for band in range(bands_per_lung)
     ))
-    phase = float(np.clip((global_values[-1] - eeli) / max(tvi, 1e-12), 0.0, 1.0))
-
-    # Temporary prototype policy: available calculated signal is always valid.
-    # Structural metric availability (for example RR before enough cycles) is
-    # still represented per metric without downgrading the whole signal.
-    quality = DataQuality.VALID
-    reason = None
-    base_status = MetricAvailability(quality, reason)
-    statuses = {name: base_status for name in _metric_names(roi_count)}
-    if rr is None:
-        statuses["rr"] = MetricAvailability(
-            DataQuality.UNAVAILABLE, "insufficient_complete_cycles"
-        )
-        statuses["mvi"] = MetricAvailability(
-            DataQuality.UNAVAILABLE, "insufficient_complete_cycles"
-        )
     if left <= 1e-12:
         statuses["rl_ratio"] = MetricAvailability(
             DataQuality.UNAVAILABLE, "left_region_zero"
@@ -548,29 +577,15 @@ def calculate_aeration_metrics(
         statuses["vd_ratio"] = MetricAvailability(
             DataQuality.UNAVAILABLE, "dorsal_region_zero"
         )
-    return AerationResult(
-        quality=quality,
-        quality_reason=reason,
-        algorithm_version=str(parameters.version),
-        respiratory_rate_bpm=rr,
-        tvi_au=tvi,
-        minute_ventilation_au_per_min=(tvi * rr if rr is not None else None),
-        eeli_au=eeli,
-        eili_au=eili,
+    return replace(
+        result,
         right_percent=right,
         left_percent=left,
         right_left_ratio=right / left if left > 1e-12 else None,
         ventral_dorsal_ratio=ventral / dorsal if dorsal > 1e-12 else None,
         roi_tvi_au=tuple(float(value) for value in roi_tvi),
         roi_percent=tuple(float(value) for value in roi_percent),
-        phase=phase,
         metric_statuses=tuple(statuses.items()),
-        parameters=parameters,
-        interval_start_seconds=float(times[0]) if times.size else None,
-        interval_end_seconds=float(times[-1]) if times.size else None,
-        analyzed_sample_count=int(times.size),
-        complete_cycle_count=cycle_count,
-        selected_cycle_count=selected_cycle_count,
     )
 
 

@@ -283,6 +283,7 @@ class UiContractTest(unittest.TestCase):
             engineering = container.engineering_settings
             settings = engineering.save(replace(
                 engineering.current, breathing_identification_enabled=True,
+                breathing_identification_method="spectral",
             ))
             self.assertEqual(settings.breathing_identification_method, "spectral")
             header = window.header.lbl_breath_type
@@ -359,6 +360,8 @@ class UiContractTest(unittest.TestCase):
             combo = system._breathing_identification_combo
             index = combo.findData("neonatal")
             self.assertGreaterEqual(index, 0)
+            self.assertEqual(combo.currentIndex(), index)
+            self.assertTrue(engineering.current.breathing_identification_enabled)
             for language in LANGUAGES:
                 with self.subTest(language=language):
                     i18n.set_language(language)
@@ -419,7 +422,8 @@ class UiContractTest(unittest.TestCase):
                 breathing_identification_method="neonatal",
             ))
             start = datetime(2026, 1, 1, tzinfo=timezone.utc)
-            analysis = window._screens["analysis"]._path_tab._type_lbl
+            path = window._screens["analysis"]._path_tab
+            analysis = path._type_lbl
             for reason, breathing_class, confidence in (
                 ("neonatal_retraction_candidate", BreathingClass.RETRACTIVE, 0.55),
                 ("neonatal_eit_weak_cycles", BreathingClass.UNDETERMINED, 0),
@@ -447,9 +451,76 @@ class UiContractTest(unittest.TestCase):
                     i18n.set_language(language)
                     self.assertIn(
                         STRINGS["analysis_neonatal_brief_eit_pauses"][language].format(count=4),
-                        analysis.text(),
+                        path._detail_lbl.text(),
                     )
                     self.assertEqual(window.header.lbl_breath_type.text(), STRINGS["analysis_bt_eupnea"][language])
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_breathing_tab_shows_live_global_waveform_and_neonatal_rate(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            container = window._container
+            analysis = window._screens["analysis"]
+            path = analysis._path_tab
+            settings = container.engineering_settings.current
+            times = np.arange(1000) / 25
+            waveform = np.sin(2 * np.pi * 1.25 * times)
+            start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            result = container.breathing_classification.classify(
+                waveform, 25, start, start + timedelta(seconds=float(times[-1])),
+            )
+            window.resize(window.minimumSize())
+            window.show()
+            window._switch_screen("analysis")
+            analysis._switch_tab(0)
+            window._breathing_timer.stop()
+            window._show_breathing_result(result)
+            view = container.monitoring.read_view()
+            waves = {**view.waveforms, "global": waveform, "time": times}
+            with patch.object(container.monitoring, "read_view", return_value=replace(view, waveforms=waves)):
+                analysis._on_paint()
+                for language in LANGUAGES:
+                    with self.subTest(language=language):
+                        i18n.set_language(language)
+                        self.app.processEvents()
+                        self.assertEqual(path._type_lbl.text(), t("analysis_bt_tachypnea"))
+                        self.assertEqual(path._rate_lbl.text(), f"75 {t('wave_rr_unit')}")
+                        self.assertEqual(path._waves._hdr_t._tag.text().strip(), t("analysis_global_plethysmogram"))
+                        self.assertLessEqual(path._type_card.geometry().bottom(), path._rate_card.geometry().bottom())
+                        self.assertLessEqual(path._type_card.geometry().bottom(), path._waves.geometry().top())
+                        for label in (path._type_title, path._type_lbl, path._detail_lbl, path._rate_lbl):
+                            self.assertLessEqual(label.heightForWidth(label.width()), label.height())
+
+            np.testing.assert_array_equal(path._waves.row_global.canvas._data, waveform)
+            self.assertEqual(path._waves.monitoring_moment_bar.current_seconds, times[-1])
+            self.assertEqual(path._manual_combo.count() - 1, 11)
+            self.assertEqual(path._manual_combo.itemData(1, Qt.SizeHintRole).height(), 44)
+            path._manual_combo.setCurrentIndex(1)
+            path._manual_combo.activated.emit(1)
+            self.assertIs(container.breathing_classification.manual_assessment.breathing_class, BreathingClass.EUPNEA)
+            self.assertEqual(path._type_lbl.text(), t("analysis_bt_tachypnea"))
+
+            for key, widget in (
+                ("analysis.breathing_waveform", path._waves),
+                ("analysis.breathing_rate", path._rate_card),
+                ("analysis.classification", path._type_card),
+                ("analysis.breathing_manual", path._manual_row),
+                ("analysis.breathing_tab", analysis._btn_path),
+            ):
+                with self.subTest(element=key):
+                    container.engineering_settings.save(replace(
+                        settings, visible_elements=tuple(
+                            element for element in settings.visible_elements if element != key
+                        ),
+                    ))
+                    self.assertTrue(widget.isHidden())
+                    if key == "analysis.breathing_tab":
+                        self.assertIs(analysis._stack.currentWidget(), analysis._global_tab)
+                    container.engineering_settings.save(settings)
+                    self.assertFalse(widget.isHidden())
         finally:
             i18n.set_language(previous_language)
             window.close()
@@ -486,7 +557,7 @@ class UiContractTest(unittest.TestCase):
                 for index, (breathing_class, expected_label) in enumerate(sequence):
                     end = start + timedelta(seconds=30 + index)
                     signal = (np.ones(750), 25.0, start, end)
-                    monitoring.read_breathing_signal = lambda: signal
+                    monitoring.read_breathing_signal = lambda *, contiguous=False: signal
                     future = Future()
                     future.set_result(BreathingClassificationResult(
                         breathing_class, 0.8, start, end, "test",
@@ -534,7 +605,7 @@ class UiContractTest(unittest.TestCase):
                 self.assertTrue(blink_timer.isActive())
 
                 monitoring.is_running = False
-                monitoring.read_breathing_signal = lambda: None
+                monitoring.read_breathing_signal = lambda *, contiguous=False: None
                 window._update_breathing_result()
                 self.assertEqual(header.text(), i18n.t("analysis_bt_undetermined"))
                 self.assertFalse(blink_timer.isActive())
@@ -601,11 +672,14 @@ class UiContractTest(unittest.TestCase):
             window.show()
             window._switch_screen("system")
             system._tabs.setCurrentWidget(system._engineering_tab)
+            self.assertTrue(check.isChecked())
+            QTest.mouseClick(check, Qt.LeftButton, pos=QPoint(28, check.height() // 2))
+            QTest.mouseClick(system._engineering_apply, Qt.LeftButton)
             self.assertFalse(check.isChecked())
             self.assertTrue(header.isHidden())
             self.assertFalse(window._breathing_timer.isActive())
-            self.assertTrue(path._sub_stack.isHidden())
-            self.assertFalse(path._bt_panel.isHidden())
+            self.assertFalse(path._waves.isHidden())
+            self.assertFalse(path._manual_row.isHidden())
 
             for language in LANGUAGES:
                 with self.subTest(language=language):
@@ -630,7 +704,7 @@ class UiContractTest(unittest.TestCase):
                 QTest.mouseClick(system._engineering_apply, Qt.LeftButton)
                 self.assertTrue(engineering.current.breathing_identification_enabled)
                 self.assertFalse(header.isHidden())
-                self.assertFalse(path._sub_stack.isHidden())
+                self.assertFalse(path._waves.isHidden())
                 submit.assert_called_once()
 
                 QTest.mouseClick(check, Qt.LeftButton, pos=QPoint(28, check.height() // 2))
@@ -638,7 +712,7 @@ class UiContractTest(unittest.TestCase):
                 self.assertFalse(engineering.current.breathing_identification_enabled)
                 self.assertTrue(header.isHidden())
                 self.assertFalse(window._breathing_timer.isActive())
-                self.assertTrue(path._sub_stack.isHidden())
+                self.assertFalse(path._waves.isHidden())
                 future.set_result(BreathingClassificationResult(
                     BreathingClass.GASPING, 0.8, start, end, "test",
                 ))
@@ -859,6 +933,37 @@ class UiContractTest(unittest.TestCase):
                 window._container.engineering_settings.current.application_background_color,
                 "#123456",
             )
+        finally:
+            window.close()
+
+    def test_eit_patient_tilt_applies_to_reconstruction_and_can_be_hidden(self):
+        window = MainWindow()
+        try:
+            window.resize(1280, 768)
+            window.show()
+            window._switch_screen("eit_settings")
+            settings = window._screens["eit_settings"]
+            tilt = settings._patient_tilt
+            main_map = window._screens["main"].left.lung_viz
+            express_map = window._screens["express_monitoring"].lung_viz
+            analysis_map = window._screens["analysis"]._global_tab._left.lung_viz
+            peep_map = window._screens["peep"]._tab.map_widget
+            self.assertEqual(tilt.spin.value(), 0)
+            for _ in range(10):
+                tilt._increase.click()
+            self.assertEqual(tilt.spin.value(), 10)
+            self.assertEqual(main_map._patient_tilt_degrees, 0)
+            settings._btn_save.click()
+            self.assertEqual(window._container.eit_settings.current.patient_tilt_degrees, 10)
+            for widget in (main_map, express_map, analysis_map):
+                self.assertEqual(widget._patient_tilt_degrees, 10)
+            self.assertEqual(peep_map._patient_tilt_degrees, 0)
+
+            engineering = window._screens["system"]
+            engineering._element_visibility_checks["eit_settings.patient_tilt"].setChecked(False)
+            engineering._engineering_apply.click()
+            self.assertTrue(tilt.isHidden())
+            self.assertEqual(window._container.eit_settings.current.patient_tilt_degrees, 10)
         finally:
             window.close()
 

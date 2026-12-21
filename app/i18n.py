@@ -1602,6 +1602,10 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_analysis_waveforms": {"ru":"Кривые анализа","en":"Analysis waveforms","zh":"分析曲线","vi":"Đường cong phân tích"},
     "sys_element_analysis_classification": {"ru":"Классификация дыхания","en":"Breathing classification","zh":"呼吸分类","vi":"Phân loại hô hấp"},
     "sys_element_analysis_controls": {"ru":"Кнопки управления анализом","en":"Analysis controls","zh":"分析控件","vi":"Điều khiển phân tích"},
+    "sys_element_analysis_breathing_tab": {"ru":"Вкладка «Тип дыхания»","en":"Breathing type tab","zh":"呼吸类型选项卡","vi":"Thẻ kiểu thở"},
+    "sys_element_analysis_breathing_waveform": {"ru":"Глобальная плетизмограмма","en":"Global plethysmogram","zh":"全局容积描记波形","vi":"Dạng sóng thể tích toàn phổi"},
+    "sys_element_analysis_breathing_rate": {"ru":"Частота дыхания на вкладке «Тип дыхания»","en":"Respiratory rate on the breathing type tab","zh":"呼吸类型选项卡中的呼吸频率","vi":"Tần số thở trên thẻ kiểu thở"},
+    "sys_element_analysis_breathing_manual": {"ru":"Ручная отметка типа дыхания","en":"Manual breathing type assessment","zh":"手动呼吸类型评估","vi":"Đánh giá kiểu thở thủ công"},
     "sys_element_peep_map": {"ru":"Карта тихих пространств","en":"Silent Spaces map","zh":"静默空间图","vi":"Bản đồ vùng im lặng"},
     "sys_element_peep_legend": {"ru":"Легенда карты PEEP","en":"PEEP map legend","zh":"PEEP 图例","vi":"Chú giải bản đồ PEEP"},
     "sys_element_peep_cov_hom": {
@@ -1652,6 +1656,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "EIT time limit setting",
         "zh": "EIT 时限设置",
         "vi": "Cài đặt giới hạn thời gian EIT",
+    },
+    "sys_element_eit_settings_patient_tilt": {
+        "ru": "Положение пациента",
+        "en": "Patient position",
+        "zh": "患者体位",
+        "vi": "Tư thế bệnh nhân",
     },
     "sys_element_eit_settings_electrode_usage_limit": {
         "ru": "Настройка порога времени использования ЭС",
@@ -2351,6 +2361,13 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "电极数量",
         "vi": "Số điện cực",
     },
+    "eit_patient_tilt_label": {
+        "ru": "Положение пациента (наклон вправо +)",
+        "en": "Patient position (right tilt +)",
+        "zh": "患者体位（右倾为正）",
+        "vi": "Tư thế bệnh nhân (nghiêng phải +)",
+    },
+    "eit_unit_degrees": {"ru": "°", "en": "°", "zh": "°", "vi": "°"},
     "eit_belts_label": {
         "ru": "Количество электродных поясов",
         "en": "Number of electrode belts",
@@ -2593,10 +2610,22 @@ STRINGS: dict[str, dict[str, str]] = {
 
     # ── Analysis screen ───────────────────────────────────────────────────────
     "analysis_tab_pathology": {
-        "ru": "Тип патологического дыхания",
-        "en": "Pathological Breathing Type",
-        "zh": "病理呼吸类型",
-        "vi": "Loại thở bệnh lý",
+        "ru": "Тип дыхания",
+        "en": "Breathing type",
+        "zh": "呼吸类型",
+        "vi": "Kiểu thở",
+    },
+    "analysis_global_plethysmogram": {
+        "ru": "Глобальная плетизмограмма",
+        "en": "Global plethysmogram",
+        "zh": "全局容积描记波形",
+        "vi": "Dạng sóng thể tích toàn phổi",
+    },
+    "analysis_respiratory_rate": {
+        "ru": "Частота дыхания",
+        "en": "Respiratory rate",
+        "zh": "呼吸频率",
+        "vi": "Tần số thở",
     },
     "eit_diagnosis_catalog_label": {
         "ru": "Справочник диагнозов",
@@ -2730,24 +2759,6 @@ STRINGS: dict[str, dict[str, str]] = {
     },
     "analysis_samples": {
         "ru": "отсч.", "en": "samples", "zh": "样本", "vi": "mẫu",
-    },
-    "analysis_sub_pca": {
-        "ru": "Анализ PCA",
-        "en": "PCA Analysis",
-        "zh": "PCA分析",
-        "vi": "Phân tích PCA",
-    },
-    "analysis_sub_avg": {
-        "ru": "Усредн. графики аэрации",
-        "en": "Averaged aeration charts",
-        "zh": "平均通气图",
-        "vi": "Biểu đồ thông khí TB",
-    },
-    "analysis_possible_types": {
-        "ru": "Возможные типы дыхания",
-        "en": "Possible breathing types",
-        "zh": "可能的呼吸类型",
-        "vi": "Các loại thở có thể",
     },
     "analysis_breathing_identification_disabled": {
         "ru": "Идентификация типа дыхания выключена",

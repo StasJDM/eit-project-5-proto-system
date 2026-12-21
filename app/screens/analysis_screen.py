@@ -1,33 +1,19 @@
-"""Окно АНАЛИЗ — три вкладки.
+"""Анализ дыхания, регионарной и глобальной аэрации."""
 
-  Вкладка 1 — Тип патологического дыхания   (PCA-анализ + классификатор)
-  Вкладка 2 — Аэрация РЕГИОНАРНАЯ           (9 каналов осциллограмм)
-  Вкладка 3 — Аэрация ГЛОБАЛЬНАЯ            (визуализация лёгких + суммарная кривая)
-"""
-
-import numpy as np
 from .base_screen import LiveScreen
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
-    QFrame, QSizePolicy, QGridLayout, QStackedWidget, QScrollArea, QComboBox,
+    QFrame, QSizePolicy, QGridLayout, QStackedWidget, QComboBox,
 )
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QPainter, QPen, QColor, QCursor
-from ..waveform_draw import draw_filled_waveform
-
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.figure import Figure
-from matplotlib.text import Text
-from mpl_toolkits.mplot3d import Axes3D  # noqa: F401 — регистрирует проекцию '3d'
-
+from PySide6.QtCore import QSize, Qt, Signal
 from ..application import (
     DEFAULT_DISPLAY_DECIMAL_PLACES,
     BreathingClass, BreathingClassificationResult, BreathingClassificationService,
-    BreathingModelVisualization, EventMarkerService, MonitoringData,
+    EventMarkerService, MonitoringData,
 )
 from ..domain import DataQuality
-from ..application.monitoring import DISPLAY_WINDOW_SEC, DISPLAY_SAMPLES, FS
-from ..application.signal_shapes import breath_waveform
+from ..application.engineering_settings import DEFAULT_BREATHING_IDENTIFICATION_METHOD
+from ..application.monitoring import DISPLAY_WINDOW_SEC
 from ..session_timers import SessionTimers
 from ..widgets.duration_counters import DurationCounter, _VALUE_FONT
 from ..widgets.lung_viz import (
@@ -36,84 +22,14 @@ from ..widgets.lung_viz import (
 )
 from ..widgets.metric_value_label import MetricValueLabel
 from ..widgets.waveform_panel import WaveformPanel, RegionalWaveformPanel
-from ..widgets.chart_zoom import attach_chart_zoom
-from ..styles import C, WAVE_COLORS, configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT, TAB_BAR_FONT, TAB_BAR_SUB_FONT, FONT_BASE, FONT_SMALL, FONT_LABEL, FONT_VALUE, FONT_MEDICAL_VALUE, FONT_BTN_START, stop_button_style
+from ..styles import C, configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT, TAB_BAR_FONT, FONT_SMALL, FONT_LABEL, FONT_VALUE, FONT_MEDICAL_VALUE, FONT_BTN_START, stop_button_style
 from ..i18n import t, i18n
 from ..ui_text import (
-    breathing_result_text, format_display_number, is_experimental_breathing_result, quality_text,
-    respiratory_rate_status_text,
+    breathing_result_text, breathing_type_text, format_display_number,
+    is_experimental_breathing_result, quality_text, respiratory_rate_status_text,
 )
 
 PAINT_MS  = 100
-RR_BPM = 15
-
-_BT_KEYS = [
-    "analysis_bt_eupnea",
-    "analysis_bt_periodic",
-    "analysis_bt_tachypnea",
-    "analysis_bt_retraction",
-    "analysis_bt_gasping",
-    "analysis_bt_bradypnea",
-    "analysis_bt_dyspnea",
-    "analysis_bt_apnea_central",
-    "analysis_bt_apnea_obstructive",
-    "analysis_bt_apnea_mixed",
-    "analysis_bt_apnea_reflex",
-]
-_BT_COLORS = [
-    "#4caf50", "#009688", "#ff9800", "#ff5722", "#e91e63",
-    "#00bcd4", "#ffc107", "#f44336", "#9c27b0", "#3f51b5", "#795548",
-]
-
-_BG  = C["bg_main"]   # "#0d1117"
-_AX  = C["bg_wave"]   # "#080e14"
-_TXT = C["text"]       # "#e8eaed"
-_DIM = C["text_dim"]   # "#8b949e"
-_BRD = C["border"]     # "#1e3a5f"
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# Мелкие вспомогательные виджеты
-# ═══════════════════════════════════════════════════════════════════════════════
-
-class _WaveCvs(QWidget):
-    """Однополосный прокручиваемый осциллограф."""
-
-    def __init__(self, color: str, parent=None):
-        super().__init__(parent)
-        self._data = np.zeros(DISPLAY_SAMPLES)
-        self._col  = QColor(color)
-        self._bg   = QColor(C["bg_wave"])
-        self.setMinimumHeight(46)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.setAttribute(Qt.WA_OpaquePaintEvent)
-        attach_chart_zoom(self)
-
-    def set_data(self, arr: np.ndarray):
-        self._data = arr
-        self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width(), self.height()
-        p.fillRect(0, 0, w, h, self._bg)
-        d = self._data
-        n = len(d)
-        if n < 2:
-            return
-        mx, my = 2, 5
-        pw, ph = w - 2 * mx, h - 2 * my
-        lo, hi = float(d.min()), float(d.max())
-        if hi - lo < 1e-9:
-            hi = lo + 1.0
-        xs, ys = [], []
-        for i in range(n):
-            x = mx + (i / (n - 1)) * pw
-            y = my + (1.0 - (d[i] - lo) / (hi - lo)) * ph
-            xs.append(x)
-            ys.append(y)
-        draw_filled_waveform(p, xs, ys, self._col, my + ph)
 
 
 class _PBox(QFrame):
@@ -241,296 +157,6 @@ class _BottomBar(QWidget):
     def retranslate(self):
         self.cnt_eit.retranslate()
         self.cnt_es.retranslate()
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# Matplotlib фигуры (PCA-анализ)
-# ═══════════════════════════════════════════════════════════════════════════════
-
-def _ax_style(ax, title: str = ""):
-    ax.set_facecolor(_AX)
-    for sp in ax.spines.values():
-        sp.set_color(_BRD)
-    ax.tick_params(colors=_DIM, labelsize=6)
-    if title:
-        ax.set_title(title, fontsize=7, color=_TXT, pad=3)
-    ax.xaxis.label.set_color(_DIM)
-    ax.xaxis.label.set_fontsize(6)
-    ax.yaxis.label.set_color(_DIM)
-    ax.yaxis.label.set_fontsize(6)
-
-
-def _build_pca_figure() -> tuple[Figure, list[tuple[Text, float]]]:
-    """Создаёт 6-графичную фигуру PCA-анализа с мок-данными."""
-    np.random.seed(42)
-    n_types, n_pts = 11, 28
-
-    centers = np.array([
-        [-14.0,  4.0,  2.0], [ 9.0, 11.0, -1.0], [-7.0, -9.0,  4.0],
-        [  4.0,-14.0, -2.0], [14.0, -7.0,  0.0], [-11.0, 11.0, -3.0],
-        [ 17.0,  4.0,  1.0], [-4.0, 14.0,  5.0], [11.0,  -4.0, -1.0],
-        [-14.0, -4.0,  3.0], [  1.0, 7.0, -4.0],
-    ])
-    variances = np.array([0.35, 0.22, 0.15, 0.10, 0.07, 0.04, 0.03, 0.02, 0.01, 0.008, 0.002])
-    variances /= variances.sum()
-
-    pts = np.vstack([centers[i] + np.random.randn(n_pts, 3) * 1.5 for i in range(n_types)])
-    labels = np.repeat(range(n_types), n_pts)
-
-    dist_mat = np.linalg.norm(centers[:, None] - centers[None, :], axis=-1)
-
-    t_arr = np.linspace(0, DISPLAY_WINDOW_SEC, int(DISPLAY_WINDOW_SEC * FS))
-    templates = []
-    for i in range(n_types):
-        amp  = 1.0 - i * 0.04
-        if i == 3:
-            sig = np.zeros_like(t_arr)
-            sig[:60] = _mock_breath_trace(t_arr[:60], RR_BPM / 60.0, 0.5)
-        elif i == 7:
-            env = np.abs(np.sin(np.pi * t_arr / 30))
-            sig = amp * env * _mock_breath_trace(t_arr, (RR_BPM / 60.0) * (0.9 + i * 0.04))
-        else:
-            freq = (RR_BPM / 60.0) * (0.85 + i * 0.04)
-            sig = amp * _mock_breath_trace(t_arr, freq)
-        templates.append(sig)
-
-    names_short = ["Эупноэ", "Тахипн.", "Брадипн.", "Апноэ", "Апнейст.",
-                   "Биота",   "Гаспинг", "Ч.-Стокса", "Диспноэ", "С рестр.", "Периодич."]
-
-    fig = Figure(figsize=(7.6, 4.0), facecolor=_BG)
-
-    # 1 — Scree
-    ax1 = fig.add_subplot(2, 3, 1)
-    pcs     = range(1, n_types + 1)
-    cumvar  = np.cumsum(variances) * 100
-    ax1.plot(pcs, variances * 100, "o-", color="#ff9800", lw=1.4, ms=3.5, label="Объясн. дисп.")
-    ax1.plot(pcs, cumvar,          "s-", color="#00bcd4", lw=1.4, ms=3.5, label="Кумул. дисп.")
-    ax1.axvline(x=3, color="#f44336", ls="--", alpha=0.8, lw=1, label="Оптимум")
-    ax1.set_xlabel("Главные компоненты")
-    ax1.set_ylabel("Доля дисперсии")
-    ax1.legend(fontsize=5, facecolor=_BG, labelcolor=_TXT, framealpha=0.6)
-    _ax_style(ax1, "Информативность компонент")
-
-    # 2 — 2D scatter PC3-PC2
-    ax2 = fig.add_subplot(2, 3, 2)
-    for i in range(n_types):
-        mask = labels == i
-        ax2.scatter(pts[mask, 1], pts[mask, 2], c=_BT_COLORS[i], s=7, alpha=0.85,
-                    label=names_short[i])
-    ax2.legend(fontsize=4.5, facecolor=_BG, labelcolor=_TXT, framealpha=0.5,
-               loc="upper right", ncol=1, handlelength=1, handletextpad=0.4)
-    ax2.set_xlabel("PC3")
-    ax2.set_ylabel("PC2")
-    _ax_style(ax2, "Распределение в пространстве PC3-PC2")
-
-    # 3 — Box plot
-    ax3 = fig.add_subplot(2, 3, 3)
-    intra, inter = [], []
-    for i in range(n_types):
-        mi = labels == i
-        pi = pts[mi]
-        for pp in pi:
-            intra.append(float(np.linalg.norm(pi - pp, axis=1).mean()))
-        for j in range(n_types):
-            if i != j:
-                mj = labels == j
-                inter.append(float(np.linalg.norm(pts[mj] - pi.mean(0), axis=1).mean()))
-    ax3.boxplot(
-        [intra, inter], labels=["Внутрикл.", "Межкл."],
-        patch_artist=True, widths=0.55,
-        boxprops=dict(facecolor="#1a2535", color=_BRD),
-        medianprops=dict(color="#00e5ff", lw=2),
-        whiskerprops=dict(color=_DIM), capprops=dict(color=_DIM),
-        flierprops=dict(marker="o", color=_DIM, ms=2.5),
-    )
-    _ax_style(ax3, "Сравнение расстояний")
-
-    # 4 — Distance heatmap
-    ax4 = fig.add_subplot(2, 3, 4)
-    ax4.imshow(dist_mat, aspect="auto", cmap="RdYlGn_r", vmin=0, vmax=dist_mat.max())
-    ax4.set_xticks(range(n_types))
-    ax4.set_yticks(range(n_types))
-    ax4.set_xticklabels(names_short, rotation=90, fontsize=4.5)
-    ax4.set_yticklabels(names_short, fontsize=4.5)
-    threshold = dist_mat.max() * 0.55
-    distance_labels = []
-    for i in range(n_types):
-        for j in range(n_types):
-            value = float(dist_mat[i, j])
-            col = "white" if value > threshold else "black"
-            label = ax4.text(
-                j, i, format_display_number(value), ha="center", va="center",
-                fontsize=4, color=col,
-            )
-            distance_labels.append((label, value))
-    _ax_style(ax4, "Матрица расстояний между центрами классов")
-
-    # 5 — Integral curves
-    ax5 = fig.add_subplot(2, 3, 5)
-    offset = 0.0
-    for i, sig in enumerate(templates):
-        y = sig + offset
-        ax5.fill_between(t_arr, offset, y, color=_BT_COLORS[i], alpha=0.25)
-        ax5.plot(t_arr, y, color=_BT_COLORS[i], lw=0.9, alpha=0.9)
-        offset += 0.35
-    ax5.set_xlabel("Время (с)")
-    ax5.set_ylabel("Относит. проводимость")
-    _ax_style(ax5, "Сравнение интегральных кривых для разных\nсценариев вентиляции")
-
-    # 6 — 3D scatter
-    ax6 = fig.add_subplot(2, 3, 6, projection="3d")
-    ax6.set_facecolor(_AX)
-    ax6.xaxis.pane.fill = ax6.yaxis.pane.fill = ax6.zaxis.pane.fill = False
-    ax6.tick_params(colors=_DIM, labelsize=5)
-    ax6.set_title("Распределение в пространстве\nPC1-PC2-PC3", fontsize=7, color=_TXT)
-    for i in range(n_types):
-        mask = labels == i
-        ax6.scatter(pts[mask, 0], pts[mask, 1], pts[mask, 2],
-                    c=_BT_COLORS[i], s=6, alpha=0.8)
-    ax6.view_init(elev=20, azim=30)
-
-    fig.tight_layout(pad=0.8)
-    return fig, distance_labels
-
-
-def _mock_breath_trace(t_arr: np.ndarray, freq: float, amp: float = 1.0) -> np.ndarray:
-    """Одна кривая аэрации с реалистичной формой плетизмограммы."""
-    return np.array([breath_waveform(t, freq, amp) for t in t_arr])
-
-
-def _build_avg_figure() -> Figure:
-    """Создаёт 12-панельную фигуру усреднённых кривых аэрации."""
-    np.random.seed(7)
-    t_arr = np.linspace(0, DISPLAY_WINDOW_SEC, int(DISPLAY_WINDOW_SEC * FS))
-    base_freq = RR_BPM / 60.0
-
-    fig = Figure(figsize=(7.6, 4.0), facecolor=_BG)
-    for i, (key, color) in enumerate(zip(_BT_KEYS, _BT_COLORS)):
-        ax = fig.add_subplot(3, 4, i + 1)
-        amp = 0.9 - i * 0.04
-        if i == 3:
-            sig = np.zeros_like(t_arr)
-        elif i == 7:
-            env = np.abs(np.sin(np.pi * t_arr / (DISPLAY_WINDOW_SEC / 2)))
-            sig = amp * env * _mock_breath_trace(t_arr, base_freq * 1.3)
-        else:
-            freq = base_freq * (0.85 + i * 0.05)
-            sig = _mock_breath_trace(t_arr, freq, amp)
-            sig += np.random.normal(0, 0.02, len(t_arr))
-        ax.fill_between(t_arr, sig, 0, color=color, alpha=0.25)
-        ax.plot(t_arr, sig, color=color, lw=1.2)
-        ax.set_title(t(key)[:18], fontsize=6.5, color=_TXT, pad=2)
-        _ax_style(ax)
-        ax.set_xticks([])
-        ax.set_yticks([])
-
-    unused = fig.add_subplot(3, 4, 12)
-    unused.set_visible(False)
-    fig.tight_layout(pad=0.6)
-    return fig
-
-
-def _build_breathclf_pca_figure(data: BreathingModelVisualization) -> Figure:
-    """Render PCA diagnostics stored in the integrated breathclf model."""
-    scores = np.asarray(data.train_scores, dtype=float)
-    labels = np.asarray(data.train_labels, dtype=int)
-    n_classes = len(data.class_names)
-    fig = Figure(figsize=(7.6, 4.0), facecolor=_BG)
-
-    ax1 = fig.add_subplot(2, 2, 1)
-    variance = np.asarray(data.explained_variance_ratio, dtype=float)
-    components = np.arange(1, variance.size + 1)
-    ax1.plot(components, variance * 100.0, "o-", color="#ff9800", lw=1.4, ms=3)
-    ax1.plot(components, np.cumsum(variance) * 100.0, "s-", color="#00bcd4", lw=1.2, ms=3)
-    ax1.set_xlabel("Главные компоненты")
-    ax1.set_ylabel("Дисперсия, %")
-    _ax_style(ax1, "Информативность компонент модели")
-
-    ax2 = fig.add_subplot(2, 2, 2)
-    if scores.ndim == 2 and scores.shape[1] >= 2:
-        for index, name in enumerate(data.class_names):
-            mask = labels == index
-            ax2.scatter(
-                scores[mask, 0], scores[mask, 1],
-                color=_BT_COLORS[index % len(_BT_COLORS)], s=8, alpha=0.65,
-                label=name,
-            )
-        if data.current_score is not None and len(data.current_score) >= 2:
-            ax2.scatter(
-                data.current_score[0], data.current_score[1],
-                marker="*", s=120, color="white", edgecolor="#f44336",
-                linewidth=1.2, label="Текущая кривая", zorder=10,
-            )
-    ax2.legend(
-        fontsize=4.3, facecolor=_BG, labelcolor=_TXT, framealpha=0.55,
-        loc="best", ncol=2,
-    )
-    ax2.set_xlabel("PC1")
-    ax2.set_ylabel("PC2")
-    _ax_style(ax2, "Обучающая выборка и текущая кривая")
-
-    ax3 = fig.add_subplot(2, 2, 3)
-    centroids = []
-    if scores.ndim == 2 and scores.shape[1] >= 2:
-        for index in range(n_classes):
-            group = scores[labels == index, :2]
-            centroids.append(group.mean(axis=0) if len(group) else np.zeros(2))
-    matrix = np.asarray(centroids, dtype=float)
-    distances = (
-        np.linalg.norm(matrix[:, None, :] - matrix[None, :, :], axis=2)
-        if len(matrix) else np.zeros((n_classes, n_classes))
-    )
-    ax3.imshow(distances, aspect="auto", cmap="magma")
-    ax3.set_xticks(range(n_classes))
-    ax3.set_yticks(range(n_classes))
-    short = [name[:12] for name in data.class_names]
-    ax3.set_xticklabels(short, rotation=90, fontsize=4.5)
-    ax3.set_yticklabels(short, fontsize=4.5)
-    _ax_style(ax3, "Расстояния между центрами классов")
-
-    ax4 = fig.add_subplot(2, 2, 4, projection="3d")
-    ax4.set_facecolor(_AX)
-    ax4.xaxis.pane.fill = ax4.yaxis.pane.fill = ax4.zaxis.pane.fill = False
-    ax4.tick_params(colors=_DIM, labelsize=5)
-    ax4.set_title("Пространство PC1–PC3", fontsize=7, color=_TXT)
-    if scores.ndim == 2 and scores.shape[1] >= 3:
-        for index in range(n_classes):
-            mask = labels == index
-            ax4.scatter(
-                scores[mask, 0], scores[mask, 1], scores[mask, 2],
-                color=_BT_COLORS[index % len(_BT_COLORS)], s=6, alpha=0.65,
-            )
-        if data.current_score is not None and len(data.current_score) >= 3:
-            ax4.scatter(
-                data.current_score[0], data.current_score[1], data.current_score[2],
-                marker="*", s=110, color="white", edgecolor="#f44336",
-            )
-    ax4.view_init(elev=20, azim=30)
-    fig.tight_layout(pad=0.8)
-    return fig
-
-
-def _build_breathclf_templates_figure(data: BreathingModelVisualization) -> Figure:
-    """Render the actual class templates embedded in the model bundle."""
-    templates = np.asarray(data.templates, dtype=float)
-    fig = Figure(figsize=(7.6, 4.0), facecolor=_BG)
-    count = min(len(data.class_names), templates.shape[0] if templates.ndim == 2 else 0)
-    for index in range(count):
-        ax = fig.add_subplot(3, 4, index + 1)
-        values = templates[index]
-        time_values = np.arange(values.size, dtype=float) / data.sample_rate_hz
-        color = _BT_COLORS[index % len(_BT_COLORS)]
-        ax.fill_between(time_values, values, 0.0, color=color, alpha=0.25)
-        ax.plot(time_values, values, color=color, lw=1.1)
-        ax.set_title(data.class_names[index][:22], fontsize=6.3, color=_TXT, pad=2)
-        _ax_style(ax)
-        ax.set_xticks([])
-        ax.set_yticks([])
-    for index in range(count, 12):
-        unused = fig.add_subplot(3, 4, index + 1)
-        unused.set_visible(False)
-    fig.tight_layout(pad=0.6)
-    return fig
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -850,215 +476,120 @@ class RegionalTab(QWidget):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Вкладка 1: Тип патологического дыхания
+# Вкладка 1: Тип дыхания
 # ═══════════════════════════════════════════════════════════════════════════════
 
-class _BreathingTypeBtn(QLabel):
-    """Кликабельная метка типа дыхания с переносом длинного текста."""
-
-    clicked = Signal()
-
-    def __init__(self, text: str, color: str, parent=None):
-        super().__init__(text, parent)
-        self._color = color
-        self._active = False
-        self.setWordWrap(True)
-        self.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.setCursor(QCursor(Qt.PointingHandCursor))
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
-        self._apply_style(False)
-
-    def _apply_style(self, active: bool):
-        self._active = active
-        bg = self._color if active else C["bg_card"]
-        fg = "#000000" if active else self._color
-        self.setStyleSheet(
-            f"background:{bg};color:{fg};"
-            f"border:1px solid {self._color};border-radius:3px;"
-            f"font-size:{FONT_SMALL}px;padding:6px;"
-        )
-
-    def set_active(self, active: bool):
-        self._apply_style(active)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self.clicked.emit()
-        super().mousePressEvent(event)
-
-
-class _BreathingTypePanel(QWidget):
-    """Правая колонка: список возможных типов дыхания."""
-
-    manual_selected = Signal(int)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedWidth(280)
-        self.setStyleSheet(f"background:{C['bg_panel']};border-left:1px solid {C['border']};")
-
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(8, 8, 8, 8)
-        lay.setSpacing(4)
-
-        self._title = QLabel(t("analysis_possible_types"))
-        self._title.setWordWrap(True)
-        self._title.setAlignment(Qt.AlignCenter)
-        self._title.setStyleSheet(
-            f"color:{C['text']};font-size:{FONT_LABEL}px;font-weight:bold;"
-            f"background:{C['bg_card']};border:1px solid {C['border']};"
-            f"border-radius:3px;padding:4px;"
-        )
-        lay.addWidget(self._title)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setStyleSheet("background:transparent;")
-
-        list_w = QWidget()
-        list_lay = QVBoxLayout(list_w)
-        list_lay.setContentsMargins(0, 0, 0, 0)
-        list_lay.setSpacing(4)
-
-        self._btns: list[_BreathingTypeBtn] = []
-        self._selected: int | None = None
-        for i, (key, color) in enumerate(zip(_BT_KEYS, _BT_COLORS)):
-            btn = _BreathingTypeBtn(t(key), color)
-            btn.clicked.connect(lambda idx=i: self._select(idx))
-            list_lay.addWidget(btn)
-            self._btns.append(btn)
-
-        list_lay.addStretch()
-        scroll.setWidget(list_w)
-        lay.addWidget(scroll, stretch=1)
-        i18n.language_changed.connect(self.retranslate)
-
-    def _select(self, idx: int):
-        if self._selected == idx:
-            self._selected = None
-        else:
-            self._selected = idx
-        for i, btn in enumerate(self._btns):
-            btn.set_active(i == self._selected)
-        if self._selected is not None:
-            self.manual_selected.emit(self._selected)
-
-    def retranslate(self):
-        self._title.setText(t("analysis_possible_types"))
-        for btn, key in zip(self._btns, _BT_KEYS):
-            btn.setText(t(key))
-
-
 class PathologyTab(QWidget):
-    """Вкладка «Тип патологического дыхания»."""
+    """Глобальная плетизмограмма и определение типа дыхания."""
+
+    _MANUAL_CLASSES = (
+        BreathingClass.EUPNEA, BreathingClass.PERIODIC,
+        BreathingClass.TACHYPNEA, BreathingClass.RETRACTIVE,
+        BreathingClass.GASPING, BreathingClass.BRADYPNEA,
+        BreathingClass.DYSPNEA, BreathingClass.CENTRAL_APNEA,
+        BreathingClass.OBSTRUCTIVE_APNEA, BreathingClass.MIXED_APNEA,
+        BreathingClass.REFLEX_APNEA,
+    )
 
     def __init__(self, classification_service=None, parent=None):
         super().__init__(parent)
         self._classification_service = classification_service
         self._breathing_identification_enabled = True
-        self._last_result = None
+        self._method = DEFAULT_BREATHING_IDENTIFICATION_METHOD
+        self._last_result: BreathingClassificationResult | None = None
+        self._identifying = False
+        self._monitoring_rate: float | None = None
         self._display_decimal_places = DEFAULT_DISPLAY_DECIMAL_PLACES
-        self._model_visualization_signature: str | None = None
-        self._model_visualization_has_current = False
+
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+        body = QVBoxLayout()
+        body.setContentsMargins(12, 12, 12, 12)
+        body.setSpacing(12)
+        root.addLayout(body, stretch=1)
 
-        # ── Внутренние подвкладки (PCA / Усреднённые) ─────────────────────────
-        sub_bar = QWidget()
-        self._diagnostics_bar = sub_bar
-        sub_bar.setFixedHeight(48)
-        sub_bar.setStyleSheet(f"background:{C['bg_header']};border-bottom:1px solid {C['border']};")
-        sb_lay = QHBoxLayout(sub_bar)
-        sb_lay.setContentsMargins(4, 4, 4, 4)
-        sb_lay.setSpacing(4)
-
-        self._sub_stack = QStackedWidget()
-
-        self._btn_pca = QPushButton(t("analysis_sub_pca"))
-        self._btn_avg = QPushButton(t("analysis_sub_avg"))
-        for btn in (self._btn_pca, self._btn_avg):
-            btn.setFixedHeight(38)
-            btn.setStyleSheet(f"""
-                QPushButton {{
-                    background:{C['bg_card']};color:{C['text']};
-                    border:1px solid {C['border']};border-radius:3px;
-                    font-size:{TAB_BAR_SUB_FONT}px;padding:4px 12px;
-                }}
-                QPushButton:hover {{background:{C['blue_dark']};}}
-                QPushButton[active="true"] {{
-                    background:{C['blue']};font-weight:bold;
-                }}
-            """)
-            sb_lay.addWidget(btn)
-        sb_lay.addStretch()
-
-        self._btn_pca.clicked.connect(lambda: self._switch_sub(0))
-        self._btn_avg.clicked.connect(lambda: self._switch_sub(1))
-
-        root.addWidget(sub_bar)
-
-        # ── Контент подвкладок + правая колонка ───────────────────────────────
-        middle = QWidget()
-        middle_lay = QHBoxLayout(middle)
-        middle_lay.setContentsMargins(0, 0, 0, 0)
-        middle_lay.setSpacing(0)
-
-        pca_figure, self._distance_labels = _build_pca_figure()
-        self._pca_canvas = FigureCanvas(pca_figure)
-        self._avg_canvas = FigureCanvas(_build_avg_figure())
-        for canvas in (self._pca_canvas, self._avg_canvas):
-            canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-            attach_chart_zoom(canvas)
-        self._sub_stack.addWidget(self._pca_canvas)
-        self._sub_stack.addWidget(self._avg_canvas)
-
-        middle_lay.addWidget(self._sub_stack, stretch=1)
-
-        self._bt_panel = _BreathingTypePanel()
-        self._bt_panel.manual_selected.connect(self._set_manual_assessment)
-        middle_lay.addWidget(self._bt_panel)
-        root.addWidget(middle, stretch=1)
-
-        # ── Строка «Текущий тип дыхания» ──────────────────────────────────────
-        self._type_lbl = QLabel(
-            f"{t('analysis_current_type')}: {t('analysis_bt_undetermined')}"
+        metrics = QHBoxLayout()
+        metrics.setSpacing(12)
+        self._type_card, self._type_title, self._type_lbl = self._metric_card(FONT_VALUE)
+        self._detail_lbl = QLabel()
+        self._detail_lbl.setWordWrap(True)
+        self._detail_lbl.setStyleSheet(
+            f"background:transparent;color:{C['text_dim']};font-size:{FONT_SMALL}px;"
         )
-        self._type_lbl.setAlignment(Qt.AlignCenter)
-        self._type_lbl.setMinimumHeight(26)
-        self._type_lbl.setWordWrap(True)
-        self._type_lbl.setStyleSheet(
-            f"color:{C['text']};font-size:{FONT_BASE}px;"
-            f"background:{C['bg_panel']};border-top:1px solid {C['border']};"
-        )
-        root.addWidget(self._type_lbl)
-        self._manual_lbl = QLabel(f"{t('analysis_manual_type')}: —")
-        self._manual_lbl.setAlignment(Qt.AlignCenter)
-        self._manual_lbl.setFixedHeight(24)
-        self._manual_lbl.setStyleSheet(
-            f"color:{C['text_dim']};font-size:{FONT_SMALL}px;background:{C['bg_panel']};"
-        )
-        root.addWidget(self._manual_lbl)
+        self._type_card.layout().addWidget(self._detail_lbl)
+        self._rate_card, self._rate_title, self._rate_lbl = self._metric_card(FONT_MEDICAL_VALUE)
+        metrics.addWidget(self._type_card, stretch=3)
+        metrics.addWidget(self._rate_card, stretch=2)
+        body.addLayout(metrics)
 
-        # ── Нижняя панель ─────────────────────────────────────────────────────
+        self._waves = WaveformPanel(
+            show_regional=False, show_event_button=False, expand_global=True,
+            stack_global_metrics=False, global_title_key="analysis_global_plethysmogram",
+            show_global_label=False,
+        )
+        self._waves.set_aeration_metric_visibility(
+            ("total_percent",), respiratory_rate_visible=False,
+        )
+        self._waves.setMinimumHeight(160)
+        body.addWidget(self._waves, stretch=1)
+
+        self._manual_row = QWidget()
+        manual = QHBoxLayout(self._manual_row)
+        manual.setContentsMargins(0, 0, 0, 0)
+        manual.setSpacing(12)
+        self._manual_lbl = QLabel()
+        self._manual_lbl.setWordWrap(True)
+        self._manual_combo = QComboBox()
+        self._manual_lbl.setBuddy(self._manual_combo)
+        self._manual_combo.setMinimumHeight(48)
+        self._manual_combo.setStyleSheet(f"""
+            QComboBox {{
+                background:{C['bg_card']};color:{C['text']};
+                border:1px solid {C['border_light']};border-radius:6px;
+                padding:6px 12px;font-size:{FONT_LABEL}px;
+            }}
+        """)
+        self._manual_combo.addItem("—")
+        self._manual_combo.model().item(0).setEnabled(False)
+        for breathing_class in self._MANUAL_CLASSES:
+            self._manual_combo.addItem("", breathing_class.value)
+            self._manual_combo.setItemData(
+                self._manual_combo.count() - 1, QSize(0, 44), Qt.SizeHintRole,
+            )
+        self._manual_combo.activated.connect(self._set_manual_assessment)
+        self._manual_combo.setEnabled(classification_service is not None)
+        manual.addWidget(self._manual_lbl, stretch=2)
+        manual.addWidget(self._manual_combo, stretch=3)
+        body.addWidget(self._manual_row)
+
         self._bar = _BottomBar()
         root.addWidget(self._bar)
-
         self.btn_start = self._bar.btn_start
         self.btn_event = self._bar.btn_event
-        self._switch_sub(0)
         i18n.language_changed.connect(self.retranslate)
+        self.retranslate()
 
-    def _switch_sub(self, idx: int):
-        self._sub_stack.setCurrentIndex(idx)
-        self._btn_pca.setProperty("active", idx == 0)
-        self._btn_avg.setProperty("active", idx == 1)
-        self._btn_pca.style().unpolish(self._btn_pca)
-        self._btn_pca.style().polish(self._btn_pca)
-        self._btn_avg.style().unpolish(self._btn_avg)
-        self._btn_avg.style().polish(self._btn_avg)
+    @staticmethod
+    def _metric_card(value_font: int) -> tuple[QFrame, QLabel, QLabel]:
+        card = QFrame()
+        card.setProperty("breathingMetric", True)
+        card.setStyleSheet(
+            f"QFrame[breathingMetric] {{ background:{C['bg_card']};"
+            f"border:1px solid {C['border']};border-radius:8px; }}"
+        )
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(4)
+        title, value = QLabel(), QLabel()
+        title.setStyleSheet(f"background:transparent;color:{C['text_dim']};font-size:{FONT_LABEL}px;")
+        value.setStyleSheet(
+            f"background:transparent;color:{C['text']};font-size:{value_font}px;font-weight:bold;"
+        )
+        for label in (title, value):
+            label.setWordWrap(True)
+            layout.addWidget(label)
+        return card, title, value
 
     def sync_start(self, running: bool):
         self._bar.sync_start(running)
@@ -1068,122 +599,100 @@ class PathologyTab(QWidget):
     ):
         self._bar.set_counters(eit, es, eit_limit_reached, es_limit_reached)
 
-    def update_data(self, snap, waves: dict):
-        if not self._breathing_identification_enabled:
-            return
-        service = self._classification_service
-        if service is not None and (
-            self._model_visualization_signature is None
-            or not self._model_visualization_has_current
-        ):
-            values = np.asarray(waves.get("global", []), dtype=float)
-            visualization = service.visualization(
-                values, snap.algorithm_parameters.sample_rate_hz
-            )
-            if visualization is not None:
-                self._apply_model_visualization(visualization)
-
-    def set_breathing_result(self, result: BreathingClassificationResult | None) -> None:
-        if result != self._last_result:
-            self._last_result = result
-            self._render_breathing_result()
-
-    def set_breathing_identification(self, enabled: bool, *, diagnostics_visible: bool) -> None:
-        self._diagnostics_bar.setVisible(enabled and diagnostics_visible)
-        self._sub_stack.setVisible(enabled and diagnostics_visible)
-        if enabled != self._breathing_identification_enabled:
-            self._breathing_identification_enabled = enabled
-            self._render_breathing_result()
-
-    def set_decimal_places(self, decimal_places: int) -> None:
-        if decimal_places == self._display_decimal_places:
-            return
-        self._display_decimal_places = decimal_places
+    def apply_engineering_settings(self, settings) -> None:
+        self._breathing_identification_enabled = settings.breathing_identification_enabled
+        if self._method != settings.breathing_identification_method:
+            self._method = settings.breathing_identification_method
+            self._last_result = None
+        self._display_decimal_places = settings.display_decimal_places
+        self._waves.set_fill_enabled(settings.waveform_fill_enabled)
+        visible = settings.is_element_visible
+        self._waves.setVisible(visible("analysis.breathing_waveform"))
+        self._type_card.setVisible(visible("analysis.classification"))
+        self._rate_card.setVisible(visible("analysis.breathing_rate"))
+        self._manual_row.setVisible(visible("analysis.breathing_manual"))
         self._render_breathing_result()
-        if self._distance_labels:
-            for label, value in self._distance_labels:
-                label.set_text(format_display_number(value, decimal_places))
-            self._pca_canvas.draw_idle()
+
+    def update_data(self, snap, waves: dict):
+        if not self._waves.isHidden():
+            self._waves.update_all(waves, None, ())
+        if snap.rr != self._monitoring_rate:
+            self._monitoring_rate = snap.rr
+            self._render_rate()
+
+    def set_breathing_result(
+        self, result: BreathingClassificationResult | None, *, identifying: bool = False,
+    ) -> None:
+        self._last_result = result
+        self._identifying = identifying
+        self._render_breathing_result()
 
     def _render_breathing_result(self) -> None:
-        if not self._breathing_identification_enabled:
-            self._type_lbl.setText(t("analysis_breathing_identification_disabled"))
-            self._type_lbl.setToolTip("")
-            return
-        result = self._last_result
-        detected = breathing_result_text(result, include_profile=True)
+        self._render_rate()
         detail = ""
         reason = ""
-        if result is not None:
-            confidence = format_display_number(result.confidence * 100, self._display_decimal_places)
-            detail = f" · {confidence}% · {result.algorithm_version}"
-            if is_experimental_breathing_result(result):
-                detail += f" · {t('analysis_classifier_experimental')}"
-            if result.reason:
-                reason = t(f"analysis_reason_{result.reason}")
-            if result.reason == "neonatal_rate":
-                brief_pauses = dict(result.diagnostics).get("brief_eit_pauses", 0)
-                if brief_pauses:
-                    detail += f" · {t('analysis_neonatal_brief_eit_pauses').format(count=brief_pauses)}"
-        self._type_lbl.setText(f"{t('analysis_current_type')}: {detected}{detail}")
+        if not self._breathing_identification_enabled:
+            detected = t("analysis_breathing_identification_disabled")
+        else:
+            result = self._last_result
+            detected = (
+                t("hdr_breath_identifying") if self._identifying
+                else breathing_result_text(result)
+            )
+            detail = t(f"sys_breathing_identification_{self._method}")
+            if result is not None:
+                if result.reason:
+                    reason = t(f"analysis_reason_{result.reason}")
+                if not self._identifying:
+                    detail += f" · {result.algorithm_version}"
+                    if result.breathing_class is not BreathingClass.UNDETERMINED:
+                        confidence = format_display_number(
+                            result.confidence * 100, self._display_decimal_places,
+                        )
+                        detail += f" · {confidence}%"
+                    if self._method != "neonatal" and is_experimental_breathing_result(result):
+                        detail += f" · {t('analysis_classifier_experimental')}"
+                    brief_pauses = dict(result.diagnostics).get("brief_eit_pauses", 0)
+                    if result.reason == "neonatal_rate" and brief_pauses:
+                        detail += f" · {t('analysis_neonatal_brief_eit_pauses').format(count=brief_pauses)}"
+        self._type_lbl.setText(detected)
         self._type_lbl.setToolTip(reason)
+        self._detail_lbl.setText(detail)
+        self._detail_lbl.setVisible(bool(detail))
 
-    def _apply_model_visualization(
-        self, visualization: BreathingModelVisualization
-    ) -> None:
-        has_current = visualization.current_score is not None
-        if (
-            visualization.signature == self._model_visualization_signature
-            and (self._model_visualization_has_current or not has_current)
-        ):
-            return
-        selected = self._sub_stack.currentIndex()
-        old_pca, old_avg = self._pca_canvas, self._avg_canvas
-        self._sub_stack.removeWidget(old_pca)
-        self._sub_stack.removeWidget(old_avg)
-        self._distance_labels.clear()
-        old_pca.deleteLater()
-        old_avg.deleteLater()
-        self._pca_canvas = FigureCanvas(_build_breathclf_pca_figure(visualization))
-        self._avg_canvas = FigureCanvas(_build_breathclf_templates_figure(visualization))
-        for canvas in (self._pca_canvas, self._avg_canvas):
-            canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-            attach_chart_zoom(canvas)
-        self._sub_stack.addWidget(self._pca_canvas)
-        self._sub_stack.addWidget(self._avg_canvas)
-        self._sub_stack.setCurrentIndex(selected)
-        self._model_visualization_signature = visualization.signature
-        self._model_visualization_has_current = has_current
+    def _render_rate(self) -> None:
+        rate = self._monitoring_rate
+        if self._breathing_identification_enabled:
+            result = self._last_result
+            if self._method == "neonatal":
+                rate = None
+            if result is not None and not self._identifying:
+                if result.reason != "neonatal_no_confirmed_cycles":
+                    rate = dict(result.diagnostics).get("respiratory_rate_bpm", rate)
+        number = format_display_number(rate, self._display_decimal_places)
+        self._rate_lbl.setText(f"{number} {t('wave_rr_unit')}" if number != "—" else number)
 
     def _set_manual_assessment(self, index: int):
-        if self._classification_service is None:
-            return
-        classes = (
-            BreathingClass.EUPNEA, BreathingClass.PERIODIC,
-            BreathingClass.TACHYPNEA, BreathingClass.RETRACTIVE,
-            BreathingClass.GASPING, BreathingClass.BRADYPNEA,
-            BreathingClass.DYSPNEA, BreathingClass.CENTRAL_APNEA,
-            BreathingClass.OBSTRUCTIVE_APNEA, BreathingClass.MIXED_APNEA,
-            BreathingClass.REFLEX_APNEA,
-        )
-        assessment = self._classification_service.set_manual_assessment(
-            classes[index], "local-operator"
-        )
-        self._manual_lbl.setText(
-            f"{t('analysis_manual_type')}: {t(_BT_KEYS[index])} · {assessment.author}"
-        )
+        if index > 0 and self._classification_service is not None:
+            breathing_class = BreathingClass(self._manual_combo.itemData(index))
+            self._classification_service.set_manual_assessment(breathing_class, "local-operator")
 
     def retranslate(self):
-        self._btn_pca.setText(t("analysis_sub_pca"))
-        self._btn_avg.setText(t("analysis_sub_avg"))
-        self._render_breathing_result()
+        self._type_title.setText(t("analysis_current_type"))
+        self._rate_title.setText(t("analysis_respiratory_rate"))
+        self._manual_lbl.setText(t("analysis_manual_type"))
+        self._manual_combo.setAccessibleName(self._manual_lbl.text())
+        for index, breathing_class in enumerate(self._MANUAL_CLASSES, start=1):
+            self._manual_combo.setItemText(index, breathing_type_text(breathing_class))
         assessment = (
             self._classification_service.manual_assessment
             if self._classification_service is not None else None
         )
-        if assessment is None:
-            self._manual_lbl.setText(f"{t('analysis_manual_type')}: —")
-        self._bt_panel.retranslate()
+        self._manual_combo.setCurrentIndex(
+            self._manual_combo.findData(assessment.breathing_class.value) if assessment else 0
+        )
+        self._waves.retranslate()
+        self._render_breathing_result()
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1432,7 +941,11 @@ class AnalysisScreen(LiveScreen):
 
     def _apply_engineering_settings(self, settings) -> None:
         self._display_decimal_places = settings.display_decimal_places
-        self._path_tab.set_decimal_places(settings.display_decimal_places)
+        self._path_tab.apply_engineering_settings(settings)
+        breathing_tab_visible = settings.is_element_visible("analysis.breathing_tab")
+        self._btn_path.setVisible(breathing_tab_visible)
+        if not breathing_tab_visible and self._stack.currentWidget() is self._path_tab:
+            self._switch_tab(2)
         self._reg_tab.set_roi_count(settings.roi_count)
         self._reg_tab._waves.set_fill_enabled(settings.waveform_fill_enabled)
         self._global_tab._waves.set_fill_enabled(settings.waveform_fill_enabled)
@@ -1460,6 +973,7 @@ class AnalysisScreen(LiveScreen):
 
     def _apply_eit_settings(self, settings) -> None:
         for widget in self.findChildren(LungVizWidget):
+            widget.set_patient_tilt(settings.patient_tilt_degrees)
             widget.set_color_settings(
                 two_color=settings.two_color_visualization,
                 color_map_id=settings.color_map_id,
@@ -1494,10 +1008,7 @@ class AnalysisScreen(LiveScreen):
             self._marker_service.list_for_current_study()
             if self._marker_service is not None else ()
         )
-        if current is self._global_tab:
-            current._waves.set_event_markers(events, waves["time"])
-        elif current is self._reg_tab:
-            current._waves.set_event_markers(events, waves["time"])
+        current._waves.set_event_markers(events, waves["time"])
 
     def _configure_global_analysis(
         self, window_seconds: float, cycle_count: int | None
@@ -1506,8 +1017,10 @@ class AnalysisScreen(LiveScreen):
         if configure is not None:
             configure(window_seconds=window_seconds, cycle_count=cycle_count)
 
-    def set_breathing_result(self, result: BreathingClassificationResult | None) -> None:
-        self._path_tab.set_breathing_result(result)
+    def set_breathing_result(
+        self, result: BreathingClassificationResult | None, *, identifying: bool = False,
+    ) -> None:
+        self._path_tab.set_breathing_result(result, identifying=identifying)
 
     @property
     def event_buttons(self):

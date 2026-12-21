@@ -20,10 +20,7 @@ from app.application.breathing_classification import (
     BreathingClass, BreathingClassificationResult, BreathingClassificationService,
 )
 from app.application.cycle_breathing import CycleBreathingClassifier
-from app.application.engineering_settings import (
-    BREATHING_IDENTIFICATION_METHODS,
-    DEFAULT_BREATHING_IDENTIFICATION_METHOD,
-)
+from app.application.engineering_settings import BREATHING_IDENTIFICATION_METHODS
 from app.application.monitoring import DISPLAY_WINDOW_SEC
 from app.application.neonatal_breathing import NeonatalBreathingClassifier, NeonatalEvidence
 from app.application.spectral_breathing import SpectralBreathingClassifier
@@ -39,6 +36,7 @@ MEASUREMENT_SERIES = (
     / "Патофизиология дыхания (измерения)"
 )
 SERIES_FRAME_RATE_HZ = 11.0
+DEFAULT_FILE_METHOD = "spectral"
 METHOD_LABELS = {
     "model": "PCA → MLP",
     "spectral": "Welch/FFT",
@@ -73,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--method", choices=(*BREATHING_IDENTIFICATION_METHODS, "cycles", "all"),
-        help=f"directory default: all; single file default: {DEFAULT_BREATHING_IDENTIFICATION_METHOD}",
+        help=f"directory default: all; single file default: {DEFAULT_FILE_METHOD}",
     )
     parser.add_argument(
         "--model-path", type=Path, help="path to a trusted breathclf model for model or all",
@@ -105,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
 
     method = args.method or (
         "all" if is_batch
-        else "model" if args.model_path is not None else DEFAULT_BREATHING_IDENTIFICATION_METHOD
+        else "model" if args.model_path is not None else DEFAULT_FILE_METHOD
     )
     if args.model_path is not None and method not in {"model", "all"}:
         parser.error("--model-path requires --method model or --method all")

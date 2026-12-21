@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage
-from PySide6.QtCore import QPoint, QRectF, Qt
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtTest import QSignalSpy, QTest
 
 from app.application import (
@@ -563,6 +563,30 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.assertLess(table_rect.bottom(), widget.height() - 16)
             self.assertGreaterEqual(table_rect.width(), map_rect.width() * 0.75)
             self.assertEqual(table_rect.height(), 7)
+        finally:
+            widget.close()
+
+    def test_tilt_rotates_table_and_map_inside_viewport(self):
+        widget = LungVizWidget()
+        try:
+            for viewport, map_size, gutter, compact in (
+                (QRectF(24, 25, 122, 122), 21, 53, True),
+                (QRectF(38, 34, 370, 262), 180, 72, False),
+            ):
+                for angle in (-90, -45, -10, 10, 45, 90):
+                    with self.subTest(angle=angle, compact=compact):
+                        widget.set_patient_tilt(angle)
+                        rect, transform = widget._tilted_map_layout(viewport, map_size, gutter, compact)
+                        self.assertGreater(rect.width(), 10)
+                        table = widget._patient_table_rect(rect, compact)
+                        self.assertTrue(viewport.contains(transform.mapRect(table)))
+                        self.assertTrue(viewport.contains(transform.mapRect(rect)))
+                        for _, label in widget._orientation_rects(rect, compact):
+                            label.moveCenter(transform.map(label.center()))
+                            self.assertTrue(viewport.contains(label))
+                        left = transform.map(QPointF(table.left(), table.center().y()))
+                        right = transform.map(QPointF(table.right(), table.center().y()))
+                        self.assertAlmostEqual(right.y() - left.y(), table.width() * np.sin(np.deg2rad(angle)))
         finally:
             widget.close()
 

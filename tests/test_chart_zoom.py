@@ -70,26 +70,24 @@ class ChartZoomTest(unittest.TestCase):
             chart.close()
 
     def test_every_chart_family_has_the_shared_magnifier(self):
+        pathology = PathologyTab()
         widgets = [
             WaveformPanel(show_event_button=False),
             RegionalWaveformPanel(),
             _MultiWave([("T", "#ffffff")]),
             DebugBarChart([0.5] * 16),
             QualityBarChart([0.5] * 16),
-            PathologyTab(),
+            pathology._waves,
         ]
         try:
-            for widget in widgets[:5]:
+            for widget in widgets:
                 with self.subTest(widget=type(widget).__name__):
                     self.assertTrue(hasattr(widget, "_chart_zoom_controller"))
                     self.assertGreaterEqual(
                         widget._chart_zoom_controller.button.minimumHeight(), 46
                     )
-            pathology = widgets[-1]
-            self.assertTrue(hasattr(pathology._pca_canvas, "_chart_zoom_controller"))
-            self.assertTrue(hasattr(pathology._avg_canvas, "_chart_zoom_controller"))
         finally:
-            for widget in widgets:
+            for widget in (*widgets[:-1], pathology):
                 widget.close()
 
 

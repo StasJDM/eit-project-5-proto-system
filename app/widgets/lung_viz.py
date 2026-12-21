@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QPointF, Qt, QRectF, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+    QTransform,
 )
 from PySide6.QtWidgets import QWidget
 
@@ -59,6 +60,7 @@ class LungVizWidget(QWidget):
         self._delta_reconstruction: tuple[tuple[float, ...], ...] | None = None
         self._absolute_conductivity: tuple[tuple[float, ...], ...] | None = None
         self._display_mode = "delta"
+        self._patient_tilt_degrees = 0
         self._color_limit: float | None = None
         self._two_color_visualization = True
         self._color_map_id = DEFAULT_COLOR_MAP_ID
@@ -152,6 +154,14 @@ class LungVizWidget(QWidget):
         if visible == self._cov_hom_visible:
             return
         self._cov_hom_visible = visible
+        self._image_key = None
+        self.update()
+
+    def set_patient_tilt(self, degrees: int) -> None:
+        """Rotate the EIT display independently of the PEEP gravity reference."""
+        if self._peep or self._patient_tilt_degrees == degrees:
+            return
+        self._patient_tilt_degrees = degrees
         self._image_key = None
         self.update()
 
@@ -414,7 +424,20 @@ class LungVizWidget(QWidget):
         map_left = (self.width() + legend_reserve - map_size) // 2
         map_top = title_h + top_landmark_h + (available_h - map_size) // 2
         map_rect = QRectF(map_left, map_top, map_size, map_size)
-
+        legend_left = map_left - side_reserve - legend_reserve
+        legend_center_y = map_rect.center().y()
+        painter.save()
+        if self._patient_tilt_degrees:
+            viewport_left = legend_left + legend_reserve
+            viewport = QRectF(
+                viewport_left, title_h + 3,
+                self.width() - viewport_left - 3, self.height() - title_h - 6,
+            )
+            map_rect, transform = self._tilted_map_layout(
+                viewport, map_size, side_reserve, compact,
+            )
+            legend_center_y = viewport.center().y()
+            painter.setWorldTransform(transform, combine=True)
         painter.setPen(QPen(QColor(C["border"]), 1))
         painter.setBrush(QColor(C["bg_card"]))
         painter.drawRoundedRect(map_rect.adjusted(-3, -3, 3, 3), 7, 7)
@@ -430,12 +453,13 @@ class LungVizWidget(QWidget):
             )
         self._draw_orientation(painter, map_rect, compact)
         self._draw_patient_table(painter, map_rect, compact)
+        painter.restore()
         if self._peep:
             return
-        legend_height = min(180.0, max(32.0, map_size * 0.8))
+        legend_height = min(180.0, max(32.0, map_rect.width() * 0.8))
         legend_area = QRectF(
-            map_left - side_reserve - legend_reserve,
-            map_rect.center().y() - legend_height / 2,
+            legend_left,
+            legend_center_y - legend_height / 2,
             legend_width,
             legend_height,
         )
@@ -443,6 +467,39 @@ class LungVizWidget(QWidget):
             painter, legend_area, legend_font, math.ceil(legend_metrics.height()),
             absolute,
         )
+
+    def _tilted_map_layout(
+        self, viewport: QRectF, map_size: float, side: float, compact: bool,
+    ) -> tuple[QRectF, QTransform]:
+        rotation = QTransform().rotate(self._patient_tilt_degrees)
+
+        def display_bounds(rect: QRectF) -> QRectF:
+            bounds = rotation.mapRect(rect.adjusted(-side, -4, side, 4))
+            bounds = bounds.united(rotation.mapRect(self._patient_table_rect(rect, compact)))
+            for _, landmark in self._orientation_rects(rect, compact):
+                landmark.moveCenter(rotation.map(landmark.center()))
+                bounds = bounds.united(landmark)
+            return bounds
+
+        # Reduce the map area only when the rotated annotations reach a widget edge.
+        rect = QRectF(0, 0, map_size, map_size)
+        bounds = display_bounds(rect)
+        if bounds.width() > viewport.width() or bounds.height() > viewport.height():
+            low, high = 1.0, map_size
+            for _ in range(8):
+                size = (low + high) / 2
+                candidate = display_bounds(QRectF(0, 0, size, size))
+                if candidate.width() <= viewport.width() and candidate.height() <= viewport.height():
+                    low = size
+                else:
+                    high = size
+            rect = QRectF(0, 0, low, low)
+            bounds = display_bounds(rect)
+        transform = QTransform()
+        transform.translate(viewport.center().x(), viewport.center().y())
+        transform.translate(-bounds.center().x(), -bounds.center().y())
+        transform.rotate(self._patient_tilt_degrees)
+        return rect, transform
 
     def _draw_map(self, painter: QPainter, rect: QRectF) -> None:
         self._rendered_element_count = 0
@@ -768,11 +825,17 @@ class LungVizWidget(QWidget):
         painter.setFont(font)
 
         for label, label_rect in self._orientation_rects(rect, compact):
+            painter.save()
+            center = label_rect.center()
+            painter.translate(center)
+            painter.rotate(-self._patient_tilt_degrees)
+            painter.translate(-center)
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(8, 18, 26, 190))
             painter.drawRoundedRect(label_rect, 5, 5)
             painter.setPen(QColor(245, 250, 253, 245))
             painter.drawText(label_rect, Qt.AlignCenter, label)
+            painter.restore()
         painter.restore()
 
     def _patient_table_rect(self, rect: QRectF, compact: bool) -> QRectF:

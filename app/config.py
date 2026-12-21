@@ -50,6 +50,7 @@ class AppConfig:
     log_backup_count: int = 5
     diagnostics: tuple[str, ...] = ()
     show_engineering_menu: bool = True
+    fromfile_sample_rate_hz: float = 25.0
 
     @property
     def simulated(self) -> bool:
@@ -111,6 +112,9 @@ class AppConfig:
         )
         fromfile_speed = _positive_float(
             values, "EIT_FROMFILE_SPEED", None, diagnostics
+        )
+        fromfile_sample_rate_hz = _positive_float(
+            values, "EIT_FROMFILE_SAMPLE_RATE_HZ", 25.0, diagnostics
         )
         if data_mode is DataMode.FROMFILE and not fromfile_path.is_file():
             diagnostics.append(
@@ -190,6 +194,7 @@ class AppConfig:
             simulation_duration_seconds=simulation_duration_seconds,
             fromfile_path=fromfile_path,
             fromfile_speed=fromfile_speed,
+            fromfile_sample_rate_hz=fromfile_sample_rate_hz,
             database_path=database_path,
             raw_data_dir=raw_data_dir,
             export_dir=export_dir,

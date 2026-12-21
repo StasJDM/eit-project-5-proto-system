@@ -220,6 +220,7 @@ class ExpressMonitoringScreen(LiveScreen):
         )
 
     def _apply_eit_settings(self, settings) -> None:
+        self.lung_viz.set_patient_tilt(settings.patient_tilt_degrees)
         self.lung_viz.set_color_settings(
             two_color=settings.two_color_visualization,
             color_map_id=settings.color_map_id,

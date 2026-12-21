@@ -486,6 +486,7 @@ class MainScreen(LiveScreen):
                 widget.setVisible(visible("main.controls"))
 
     def _apply_eit_settings(self, settings) -> None:
+        self.left.lung_viz.set_patient_tilt(settings.patient_tilt_degrees)
         self.left.lung_viz.set_color_settings(
             two_color=settings.two_color_visualization,
             color_map_id=settings.color_map_id,

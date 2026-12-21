@@ -143,6 +143,7 @@ class RecordingPlaybackTest(unittest.TestCase):
                 bus,
                 live_source=live,
                 live_settings_provider=lambda: settings,
+                external_sample_rate_hz=10,
             )
             try:
                 service.open(study_id, session_id, speed=0.5)
@@ -159,6 +160,14 @@ class RecordingPlaybackTest(unittest.TestCase):
                 self.assertIs(monitoring.source, live)
                 self.assertTrue(events[0].payload["read_only"])
                 self.assertFalse(events[-1].payload["read_only"])
+
+                path = Path(directory) / "external.csv"
+                frame = ",".join(["0.1"] * 208)
+                path.write_text(f"{frame}\n{frame}\n", encoding="utf-8")
+                service.open_file(path, speed=0.5)
+                self.assertEqual(service.snapshot.speed, 0.5)
+                self.assertAlmostEqual(service.snapshot.duration_seconds, 0.1)
+                service.close()
             finally:
                 monitoring.stop()
 

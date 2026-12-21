@@ -52,6 +52,7 @@ class EITSettingsTest(unittest.TestCase):
             pathology_detection=False,
             eit_duration_limit_minutes=45,
             electrode_usage_limit_minutes=90,
+            patient_tilt_degrees=-10,
         )
         self.service.save(expected)
         self.database.close()
@@ -80,15 +81,20 @@ class EITSettingsTest(unittest.TestCase):
             {"electrode_usage_limit_minutes": 10081},
             {"electrode_usage_limit_minutes": True},
             {"electrode_usage_limit_minutes": 1.5},
+            {"patient_tilt_degrees": -91},
+            {"patient_tilt_degrees": 91},
+            {"patient_tilt_degrees": True},
+            {"patient_tilt_degrees": 10.5},
         )
         for values in invalid:
             with self.subTest(values=values), self.assertRaises(ValueError):
                 AcquisitionSettings(**values)
 
-    def test_missing_counter_limits_default_to_off(self):
+    def test_legacy_settings_use_zero_tilt_and_no_counter_limits(self):
         existing = AcquisitionSettings(injection_current_ma=2.5, eit_duration_limit_minutes=45)
         payload = serialize_model(existing)
         del payload["electrode_usage_limit_minutes"]
+        del payload["patient_tilt_degrees"]
         self.repositories.settings.save({"eit_acquisition_settings": payload})
         self.assertEqual(self.service.current, existing)
 
@@ -133,6 +139,7 @@ class EITSettingsTest(unittest.TestCase):
             two_color_visualization=False,
             eit_duration_limit_minutes=45,
             electrode_usage_limit_minutes=90,
+            patient_tilt_degrees=10,
         ))
         screen = EITSettingsScreen(settings_service=self.service)
         try:

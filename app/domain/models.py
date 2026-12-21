@@ -154,6 +154,7 @@ def _validate_optional_text(value: str | None, field_name: str) -> None:
 
 
 MAX_COUNTER_LIMIT_MINUTES = 7 * 24 * 60
+MAX_PATIENT_TILT_DEGREES = 90
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,9 +175,15 @@ class AcquisitionSettings:
     measurement_pattern: str = ADJACENT_PATTERN
     eit_duration_limit_minutes: int = 0
     electrode_usage_limit_minutes: int = 0
+    patient_tilt_degrees: int = 0
 
     def __post_init__(self) -> None:
         _validate_format_version(self.format_version)
+        if (
+            type(self.patient_tilt_degrees) is not int
+            or abs(self.patient_tilt_degrees) > MAX_PATIENT_TILT_DEGREES
+        ):
+            raise ValueError(f"patient_tilt_degrees must be an integer within ±{MAX_PATIENT_TILT_DEGREES}")
         if (
             isinstance(self.injection_current_ma, bool)
             or not isinstance(self.injection_current_ma, (int, float))

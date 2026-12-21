@@ -14,14 +14,19 @@ from .cycle_breathing import MIN_COMPLETE_CYCLES, MAX_PERIOD_DISPERSION, _comple
 from .spectral_breathing import _gasping_score, _rms_envelope
 
 
-NEONATAL_ALGORITHM_VERSION = "eit-neonatal-rules-1.3.0"
+NEONATAL_ALGORITHM_VERSION = "eit-neonatal-rules-1.4.0"
 MIN_WINDOW_SECONDS = 12.0
 MIN_RATE_WINDOW_SECONDS = 30.0
 MIN_FLOW_PAUSE_SECONDS = 20.0
 MIN_ASSOCIATED_PAUSE_SECONDS = 10.0
 MIN_PERIODIC_PAUSE_SECONDS = 3.0
 MAX_BETWEEN_PAUSES_SECONDS = 20.0
+MIN_BREATHS_BETWEEN_PAUSES = 3
+MAX_TWO_PAUSE_DURATION_RATIO = 2.0
 MIN_EFFORT_PHASE_SECONDS = 0.5
+GASP_OUTLIER_QUANTILE = 0.98
+GASP_MIN_CYCLES_FOR_STABLE_RHYTHM = 8
+GASP_STABLE_PERIOD_DISPERSION = 0.20
 # Relative amplitudes and durations for describing EIT morphology in the synthetic tests.
 EIT_EPISODE_WINDOW_SECONDS = 0.5
 EIT_FLAT_AMPLITUDE_FRACTION = 0.045
@@ -39,8 +44,9 @@ DYSPNEA_PHASE_RATIO_RANGE = (2.1, 3.0)
 MIN_PHASE_SPAN_SAMPLES = 3
 # The narrow peak of synthetic template G, table 3.1 of ПЗ.
 RETRACTION_RATE_RANGE_BPM = (45.0, 80.0)
-RETRACTION_MIN_CYCLE_SAMPLES = 20
 RETRACTION_MAX_HALF_HEIGHT_WIDTH = 0.35
+# Require room to resolve a narrow peak over at least three sample intervals.
+RETRACTION_MIN_CYCLE_SAMPLES = int(np.ceil(3 / RETRACTION_MAX_HALF_HEIGHT_WIDTH))
 MIN_SHAPE_MATCH_FRACTION = 0.75
 
 
@@ -127,7 +133,6 @@ def _cycle_shape_features(
 def _reduced_signal_episode(
     signal: np.ndarray,
     parameters: AerationAlgorithmParameters,
-    reference: float,
     strong_peaks: np.ndarray,
     flat_starts: np.ndarray,
     flat_stops: np.ndarray,
@@ -136,7 +141,7 @@ def _reduced_signal_episode(
     rate = parameters.sample_rate_hz
     lower, upper = EIT_WEAK_AMPLITUDE_RANGE
     starts, stops = _quiet_spans(
-        signal, rate, upper * reference,
+        signal, rate, upper,
         include_window_end=True, window_seconds=EIT_EPISODE_WINDOW_SECONDS,
     )
     for start, stop in zip(starts[::-1], stops[::-1]):
@@ -149,7 +154,7 @@ def _reduced_signal_episode(
         local_starts, _, local_stops, amplitudes = _complete_cycles(signal[start:stop], parameters)
         periods = (local_stops - local_starts) / rate
         weak = (
-            (amplitudes >= lower * reference) & (amplitudes <= upper * reference)
+            (amplitudes >= lower) & (amplitudes <= upper)
             & (periods >= 0.5 - 0.5 / rate) & (periods <= EIT_MAX_WEAK_CYCLE_SECONDS)
         )
         runs = [(a, b) for a, b in _runs(weak) if b - a >= EIT_MIN_WEAK_CYCLES]
@@ -239,6 +244,7 @@ class NeonatalBreathingClassifier:
                    - (signal.size - 1) / rate) > 0.5 / rate
         ):
             return result("neonatal_insufficient_signal")
+        diagnostics["sample_rate_hz"] = rate
 
         if evidence is not None:
             flow = _states(evidence.airflow_present, signal.size, "airflow_present")
@@ -298,20 +304,27 @@ class NeonatalBreathingClassifier:
         reference = float(np.quantile(signal, 0.95) - np.quantile(signal, 0.05))
         if reference <= np.finfo(float).eps * max(1.0, float(np.max(np.abs(values)))):
             return result("neonatal_no_confirmed_cycles")
+        signal = signal / reference
 
         parameters = AerationAlgorithmParameters(sample_rate_hz=rate, derivative_window_seconds=0.15)
         starts, inspirations, stops, amplitudes = _complete_cycles(signal, parameters)
         periods = (stops - starts) / rate
         valid_periods = (periods >= 0.5 - 0.5 / rate) & (periods <= 12.0)
-        accepted = valid_periods & (amplitudes >= 0.15 * reference)
-        strong_peaks = inspirations[valid_periods & (amplitudes >= 0.5 * reference)]
+        accepted = valid_periods & (amplitudes >= 0.15)
+        strong_peaks = inspirations[valid_periods & (amplitudes >= 0.5)]
         starts, stops, periods = starts[accepted], stops[accepted], periods[accepted]
         diagnostics["complete_cycles"] = periods.size
+        if periods.size >= MIN_COMPLETE_CYCLES:
+            low, median_period, high = np.quantile(periods, (0.25, 0.5, 0.75))
+            dispersion = float((high - low) / median_period)
+            diagnostics["period_relative_iqr"] = dispersion
+        else:
+            median_period = dispersion = None
 
         reduced_signal = None
         if strong_peaks.size >= MIN_COMPLETE_CYCLES:
             flat_starts, flat_stops = _quiet_spans(
-                signal, rate, EIT_FLAT_AMPLITUDE_FRACTION * reference,
+                signal, rate, EIT_FLAT_AMPLITUDE_FRACTION,
                 window_seconds=EIT_EPISODE_WINDOW_SECONDS,
             )
             brief_pauses = _brief_pause_durations(flat_starts, flat_stops, strong_peaks, rate)
@@ -321,16 +334,17 @@ class NeonatalBreathingClassifier:
                     longest_brief_eit_pause_s=round(float(np.max(brief_pauses)), 3),
                 )
             reduced_signal = _reduced_signal_episode(
-                signal, parameters, reference, strong_peaks, flat_starts, flat_stops,
+                signal, parameters, strong_peaks, flat_starts, flat_stops,
             )
 
         quiet_starts, quiet_stops = _quiet_spans(
-            signal, rate, 0.15 * reference, include_window_end=True,
+            signal, rate, 0.15, include_window_end=True,
         )
         pauses = [
             (start, stop) for start, stop in zip(quiet_starts, quiet_stops)
             if np.any(stops <= start) and (stop - start) / rate >= MIN_PERIODIC_PAUSE_SECONDS
         ]
+        diagnostics["eit_pause_count"] = len(pauses)
         if pauses:
             start, stop = max(pauses, key=lambda span: span[1] - span[0])
             duration = float(min(stop, signal.size - 1) - start) / rate
@@ -349,35 +363,48 @@ class NeonatalBreathingClassifier:
                 leading_flat_eit_s=round(episode.leading_flat_seconds, 3),
                 reduced_eit_signal_s=round((min(episode.stop, signal.size - 1) - episode.start) / rate, 3),
             )
-            reason = (
-                "neonatal_eit_pause_then_weak_cycles"
-                if episode.leading_flat_seconds >= EIT_MIN_LEADING_FLAT_SECONDS
-                else "neonatal_eit_weak_cycles"
-            )
-            return result(reason, span=(episode.start, episode.stop))
+            if episode.leading_flat_seconds >= EIT_MIN_LEADING_FLAT_SECONDS:
+                return result("neonatal_eit_pause_then_weak_cycles", span=(episode.start, episode.stop))
 
-        repeated = 0
-        for (_, previous_stop), (current_start, _) in zip(pauses, pauses[1:]):
-            between = (current_start - previous_stop) / rate
-            resumed = np.any((starts >= previous_stop) & (stops <= current_start))
-            repeated = repeated + 1 if resumed and between <= MAX_BETWEEN_PAUSES_SECONDS else 0
-            if repeated >= 2:
-                return result("neonatal_repeated_pauses", BreathingClass.PERIODIC, 0.65)
+        if reduced_signal is None:
+            repeated = 0
+            for (previous_start, previous_stop), (current_start, current_stop) in zip(pauses, pauses[1:]):
+                between = (current_start - previous_stop) / rate
+                resumed = np.count_nonzero((starts >= previous_stop) & (stops <= current_start))
+                if between <= MAX_BETWEEN_PAUSES_SECONDS and resumed:
+                    repeated += 1
+                    first_duration = previous_stop - previous_start
+                    second_duration = current_stop - current_start
+                    similar_pauses = max(first_duration, second_duration) <= (
+                        MAX_TWO_PAUSE_DURATION_RATIO * min(first_duration, second_duration)
+                    )
+                    if repeated >= 2 or (similar_pauses and resumed >= MIN_BREATHS_BETWEEN_PAUSES):
+                        return result("neonatal_repeated_pauses", BreathingClass.PERIODIC, 0.65)
+                else:
+                    repeated = 0
 
-        gasp_score = _gasping_score(signal, _rms_envelope(signal, rate), rate, diagnostics)
-        if gasp_score > 0.0:
-            return result("neonatal_gasping_candidate", BreathingClass.GASPING, 0.55)
+        stable_rhythm = (
+            periods.size >= GASP_MIN_CYCLES_FOR_STABLE_RHYTHM
+            and dispersion is not None and dispersion <= GASP_STABLE_PERIOD_DISPERSION
+        )
+        diagnostics["gasping_stable_rhythm"] = int(stable_rhythm)
+        if not stable_rhythm:
+            limit = np.quantile(np.abs(signal), GASP_OUTLIER_QUANTILE)
+            burst_signal = np.clip(signal, -limit, limit)
+            gasp_score = _gasping_score(burst_signal, _rms_envelope(burst_signal, rate), rate, diagnostics)
+            if gasp_score > 0.0:
+                return result("neonatal_gasping_candidate", BreathingClass.GASPING, 0.55)
+        if reduced_signal is not None:
+            return result("neonatal_eit_weak_cycles", span=(reduced_signal.start, reduced_signal.stop))
         if pauses:
             return result("neonatal_eit_pause", BreathingClass.UNDETERMINED, span=(start, stop))
         if signal.size / rate < MIN_RATE_WINDOW_SECONDS:
             return result("neonatal_insufficient_signal")
-        if periods.size < MIN_COMPLETE_CYCLES:
+        if median_period is None or dispersion is None:
             return result("neonatal_no_confirmed_cycles")
 
-        median_period = float(np.median(periods))
-        dispersion = float((np.quantile(periods, 0.75) - np.quantile(periods, 0.25)) / median_period)
-        bpm = round(60.0 / median_period, 3)
-        diagnostics.update(respiratory_rate_bpm=bpm, period_relative_iqr=dispersion)
+        bpm = round(float(60.0 / median_period), 3)
+        diagnostics["respiratory_rate_bpm"] = bpm
         if dispersion > MAX_PERIOD_DISPERSION:
             return result("neonatal_no_confirmed_cycles")
 

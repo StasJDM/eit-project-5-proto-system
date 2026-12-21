@@ -245,14 +245,15 @@
 | `analysis_bt_tachypnea` | Тахипноэ | Tachypnea | 呼吸急促 | Thở nhanh |
 | `analysis_breathing_identification_disabled` | Идентификация типа дыхания выключена | Breathing pattern identification is off | 呼吸类型识别已关闭 | Tính năng nhận dạng kiểu thở đã tắt |
 | `analysis_current_type` | Текущий тип дыхания | Current breathing type | 当前呼吸类型 | Loại thở hiện tại |
-| `analysis_possible_types` | Возможные типы дыхания | Possible breathing types | 可能的呼吸类型 | Các loại thở có thể |
-| `analysis_sub_avg` | Усредн. графики аэрации | Averaged aeration charts | 平均通气图 | Biểu đồ thông khí TB |
-| `analysis_sub_pca` | Анализ PCA | PCA Analysis | PCA分析 | Phân tích PCA |
 | `analysis_tab_global` | Аэрация ГЛОБАЛЬНАЯ | GLOBAL Aeration | 全局 通气 | Thông khí TOÀN THỂ |
-| `analysis_tab_pathology` | Тип патологического дыхания | Pathological Breathing Type | 病理呼吸类型 | Loại thở bệnh lý |
+| `analysis_tab_pathology` | Тип дыхания | Breathing type | 呼吸类型 | Kiểu thở |
+| `analysis_global_plethysmogram` | Глобальная плетизмограмма | Global plethysmogram | 全局容积描记波形 | Dạng sóng thể tích toàn phổi |
+| `analysis_respiratory_rate` | Частота дыхания | Respiratory rate | 呼吸频率 | Tần số thở |
 | `analysis_tab_regional` | Аэрация РЕГИОНАРНАЯ | REGIONAL Aeration | 区域 通气 | Thông khí KHU VỰC |
 | **Экран «Настройки ЭИТ»** | | | | |
 | `eit_belts_label` | Количество электродных поясов | Number of electrode belts | 电极带数 | Số vòng điện cực |
+| `eit_patient_tilt_label` | Положение пациента (наклон вправо +) | Patient position (right tilt +) | 患者体位（右倾为正） | Tư thế bệnh nhân (nghiêng phải +) |
+| `eit_unit_degrees` | ° | ° | ° | ° |
 | `eit_btn_reset` | Сбросить настройки | Reset settings | 重置设置 | Đặt lại cài đặt |
 | `eit_btn_save` | Сохранить настройки ЭИТ-исследования | Save EIT study settings | 保存EIT研究 设置 | Lưu cài đặt nghiên cứu EIT |
 | `eit_current_label` | Сила инжектируемого тока | Injected current amplitude | 注入电流强度 | Cường độ dòng tiêm |
@@ -433,6 +434,7 @@
 | `sys_element_main_live_mode_icon` | Пиктограмма младенца в верхней панели | Newborn pictogram in the status bar | 状态栏中的新生儿图标 | Biểu tượng trẻ sơ sinh trên thanh trạng thái |
 | `sys_element_eit_settings_duration_limit` | Настройка порога длительности ЭИТ | EIT time limit setting | EIT 时限设置 | Cài đặt giới hạn thời gian EIT |
 | `sys_element_eit_settings_electrode_usage_limit` | Настройка порога времени использования ЭС | Electrode system usage limit setting | 电极系统使用时限设置 | Cài đặt giới hạn sử dụng hệ điện cực |
+| `sys_element_eit_settings_patient_tilt` | Положение пациента | Patient position | 患者体位 | Tư thế bệnh nhân |
 | `sys_engineering_graph_period` | Период отображения данных на графиках: | Data display period on charts: | 图表数据的显示时段： | Khoảng thời gian hiển thị dữ liệu trên biểu đồ: |
 | `sys_engineering_graph_period_value` | {seconds} с | {seconds} s | {seconds} 秒 | {seconds} giây |
 | `sys_engineering_tab_appearance` | Внешний вид | Appearance | 外观 | Giao diện |
@@ -463,6 +465,10 @@
 | `sys_engineering_background_reset` | По умолчанию | Reset to default | 恢复默认 | Đặt lại mặc định |
 | `sys_engineering_waveform_fill` | Показывать заливку под графиками | Show fill below charts | 显示图表下方填充 | Hiển thị phần tô bên dưới biểu đồ |
 | `sys_element_system_breathing_identification` | Идентификация типа дыхания | Breathing pattern identification | 呼吸类型识别 | Nhận dạng kiểu thở |
+| `sys_element_analysis_breathing_tab` | Вкладка «Тип дыхания» | Breathing type tab | 呼吸类型选项卡 | Thẻ kiểu thở |
+| `sys_element_analysis_breathing_waveform` | Глобальная плетизмограмма | Global plethysmogram | 全局容积描记波形 | Dạng sóng thể tích toàn phổi |
+| `sys_element_analysis_breathing_rate` | Частота дыхания на вкладке «Тип дыхания» | Respiratory rate on the breathing type tab | 呼吸类型选项卡中的呼吸频率 | Tần số thở trên thẻ kiểu thở |
+| `sys_element_analysis_breathing_manual` | Ручная отметка типа дыхания | Manual breathing type assessment | 手动呼吸类型评估 | Đánh giá kiểu thở thủ công |
 | `sys_element_system_section_load_ct` | Загрузить снимок КТ | Load CT image | 加载 CT 图像 | Tải ảnh CT |
 | `sys_section_ct_filter` | Изображения (*.png *.jpg *.jpeg) | Images (*.png *.jpg *.jpeg) | 图像 (*.png *.jpg *.jpeg) | Hình ảnh (*.png *.jpg *.jpeg) |
 | `sys_section_ct_preview` | Просмотр снимка КТ | CT image preview | CT 图像预览 | Xem trước ảnh CT |
@@ -682,7 +688,6 @@
 | Визуализация дыхательного цикла | динамической визуализации дыхательного цикла | breathing cycle dynamic visualisation | 呼吸周期动态可视化 | hình ảnh động của chu kỳ thở | `eit_viz_color_label` |
 | ЧД | вд/мин | br/min | 次/分 | lần/phút | `wave_rr_unit` |
 | Тип дыхания | тип дыхания | breathing type | 呼吸类型 | loại thở | `analysis_current_type` |
-| Патологическое дыхание | Тип патологического дыхания | Pathological Breathing Type | 病理呼吸类型 | Loại thở bệnh lý | `analysis_tab_pathology` |
 | Эупноэ | Эупноэ | Eupnea | 正常呼吸 | Thở bình thường | `analysis_bt_eupnea` |
 | Тахипноэ | Тахипноэ | Tachypnea | 呼吸急促 | Thở nhanh | `analysis_bt_tachypnea` |
 | Брадипноэ | Брадипноэ | Bradypnea | 呼吸缓慢 | Thở chậm | `analysis_bt_bradypnea` |

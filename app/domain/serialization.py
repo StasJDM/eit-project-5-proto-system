@@ -69,6 +69,7 @@ def serialize_model(model: DomainModel) -> dict[str, Any]:
             "pathology_detection": model.pathology_detection,
             "eit_duration_limit_minutes": model.eit_duration_limit_minutes,
             "electrode_usage_limit_minutes": model.electrode_usage_limit_minutes,
+            "patient_tilt_degrees": model.patient_tilt_degrees,
         }
     if isinstance(model, Patient):
         return common | {
@@ -264,6 +265,7 @@ def deserialize_model(data: dict[str, Any]) -> DomainModel:
             pathology_detection=data.get("pathology_detection", True),
             eit_duration_limit_minutes=data.get("eit_duration_limit_minutes", 0),
             electrode_usage_limit_minutes=data.get("electrode_usage_limit_minutes", 0),
+            patient_tilt_degrees=data.get("patient_tilt_degrees", 0),
             **kwargs,
         )
     if model_type == "Patient":

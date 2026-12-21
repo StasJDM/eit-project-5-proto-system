@@ -482,15 +482,6 @@ class MainWindow(QMainWindow):
             analysis._global_tab._waves, analysis._reg_tab._waves,
         )
         set_visible(
-            visible("analysis.classification"),
-            analysis._path_tab._bt_panel, analysis._path_tab._type_lbl,
-            analysis._path_tab._manual_lbl,
-        )
-        analysis._path_tab.set_breathing_identification(
-            settings.breathing_identification_enabled,
-            diagnostics_visible=visible("analysis.classification"),
-        )
-        set_visible(
             visible("analysis.controls"),
             analysis._global_tab._left.btn_start,
             analysis._global_tab._left.cnt_eit,
@@ -512,6 +503,7 @@ class MainWindow(QMainWindow):
         set_visible(visible("eit_settings.diagnosis"), eit._grp_diagnosis_catalog)
         set_visible(visible("eit_settings.duration_limit"), eit._duration_limit)
         set_visible(visible("eit_settings.electrode_usage_limit"), eit._electrode_usage_limit)
+        set_visible(visible("eit_settings.patient_tilt"), eit._patient_tilt)
         set_visible(
             visible("eit_settings.controls"),
             eit._btn_start, eit._btn_reset, eit._btn_save,
@@ -849,7 +841,7 @@ class MainWindow(QMainWindow):
         self._breathing_result = result
         self._breathing_candidate = None
         self.header.set_breathing_result(result, identifying=identifying)
-        self._screens["analysis"].set_breathing_result(result)
+        self._screens["analysis"].set_breathing_result(result, identifying=identifying)
 
     def _on_playback_changed(self, _event):
         active = (

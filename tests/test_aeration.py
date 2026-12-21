@@ -85,6 +85,16 @@ class AerationCalculationTest(unittest.TestCase):
             tuple(round(value, 6) for value in result.roi_percent),
             (20.0, 15.0, 10.0, 5.0, 20.0, 15.0, 10.0, 5.0),
         )
+        global_only = calculate_aeration_metrics(
+            breathing, None, AerationAlgorithmParameters(sample_rate_hz=fs),
+        )
+        for field in ("eeli_au", "eili_au", "tvi_au", "respiratory_rate_bpm",
+                      "minute_ventilation_au_per_min", "complete_cycle_count"):
+            self.assertEqual(getattr(global_only, field), getattr(result, field))
+        self.assertEqual(global_only.roi_tvi_au, (None,) * 8)
+        self.assertEqual(global_only.roi_percent, (None,) * 8)
+        self.assertIsNone(global_only.right_percent)
+        self.assertEqual(global_only.status_for("vd_ratio").reason, "regional_signal_unavailable")
 
     def test_mad_mean_averages_a_peak_zone_instead_of_using_one_outlier(self):
         fs = 25.0

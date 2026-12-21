@@ -124,7 +124,7 @@ class BreathingClassificationTest(unittest.TestCase):
 
     def test_neonatal_distinguishes_retractive_and_smooth_templates_at_60_bpm(self):
         classifier = NeonatalBreathingClassifier()
-        for rate in (11, 25):
+        for rate in (10, 11, 25):
             times = np.arange(60 * rate) / rate
             for offset in (0, 0.5 / rate):
                 phase = (times + offset) % 1
@@ -146,13 +146,56 @@ class BreathingClassificationTest(unittest.TestCase):
                             result = classifier.classify(signal, rate, NOW, end)
                             data = dict(result.diagnostics)
                             self.assertAlmostEqual(data["respiratory_rate_bpm"], 60.0, places=1)
-                            expected = "neonatal_retraction_candidate" if template == "G" and rate == 25 else "neonatal_rate"
+                            narrow_peak_resolved = template == "G" and (not smooth or rate == 25)
+                            expected = "neonatal_retraction_candidate" if narrow_peak_resolved else "neonatal_rate"
                             self.assertEqual(result.reason, expected)
                             if expected == "neonatal_retraction_candidate":
                                 self.assertIs(result.breathing_class, BreathingClass.RETRACTIVE)
                                 self.assertLess(data["median_half_height_width_fraction"], 0.35)
-                            elif rate == 11:
-                                self.assertEqual(data["retraction_resolved_cycles"], 0)
+                            else:
+                                self.assertGreater(data["retraction_resolved_cycles"], 0)
+                                self.assertGreater(data["median_half_height_width_fraction"], 0.35)
+
+    def test_neonatal_timing_and_normalization_preserve_the_same_rhythm(self):
+        classifier = NeonatalBreathingClassifier()
+        for rate in (10, 25):
+            time = np.arange(60 * rate) / rate
+            breath = np.cos(2 * np.pi * 1.25 * time)
+            end = NOW + timedelta(seconds=float(time[-1]))
+            for signal in (breath, 30 + 0.002 * breath, -20 + 100 * breath):
+                result = classifier.classify(signal, rate, NOW, end)
+                self.assertIs(result.breathing_class, BreathingClass.TACHYPNEA)
+                self.assertAlmostEqual(dict(result.diagnostics)["respiratory_rate_bpm"], 75, delta=1)
+            inconsistent_end = NOW + (end - NOW) / 2
+            result = classifier.classify(breath, rate, NOW, inconsistent_end)
+            self.assertEqual(result.reason, "neonatal_insufficient_signal")
+
+    def test_neonatal_recognizes_two_pauses_with_sustained_breathing_between_them(self):
+        classifier = NeonatalBreathingClassifier()
+        rate = 10
+        time = np.arange(60 * rate) / rate
+        breath = 1 - np.cos(2 * np.pi * 0.8 * time)
+        first_pause = (time >= 10) & (time < 15)
+        second_pause = (time >= 25) & (time < 30)
+        end = NOW + timedelta(seconds=float(time[-1]))
+        single = classifier.classify(np.where(first_pause, 0, breath), rate, NOW, end)
+        repeat = classifier.classify(np.where(first_pause | second_pause, 0, breath), rate, NOW, end)
+        self.assertNotEqual(single.breathing_class, BreathingClass.PERIODIC)
+        self.assertEqual(repeat.breathing_class, BreathingClass.PERIODIC)
+        self.assertEqual(dict(repeat.diagnostics)["eit_pause_count"], 2)
+
+    def test_neonatal_preserves_regular_bradypnea_with_isolated_large_peaks(self):
+        classifier = NeonatalBreathingClassifier()
+        rate = 10
+        time = np.arange(60 * rate) / rate
+        breath = (1 - np.cos(2 * np.pi * time / 2.5)) / 2
+        outliers = sum(5 * np.exp(-((time - peak) / 0.16) ** 2) for peak in (7.5, 22.5, 37.5, 52.5))
+        end = NOW + timedelta(seconds=float(time[-1]))
+        result = classifier.classify(breath + outliers, rate, NOW, end)
+        self.assertIs(result.breathing_class, BreathingClass.BRADYPNEA)
+        diagnostics = dict(result.diagnostics)
+        self.assertEqual(diagnostics["gasping_stable_rhythm"], 1)
+        self.assertAlmostEqual(diagnostics["respiratory_rate_bpm"], 24)
 
     def test_neonatal_recognizes_apnea_waveform_features_without_assigning_subtypes(self):
         classifier = NeonatalBreathingClassifier()

@@ -1,0 +1,2941 @@
+[
+  {
+    "id": "train-01",
+    "set": "train",
+    "file": "Апноэ обструктивное.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:40+03:00",
+    "ended_at": "2026-12-20T21:05:41+03:00",
+    "counts": {
+      "Слабые колебания ЭИТ": 298,
+      "Пауза вентиляции по ЭИТ": 1,
+      "Эупноэ": 1
+    },
+    "codes": {
+      "undetermined": 298,
+      "apnea": 1,
+      "eupnea": 1
+    },
+    "reasons": {
+      "neonatal_eit_weak_cycles": 298,
+      "neonatal_eit_pause": 1,
+      "neonatal_rate": 1
+    },
+    "stats": {
+      "class_rr": {
+        "n": 1,
+        "median": 54.545,
+        "q1": 54.545,
+        "q3": 54.545
+      },
+      "eeli_au": {
+        "n": 294,
+        "median": 1.4436569529409402,
+        "q1": 1.0265784422338926,
+        "q3": 1.8331891516699141
+      },
+      "eili_au": {
+        "n": 294,
+        "median": 3.6063301679942774,
+        "q1": 2.6447912145135812,
+        "q3": 4.429844102883938
+      },
+      "tvi_au": {
+        "n": 294,
+        "median": 2.0859039253082226,
+        "q1": 1.5311769438373368,
+        "q3": 2.6912697644467656
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 1.6669732693322934,
+        "q1": 1.190932839933461,
+        "q3": 2.0317492359546385
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 294,
+        "median": 104.29519626541088,
+        "q1": 76.30094391589944,
+        "q3": 135.26466039223308
+      },
+      "respiratory_rate_bpm": {
+        "n": 294,
+        "median": 49.99999999999988,
+        "q1": 49.99999999999988,
+        "q3": 50.00000000000018
+      },
+      "phase": {
+        "n": 294,
+        "median": 0.0,
+        "q1": 0.0,
+        "q3": 0.5239057748736119
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 18.0,
+        "q1": 15.0,
+        "q3": 25.25
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Апноэ обструктивное.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:40+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Слабые колебания ЭИТ",
+      "class_code": "undetermined",
+      "class_reason": "neonatal_eit_weak_cycles",
+      "class_confidence": 0.0,
+      "class_event_start_s": 98.6,
+      "class_event_end_s": 117.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 21, \"period_relative_iqr\": 0.29166666666666674, \"eit_pause_count\": 0, \"weak_eit_cycles\": 7, \"leading_flat_eit_s\": 0.0, \"reduced_eit_signal_s\": 19.3, \"gasping_stable_rhythm\": 0, \"gasping_bursts\": 3, \"gasping_inactive_fraction\": 0.6183333333333334, \"gasping_longest_gap_s\": 18.6, \"gasping_crest_factor\": 2.6482403292458296, \"gasping_median_burst_s\": 7.9, \"event_reaches_window_end\": 0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.5928107503830082,
+      "eili_au": 3.5973868736393495,
+      "tvi_au": 2.0045761232563413,
+      "minute_ventilation_au_per_min": 100.22880616281682,
+      "respiratory_rate_bpm": 49.99999999999988,
+      "phase": 0.5989883236027972,
+      "complete_cycle_count": 15,
+      "mli_au": 1.6254308197418095,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-01-тип.png",
+    "aero_image": "Графики/train-01-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "train-02",
+    "set": "train",
+    "file": "Апноэ рефлекторное.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:41+03:00",
+    "ended_at": "2026-12-20T21:05:43+03:00",
+    "counts": {
+      "Эупноэ": 293,
+      "Слабые колебания ЭИТ": 7
+    },
+    "codes": {
+      "eupnea": 293,
+      "undetermined": 7
+    },
+    "reasons": {
+      "neonatal_rate": 293,
+      "neonatal_eit_weak_cycles": 7
+    },
+    "stats": {
+      "class_rr": {
+        "n": 293,
+        "median": 50.0,
+        "q1": 50.0,
+        "q3": 50.0
+      },
+      "eeli_au": {
+        "n": 284,
+        "median": 1.270640543955263,
+        "q1": 0.8722484111322502,
+        "q3": 1.8018053188350676
+      },
+      "eili_au": {
+        "n": 284,
+        "median": 3.4201913525058893,
+        "q1": 2.588448792474977,
+        "q3": 4.4958353118616365
+      },
+      "tvi_au": {
+        "n": 284,
+        "median": 2.0896138169939604,
+        "q1": 1.5875102101855834,
+        "q3": 2.7078531104636827
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 2.524106415973142,
+        "q1": 1.870153630216323,
+        "q3": 3.313971965809711
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 284,
+        "median": 100.19378344766457,
+        "q1": 74.07810219768447,
+        "q3": 127.56362364542639
+      },
+      "respiratory_rate_bpm": {
+        "n": 284,
+        "median": 49.99999999999988,
+        "q1": 46.15384615384625,
+        "q3": 49.99999999999988
+      },
+      "phase": {
+        "n": 284,
+        "median": 0.5398756176212698,
+        "q1": 0.1624236999723718,
+        "q3": 0.8393347180103846
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 41.0,
+        "q1": 39.0,
+        "q3": 43.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Апноэ рефлекторное.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:42+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Эупноэ",
+      "class_code": "eupnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 50.0,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 42, \"period_relative_iqr\": 0.1250000000000001, \"brief_eit_pauses\": 1, \"longest_brief_eit_pause_s\": 0.8, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 50.0, \"retraction_resolved_cycles\": 42, \"retraction_matching_cycles\": 2, \"retraction_match_fraction\": 0.048, \"median_half_height_width_fraction\": 0.493, \"phase_ratio_cycles\": 41, \"expiration_inspiration_ratio\": 1.13, \"dyspnea_matching_cycles\": 0, \"dyspnea_match_fraction\": 0.0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 0.9049522134027028,
+      "eili_au": 3.3921051826422324,
+      "tvi_au": 2.4871529692395296,
+      "minute_ventilation_au_per_min": 114.79167550336253,
+      "respiratory_rate_bpm": 46.153846153846004,
+      "phase": 0.8032462181407984,
+      "complete_cycle_count": 41,
+      "mli_au": 2.2841728362642555,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-02-тип.png",
+    "aero_image": "Графики/train-02-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "train-03",
+    "set": "train",
+    "file": "Апноэ смешанное.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:43+03:00",
+    "ended_at": "2026-12-20T21:05:45+03:00",
+    "counts": {
+      "Слабые колебания ЭИТ": 259,
+      "Пауза и слабые колебания ЭИТ": 24,
+      "Пауза вентиляции по ЭИТ": 13,
+      "Периодическое дыхание": 2,
+      "Эупноэ": 2
+    },
+    "codes": {
+      "undetermined": 291,
+      "apnea": 5,
+      "periodic": 2,
+      "eupnea": 2
+    },
+    "reasons": {
+      "neonatal_eit_weak_cycles": 259,
+      "neonatal_eit_pause_then_weak_cycles": 24,
+      "neonatal_eit_pause": 13,
+      "neonatal_repeated_pauses": 2,
+      "neonatal_rate": 2
+    },
+    "stats": {
+      "class_rr": {
+        "n": 2,
+        "median": 49.0,
+        "q1": 48.5,
+        "q3": 49.5
+      },
+      "eeli_au": {
+        "n": 300,
+        "median": 1.342785535723658,
+        "q1": 0.9708971800342946,
+        "q3": 1.71483412332232
+      },
+      "eili_au": {
+        "n": 300,
+        "median": 3.4876887117533446,
+        "q1": 2.6305880267364556,
+        "q3": 4.41337083614839
+      },
+      "tvi_au": {
+        "n": 300,
+        "median": 2.1207301698093506,
+        "q1": 1.5661735030111457,
+        "q3": 2.6866976006260677
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 1.4828621790643695,
+        "q1": 1.1209865983595875,
+        "q3": 1.8585437636703623
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 300,
+        "median": 106.47062909531193,
+        "q1": 77.78193135467258,
+        "q3": 134.60166102014466
+      },
+      "respiratory_rate_bpm": {
+        "n": 300,
+        "median": 49.99999999999988,
+        "q1": 49.99999999999988,
+        "q3": 50.00000000000018
+      },
+      "phase": {
+        "n": 300,
+        "median": 0.0,
+        "q1": 0.0,
+        "q3": 0.3180883384817509
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 16.0,
+        "q1": 12.75,
+        "q3": 23.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Апноэ смешанное.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:44+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Слабые колебания ЭИТ",
+      "class_code": "undetermined",
+      "class_reason": "neonatal_eit_weak_cycles",
+      "class_confidence": 0.0,
+      "class_event_start_s": 104.0,
+      "class_event_end_s": 119.2,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 23, \"period_relative_iqr\": 0.25000000000000006, \"eit_pause_count\": 2, \"longest_pause_s\": 10.5, \"weak_eit_cycles\": 8, \"leading_flat_eit_s\": 0.1, \"reduced_eit_signal_s\": 15.2, \"gasping_stable_rhythm\": 0, \"gasping_bursts\": 3, \"gasping_inactive_fraction\": 0.625, \"gasping_longest_gap_s\": 22.4, \"gasping_crest_factor\": 2.764461712767786, \"gasping_median_burst_s\": 9.0, \"event_reaches_window_end\": 0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.0149713941146274,
+      "eili_au": 2.313699773987279,
+      "tvi_au": 1.2987283798726514,
+      "minute_ventilation_au_per_min": 62.33896223388727,
+      "respiratory_rate_bpm": 48.0,
+      "phase": 0.6745321676242129,
+      "complete_cycle_count": 15,
+      "mli_au": 1.0674011396162446,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-03-тип.png",
+    "aero_image": "Графики/train-03-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "train-04",
+    "set": "train",
+    "file": "Апноэ центральное.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:45+03:00",
+    "ended_at": "2026-12-20T21:05:47+03:00",
+    "counts": {
+      "Пауза вентиляции по ЭИТ": 231,
+      "Слабые колебания ЭИТ": 47,
+      "Периодическое дыхание": 21,
+      "Пауза и слабые колебания ЭИТ": 1
+    },
+    "codes": {
+      "apnea": 184,
+      "undetermined": 95,
+      "periodic": 21
+    },
+    "reasons": {
+      "neonatal_eit_pause": 231,
+      "neonatal_eit_weak_cycles": 47,
+      "neonatal_repeated_pauses": 21,
+      "neonatal_eit_pause_then_weak_cycles": 1
+    },
+    "stats": {
+      "class_rr": {
+        "n": 0,
+        "median": null,
+        "q1": null,
+        "q3": null
+      },
+      "eeli_au": {
+        "n": 300,
+        "median": 0.9930068479697922,
+        "q1": 0.7241737745737339,
+        "q3": 1.264284959537478
+      },
+      "eili_au": {
+        "n": 300,
+        "median": 3.146017712230173,
+        "q1": 2.4084041145923694,
+        "q3": 3.930950350386422
+      },
+      "tvi_au": {
+        "n": 300,
+        "median": 2.1417308777144117,
+        "q1": 1.6429754157156764,
+        "q3": 2.630353545072387
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 0.8440825854058573,
+        "q1": 0.6566388263359355,
+        "q3": 1.1248097804686366
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 300,
+        "median": 107.08882548240484,
+        "q1": 81.05105735168843,
+        "q3": 132.48598539225347
+      },
+      "respiratory_rate_bpm": {
+        "n": 300,
+        "median": 49.99999999999988,
+        "q1": 49.99999999999988,
+        "q3": 50.00000000000018
+      },
+      "phase": {
+        "n": 300,
+        "median": 0.0,
+        "q1": 0.0,
+        "q3": 0.07611101216593519
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 11.5,
+        "q1": 9.0,
+        "q3": 14.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Апноэ центральное.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:45+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Пауза вентиляции по ЭИТ",
+      "class_code": "apnea",
+      "class_reason": "neonatal_eit_pause",
+      "class_confidence": 0.6,
+      "class_event_start_s": 98.8,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 11, \"period_relative_iqr\": 0.041666666666666706, \"eit_pause_count\": 2, \"longest_pause_s\": 21.1, \"event_reaches_window_end\": 1}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 0.7534570494946138,
+      "eili_au": 2.2635039499941514,
+      "tvi_au": 1.5100469004995376,
+      "minute_ventilation_au_per_min": 75.50234502497669,
+      "respiratory_rate_bpm": 49.99999999999988,
+      "phase": 0.0,
+      "complete_cycle_count": 11,
+      "mli_au": 0.6804055372579265,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-04-тип.png",
+    "aero_image": "Графики/train-04-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "train-05",
+    "set": "train",
+    "file": "Брадипноэ.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:47+03:00",
+    "ended_at": "2026-12-20T21:05:48+03:00",
+    "counts": {
+      "Брадипноэ": 269,
+      "Не определено": 20,
+      "Возможный гаспинг": 10,
+      "Слабые колебания ЭИТ": 1
+    },
+    "codes": {
+      "bradypnea": 269,
+      "undetermined": 21,
+      "gasping": 10
+    },
+    "reasons": {
+      "neonatal_rate": 269,
+      "neonatal_no_confirmed_cycles": 20,
+      "neonatal_gasping_candidate": 10,
+      "neonatal_eit_weak_cycles": 1
+    },
+    "stats": {
+      "class_rr": {
+        "n": 269,
+        "median": 16.107,
+        "q1": 12.973,
+        "q3": 20.69
+      },
+      "eeli_au": {
+        "n": 298,
+        "median": 0.8412164369550965,
+        "q1": 0.554014339384886,
+        "q3": 1.283703529787461
+      },
+      "eili_au": {
+        "n": 298,
+        "median": 4.118627743992276,
+        "q1": 2.955155968039973,
+        "q3": 5.090075136772134
+      },
+      "tvi_au": {
+        "n": 298,
+        "median": 3.0691281734707943,
+        "q1": 2.2441451520485183,
+        "q3": 3.8763789276326643
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 2.540295263402389,
+        "q1": 1.876888843247918,
+        "q3": 3.3447838701329085
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 281,
+        "median": 43.66978923377747,
+        "q1": 30.603263622783555,
+        "q3": 59.7866225992766
+      },
+      "respiratory_rate_bpm": {
+        "n": 281,
+        "median": 14.814814814814826,
+        "q1": 11.650485436893208,
+        "q3": 19.35483870967741
+      },
+      "phase": {
+        "n": 298,
+        "median": 0.3629941063217137,
+        "q1": 0.09055545385837588,
+        "q3": 0.7492024114702769
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 12.0,
+        "q1": 10.0,
+        "q3": 17.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Брадипноэ.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:47+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Брадипноэ",
+      "class_code": "bradypnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 26.667,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 26, \"period_relative_iqr\": 0.08333333333333333, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 26.667, \"phase_ratio_cycles\": 26, \"expiration_inspiration_ratio\": 1.563, \"dyspnea_matching_cycles\": 2, \"dyspnea_match_fraction\": 0.077}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 0.335242102486211,
+      "eili_au": 1.6590114232026965,
+      "tvi_au": 1.3237693207164853,
+      "minute_ventilation_au_per_min": 36.1027996559041,
+      "respiratory_rate_bpm": 27.272727272727238,
+      "phase": 0.7344185171528147,
+      "complete_cycle_count": 25,
+      "mli_au": 1.10931043834851,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-05-тип.png",
+    "aero_image": "Графики/train-05-аэрация.png",
+    "same_label_count": 269
+  },
+  {
+    "id": "train-06",
+    "set": "train",
+    "file": "Гаспинг.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:48+03:00",
+    "ended_at": "2026-12-20T21:05:50+03:00",
+    "counts": {
+      "Возможный гаспинг": 260,
+      "Слабые колебания ЭИТ": 26,
+      "Не определено": 7,
+      "Периодическое дыхание": 4,
+      "Пауза вентиляции по ЭИТ": 3
+    },
+    "codes": {
+      "gasping": 260,
+      "undetermined": 36,
+      "periodic": 4
+    },
+    "reasons": {
+      "neonatal_gasping_candidate": 260,
+      "neonatal_eit_weak_cycles": 26,
+      "neonatal_no_confirmed_cycles": 7,
+      "neonatal_repeated_pauses": 4,
+      "neonatal_eit_pause": 3
+    },
+    "stats": {
+      "class_rr": {
+        "n": 0,
+        "median": null,
+        "q1": null,
+        "q3": null
+      },
+      "eeli_au": {
+        "n": 289,
+        "median": 0.8186277491505827,
+        "q1": 0.48428331453251866,
+        "q3": 1.3179304075590748
+      },
+      "eili_au": {
+        "n": 289,
+        "median": 2.995557211752475,
+        "q1": 2.282309844208097,
+        "q3": 4.141197221792913
+      },
+      "tvi_au": {
+        "n": 289,
+        "median": 2.2181325689884415,
+        "q1": 1.5912474962187617,
+        "q3": 2.9740444113020965
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 1.3075838761520804,
+        "q1": 0.9111082029908937,
+        "q3": 1.8086331261095623
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 282,
+        "median": 19.405221333515797,
+        "q1": 12.929686891181216,
+        "q3": 27.802761161466087
+      },
+      "respiratory_rate_bpm": {
+        "n": 282,
+        "median": 8.480671261612226,
+        "q1": 7.0278637770897845,
+        "q3": 11.188992731048804
+      },
+      "phase": {
+        "n": 289,
+        "median": 0.10451543644937454,
+        "q1": 0.02035312410284013,
+        "q3": 0.31291426907437125
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 8.0,
+        "q1": 6.0,
+        "q3": 10.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Гаспинг.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:49+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Возможный гаспинг",
+      "class_code": "gasping",
+      "class_reason": "neonatal_gasping_candidate",
+      "class_confidence": 0.55,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 11, \"period_relative_iqr\": 0.24489795918367357, \"eit_pause_count\": 0, \"weak_eit_cycles\": 2, \"leading_flat_eit_s\": 0.0, \"reduced_eit_signal_s\": 3.9, \"gasping_stable_rhythm\": 0, \"gasping_bursts\": 9, \"gasping_inactive_fraction\": 0.6933333333333334, \"gasping_longest_gap_s\": 6.7, \"gasping_crest_factor\": 3.427682594425941, \"gasping_median_burst_s\": 1.9}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 0.6203907196943874,
+      "eili_au": 3.1090104671087375,
+      "tvi_au": 2.48861974741435,
+      "minute_ventilation_au_per_min": 24.88619747414347,
+      "respiratory_rate_bpm": 9.999999999999988,
+      "phase": 0.1963723754993352,
+      "complete_cycle_count": 8,
+      "mli_au": 0.9114341552503824,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-06-тип.png",
+    "aero_image": "Графики/train-06-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "train-07",
+    "set": "train",
+    "file": "Диспноэ.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:50+03:00",
+    "ended_at": "2026-12-20T21:05:52+03:00",
+    "counts": {
+      "Тахипноэ": 163,
+      "Эупноэ": 137
+    },
+    "codes": {
+      "tachypnea": 163,
+      "eupnea": 137
+    },
+    "reasons": {
+      "neonatal_rate": 300
+    },
+    "stats": {
+      "class_rr": {
+        "n": 300,
+        "median": 63.158,
+        "q1": 57.143,
+        "q3": 73.29525000000001
+      },
+      "eeli_au": {
+        "n": 261,
+        "median": 1.2840115251695654,
+        "q1": 0.9422179540324578,
+        "q3": 1.900311422375762
+      },
+      "eili_au": {
+        "n": 261,
+        "median": 2.971600550484952,
+        "q1": 2.157364860281814,
+        "q3": 3.7504910152605895
+      },
+      "tvi_au": {
+        "n": 261,
+        "median": 1.4331924905525284,
+        "q1": 0.9416965416240523,
+        "q3": 1.9184769078551351
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 2.1886269297266123,
+        "q1": 1.5526709821659432,
+        "q3": 2.7716550795514365
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 261,
+        "median": 58.40745888255832,
+        "q1": 36.180801199153926,
+        "q3": 88.51211687234427
+      },
+      "respiratory_rate_bpm": {
+        "n": 261,
+        "median": 40.0,
+        "q1": 32.43243243243241,
+        "q3": 54.545454545454476
+      },
+      "phase": {
+        "n": 261,
+        "median": 0.4976237137874157,
+        "q1": 0.1997513411564536,
+        "q3": 0.7465040993558404
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 37.0,
+        "q1": 29.0,
+        "q3": 49.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Диспноэ.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:51+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Тахипноэ",
+      "class_code": "tachypnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 66.667,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 64, \"period_relative_iqr\": 0.11111111111111108, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 66.667, \"retraction_resolved_cycles\": 48, \"retraction_matching_cycles\": 0, \"retraction_match_fraction\": 0.0, \"median_half_height_width_fraction\": 0.476, \"phase_ratio_cycles\": 14, \"expiration_inspiration_ratio\": 0.999, \"dyspnea_matching_cycles\": 0, \"dyspnea_match_fraction\": 0.0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.350729715774105,
+      "eili_au": 4.537619323186027,
+      "tvi_au": 3.1868896074119215,
+      "minute_ventilation_au_per_min": 191.2133764447153,
+      "respiratory_rate_bpm": 60.0,
+      "phase": 0.2959867777855445,
+      "complete_cycle_count": 37,
+      "mli_au": 2.530148391600379,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-07-тип.png",
+    "aero_image": "Графики/train-07-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "train-08",
+    "set": "train",
+    "file": "Дыхание с ретракцией.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:52+03:00",
+    "ended_at": "2026-12-20T21:05:55+03:00",
+    "counts": {
+      "Эупноэ": 161,
+      "Тахипноэ": 139
+    },
+    "codes": {
+      "eupnea": 161,
+      "tachypnea": 139
+    },
+    "reasons": {
+      "neonatal_rate": 300
+    },
+    "stats": {
+      "class_rr": {
+        "n": 300,
+        "median": 60.0,
+        "q1": 52.174,
+        "q3": 70.588
+      },
+      "eeli_au": {
+        "n": 253,
+        "median": 0.9278107928461092,
+        "q1": 0.6326626360331374,
+        "q3": 1.4271726953496455
+      },
+      "eili_au": {
+        "n": 253,
+        "median": 2.402381220353936,
+        "q1": 1.755928930419941,
+        "q3": 3.3141487559722465
+      },
+      "tvi_au": {
+        "n": 253,
+        "median": 1.3884202500631093,
+        "q1": 1.033023065802119,
+        "q3": 1.867729393081087
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 1.678745685386566,
+        "q1": 1.232546585677898,
+        "q3": 2.272893985072371
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 253,
+        "median": 56.44848861540257,
+        "q1": 37.36094316351194,
+        "q3": 87.09349795916057
+      },
+      "respiratory_rate_bpm": {
+        "n": 253,
+        "median": 46.153846153846004,
+        "q1": 31.578947368421076,
+        "q3": 52.17391304347832
+      },
+      "phase": {
+        "n": 253,
+        "median": 0.5251506727921186,
+        "q1": 0.19216752328050668,
+        "q3": 0.8435741938149931
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 44.0,
+        "q1": 30.0,
+        "q3": 49.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Дыхание с ретракцией.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:53+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Тахипноэ",
+      "class_code": "tachypnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 63.158,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 60, \"period_relative_iqr\": 0.052631578947368474, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 63.158, \"retraction_resolved_cycles\": 55, \"retraction_matching_cycles\": 0, \"retraction_match_fraction\": 0.0, \"median_half_height_width_fraction\": 0.502, \"phase_ratio_cycles\": 15, \"expiration_inspiration_ratio\": 1.018, \"dyspnea_matching_cycles\": 0, \"dyspnea_match_fraction\": 0.0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.3718952626458758,
+      "eili_au": 2.8235926428603606,
+      "tvi_au": 1.4516973802144848,
+      "minute_ventilation_au_per_min": 45.84307516466797,
+      "respiratory_rate_bpm": 31.578947368421076,
+      "phase": 0.27292997880219094,
+      "complete_cycle_count": 37,
+      "mli_au": 2.1899534617412084,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-08-тип.png",
+    "aero_image": "Графики/train-08-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "train-09",
+    "set": "train",
+    "file": "Периодическое.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:55+03:00",
+    "ended_at": "2026-12-20T21:05:56+03:00",
+    "counts": {
+      "Периодическое дыхание": 257,
+      "Слабые колебания ЭИТ": 34,
+      "Пауза вентиляции по ЭИТ": 9
+    },
+    "codes": {
+      "periodic": 257,
+      "undetermined": 43
+    },
+    "reasons": {
+      "neonatal_repeated_pauses": 257,
+      "neonatal_eit_weak_cycles": 34,
+      "neonatal_eit_pause": 9
+    },
+    "stats": {
+      "class_rr": {
+        "n": 0,
+        "median": null,
+        "q1": null,
+        "q3": null
+      },
+      "eeli_au": {
+        "n": 297,
+        "median": 0.7846257398223543,
+        "q1": 0.5712928638985432,
+        "q3": 1.0318527556218517
+      },
+      "eili_au": {
+        "n": 297,
+        "median": 2.597210689585586,
+        "q1": 1.9726573822021087,
+        "q3": 3.3747134273683663
+      },
+      "tvi_au": {
+        "n": 297,
+        "median": 1.7578376724036007,
+        "q1": 1.3264848770529056,
+        "q3": 2.326888965555509
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 1.235005726597537,
+        "q1": 0.9445745458833925,
+        "q3": 1.5259830416815345
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 297,
+        "median": 99.37106960068968,
+        "q1": 72.14745418625081,
+        "q3": 132.86994419759998
+      },
+      "respiratory_rate_bpm": {
+        "n": 297,
+        "median": 57.14285714285691,
+        "q1": 54.545454545454476,
+        "q3": 57.142857142857295
+      },
+      "phase": {
+        "n": 297,
+        "median": 0.14039136678324549,
+        "q1": 0.0,
+        "q3": 0.5932331316745306
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 33.0,
+        "q1": 31.0,
+        "q3": 35.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Периодическое.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:55+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Периодическое дыхание",
+      "class_code": "periodic",
+      "class_reason": "neonatal_repeated_pauses",
+      "class_confidence": 0.65,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 34, \"period_relative_iqr\": 0.09523809523809532, \"eit_pause_count\": 2, \"longest_pause_s\": 8.6}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 0.44568310707190906,
+      "eili_au": 5.197296178491888,
+      "tvi_au": 4.751613071419978,
+      "minute_ventilation_au_per_min": 285.0967842851987,
+      "respiratory_rate_bpm": 60.0,
+      "phase": 0.8421003614735716,
+      "complete_cycle_count": 33,
+      "mli_au": 1.9948530619639413,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-09-тип.png",
+    "aero_image": "Графики/train-09-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "train-10",
+    "set": "train",
+    "file": "Тахипноэ.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:56+03:00",
+    "ended_at": "2026-12-20T21:05:59+03:00",
+    "counts": {
+      "Тахипноэ": 292,
+      "Не определено": 4,
+      "Возможный гаспинг": 2,
+      "Эупноэ": 2
+    },
+    "codes": {
+      "tachypnea": 292,
+      "undetermined": 4,
+      "gasping": 2,
+      "eupnea": 2
+    },
+    "reasons": {
+      "neonatal_rate": 294,
+      "neonatal_no_confirmed_cycles": 4,
+      "neonatal_gasping_candidate": 2
+    },
+    "stats": {
+      "class_rr": {
+        "n": 294,
+        "median": 75.0,
+        "q1": 66.667,
+        "q3": 85.714
+      },
+      "eeli_au": {
+        "n": 291,
+        "median": 1.3996120728109873,
+        "q1": 0.983156210501053,
+        "q3": 1.8183409942684117
+      },
+      "eili_au": {
+        "n": 291,
+        "median": 2.8819511788590106,
+        "q1": 2.1293145543378955,
+        "q3": 3.9995828704164977
+      },
+      "tvi_au": {
+        "n": 291,
+        "median": 1.302564880971356,
+        "q1": 0.8481409509077896,
+        "q3": 2.0436412440433593
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 1.9416667795720257,
+        "q1": 1.4563893410323503,
+        "q3": 2.5113391965254133
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 257,
+        "median": 33.33635595303859,
+        "q1": 21.31979170638094,
+        "q3": 57.560528468134244
+      },
+      "respiratory_rate_bpm": {
+        "n": 257,
+        "median": 30.769230769230724,
+        "q1": 23.076923076923066,
+        "q3": 37.499999999999964
+      },
+      "phase": {
+        "n": 291,
+        "median": 0.36207598043966793,
+        "q1": 0.05634618886854567,
+        "q3": 0.59846679363622
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 25.0,
+        "q1": 14.75,
+        "q3": 30.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Тахипноэ.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:57+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Тахипноэ",
+      "class_code": "tachypnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 92.308,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 90, \"period_relative_iqr\": 0.07692307692307682, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 92.308}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 2.0697340341054766,
+      "eili_au": 2.8396799123418077,
+      "tvi_au": 0.7699458782363311,
+      "minute_ventilation_au_per_min": 29.804356576890292,
+      "respiratory_rate_bpm": 38.70967741935491,
+      "phase": 0.0025330083480808786,
+      "complete_cycle_count": 30,
+      "mli_au": 2.2755851954871558,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-10-тип.png",
+    "aero_image": "Графики/train-10-аэрация.png",
+    "same_label_count": 292
+  },
+  {
+    "id": "train-11",
+    "set": "train",
+    "file": "Эупноэ.xlsx",
+    "count": 300,
+    "started_at": "2026-12-20T21:05:59+03:00",
+    "ended_at": "2026-12-20T21:06:01+03:00",
+    "counts": {
+      "Эупноэ": 296,
+      "Тахипноэ": 4
+    },
+    "codes": {
+      "eupnea": 296,
+      "tachypnea": 4
+    },
+    "reasons": {
+      "neonatal_rate": 300
+    },
+    "stats": {
+      "class_rr": {
+        "n": 300,
+        "median": 42.857,
+        "q1": 36.364,
+        "q3": 50.0
+      },
+      "eeli_au": {
+        "n": 279,
+        "median": 1.1167080002507646,
+        "q1": 0.8031564658056216,
+        "q3": 1.6188783390116972
+      },
+      "eili_au": {
+        "n": 279,
+        "median": 3.695508878853919,
+        "q1": 2.747848404401596,
+        "q3": 4.620048157554871
+      },
+      "tvi_au": {
+        "n": 279,
+        "median": 2.4241451037958237,
+        "q1": 1.8692409668696204,
+        "q3": 3.068102423333903
+      },
+      "mli_au": {
+        "n": 300,
+        "median": 2.4341830587305306,
+        "q1": 1.8028967093175827,
+        "q3": 3.0954821990688997
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 269,
+        "median": 91.39975774747144,
+        "q1": 63.67837818116318,
+        "q3": 121.92234821867535
+      },
+      "respiratory_rate_bpm": {
+        "n": 269,
+        "median": 38.70967741935491,
+        "q1": 33.333333333333385,
+        "q3": 46.153846153846004
+      },
+      "phase": {
+        "n": 279,
+        "median": 0.36368112856524676,
+        "q1": 0.10559183481283864,
+        "q3": 0.7367675388401426
+      },
+      "complete_cycle_count": {
+        "n": 300,
+        "median": 35.0,
+        "q1": 27.75,
+        "q3": 42.0
+      }
+    },
+    "first": {
+      "set": "train",
+      "file": "Эупноэ.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:05:59+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Эупноэ",
+      "class_code": "eupnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 50.0,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 49, \"period_relative_iqr\": 0.08333333333333341, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 50.0, \"retraction_resolved_cycles\": 49, \"retraction_matching_cycles\": 0, \"retraction_match_fraction\": 0.0, \"median_half_height_width_fraction\": 0.495, \"phase_ratio_cycles\": 48, \"expiration_inspiration_ratio\": 1.094, \"dyspnea_matching_cycles\": 0, \"dyspnea_match_fraction\": 0.0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 0.42589280105947486,
+      "eili_au": 1.4304607398178633,
+      "tvi_au": 1.0045679387583883,
+      "minute_ventilation_au_per_min": 48.219261060402644,
+      "respiratory_rate_bpm": 48.0,
+      "phase": 0.35615479584688314,
+      "complete_cycle_count": 50,
+      "mli_au": 1.2009579199421927,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/train-11-тип.png",
+    "aero_image": "Графики/train-11-аэрация.png",
+    "same_label_count": 296
+  },
+  {
+    "id": "test-01",
+    "set": "test",
+    "file": "Апноэ обструктивное.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:01+03:00",
+    "ended_at": "2026-12-20T21:06:02+03:00",
+    "counts": {
+      "Слабые колебания ЭИТ": 198,
+      "Возможный гаспинг": 1,
+      "Эупноэ": 1
+    },
+    "codes": {
+      "undetermined": 198,
+      "gasping": 1,
+      "eupnea": 1
+    },
+    "reasons": {
+      "neonatal_eit_weak_cycles": 198,
+      "neonatal_gasping_candidate": 1,
+      "neonatal_rate": 1
+    },
+    "stats": {
+      "class_rr": {
+        "n": 1,
+        "median": 50.0,
+        "q1": 50.0,
+        "q3": 50.0
+      },
+      "eeli_au": {
+        "n": 199,
+        "median": 1.434414609798235,
+        "q1": 1.0998821156868797,
+        "q3": 1.8134741397006717
+      },
+      "eili_au": {
+        "n": 199,
+        "median": 3.6625033882109617,
+        "q1": 2.798841933229043,
+        "q3": 4.401728320156572
+      },
+      "tvi_au": {
+        "n": 199,
+        "median": 2.135521178719955,
+        "q1": 1.549545391928304,
+        "q3": 2.5466787208380235
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 1.6689154342592318,
+        "q1": 1.1912651260108675,
+        "q3": 2.0437797259388724
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 199,
+        "median": 104.37226293330595,
+        "q1": 77.47726959641501,
+        "q3": 127.15601848356192
+      },
+      "respiratory_rate_bpm": {
+        "n": 199,
+        "median": 49.99999999999988,
+        "q1": 49.99999999999988,
+        "q3": 50.00000000000018
+      },
+      "phase": {
+        "n": 199,
+        "median": 0.0,
+        "q1": 0.0,
+        "q3": 0.15820931197253316
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 18.0,
+        "q1": 15.0,
+        "q3": 26.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Апноэ обструктивное.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:01+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Слабые колебания ЭИТ",
+      "class_code": "undetermined",
+      "class_reason": "neonatal_eit_weak_cycles",
+      "class_confidence": 0.0,
+      "class_event_start_s": 108.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 31, \"period_relative_iqr\": 0.16666666666666663, \"eit_pause_count\": 0, \"weak_eit_cycles\": 6, \"leading_flat_eit_s\": 0.0, \"reduced_eit_signal_s\": 11.9, \"gasping_stable_rhythm\": 1, \"event_reaches_window_end\": 1}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.3808559111152288,
+      "eili_au": 3.3363862467841803,
+      "tvi_au": 1.9555303356689515,
+      "minute_ventilation_au_per_min": 97.77651678344733,
+      "respiratory_rate_bpm": 49.99999999999988,
+      "phase": 0.0,
+      "complete_cycle_count": 21,
+      "mli_au": 1.688485216001826,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-01-тип.png",
+    "aero_image": "Графики/test-01-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "test-02",
+    "set": "test",
+    "file": "Апноэ рефлекторное.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:02+03:00",
+    "ended_at": "2026-12-20T21:06:03+03:00",
+    "counts": {
+      "Эупноэ": 194,
+      "Слабые колебания ЭИТ": 6
+    },
+    "codes": {
+      "eupnea": 194,
+      "undetermined": 6
+    },
+    "reasons": {
+      "neonatal_rate": 194,
+      "neonatal_eit_weak_cycles": 6
+    },
+    "stats": {
+      "class_rr": {
+        "n": 194,
+        "median": 50.0,
+        "q1": 50.0,
+        "q3": 50.0
+      },
+      "eeli_au": {
+        "n": 192,
+        "median": 1.274733108629107,
+        "q1": 0.8815442465054011,
+        "q3": 1.722615514682108
+      },
+      "eili_au": {
+        "n": 192,
+        "median": 3.485337719399475,
+        "q1": 2.674724382970089,
+        "q3": 4.395877597865092
+      },
+      "tvi_au": {
+        "n": 192,
+        "median": 2.1056092802451305,
+        "q1": 1.572978503293799,
+        "q3": 2.667097686125423
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 2.536543876651789,
+        "q1": 1.936542412162733,
+        "q3": 3.214280144429355
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 192,
+        "median": 101.76282841391999,
+        "q1": 73.99112254047617,
+        "q3": 125.01040985065433
+      },
+      "respiratory_rate_bpm": {
+        "n": 192,
+        "median": 49.99999999999988,
+        "q1": 47.99999999999973,
+        "q3": 49.99999999999988
+      },
+      "phase": {
+        "n": 192,
+        "median": 0.5122599122804803,
+        "q1": 0.16094007694148998,
+        "q3": 0.8088417423093831
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 41.0,
+        "q1": 39.0,
+        "q3": 43.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Апноэ рефлекторное.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:02+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Эупноэ",
+      "class_code": "eupnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 50.0,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 40, \"period_relative_iqr\": 0.13541666666666674, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 50.0, \"retraction_resolved_cycles\": 40, \"retraction_matching_cycles\": 0, \"retraction_match_fraction\": 0.0, \"median_half_height_width_fraction\": 0.5, \"phase_ratio_cycles\": 32, \"expiration_inspiration_ratio\": 1.086, \"dyspnea_matching_cycles\": 1, \"dyspnea_match_fraction\": 0.025}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.3158747965796465,
+      "eili_au": 3.1210632279600454,
+      "tvi_au": 1.805188431380399,
+      "minute_ventilation_au_per_min": 94.1837442459334,
+      "respiratory_rate_bpm": 52.173913043478,
+      "phase": 0.17508704315814733,
+      "complete_cycle_count": 41,
+      "mli_au": 2.2823219620448234,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-02-тип.png",
+    "aero_image": "Графики/test-02-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "test-03",
+    "set": "test",
+    "file": "Апноэ смешанное.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:03+03:00",
+    "ended_at": "2026-12-20T21:06:04+03:00",
+    "counts": {
+      "Слабые колебания ЭИТ": 163,
+      "Пауза и слабые колебания ЭИТ": 23,
+      "Пауза вентиляции по ЭИТ": 7,
+      "Эупноэ": 5,
+      "Периодическое дыхание": 2
+    },
+    "codes": {
+      "undetermined": 191,
+      "eupnea": 5,
+      "apnea": 2,
+      "periodic": 2
+    },
+    "reasons": {
+      "neonatal_eit_weak_cycles": 163,
+      "neonatal_eit_pause_then_weak_cycles": 23,
+      "neonatal_eit_pause": 7,
+      "neonatal_rate": 5,
+      "neonatal_repeated_pauses": 2
+    },
+    "stats": {
+      "class_rr": {
+        "n": 5,
+        "median": 50.0,
+        "q1": 50.0,
+        "q3": 50.0
+      },
+      "eeli_au": {
+        "n": 200,
+        "median": 1.3400555818839166,
+        "q1": 1.029415279443693,
+        "q3": 1.7185698666533618
+      },
+      "eili_au": {
+        "n": 200,
+        "median": 3.529701717330143,
+        "q1": 2.711207103558435,
+        "q3": 4.310260189447444
+      },
+      "tvi_au": {
+        "n": 200,
+        "median": 2.1044488447993404,
+        "q1": 1.6000795390254612,
+        "q3": 2.6524496588488398
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 1.5239421382141116,
+        "q1": 1.1416369612216926,
+        "q3": 1.8399454750060182
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 200,
+        "median": 105.07622009866222,
+        "q1": 79.730761290477,
+        "q3": 130.12289528938973
+      },
+      "respiratory_rate_bpm": {
+        "n": 200,
+        "median": 49.99999999999988,
+        "q1": 49.99999999999988,
+        "q3": 49.99999999999988
+      },
+      "phase": {
+        "n": 200,
+        "median": 0.0,
+        "q1": 0.0,
+        "q3": 0.25332576765330755
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 17.0,
+        "q1": 13.0,
+        "q3": 22.25
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Апноэ смешанное.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:04+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Слабые колебания ЭИТ",
+      "class_code": "undetermined",
+      "class_reason": "neonatal_eit_weak_cycles",
+      "class_confidence": 0.0,
+      "class_event_start_s": 86.2,
+      "class_event_end_s": 108.0,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 20, \"period_relative_iqr\": 0.12499999999999993, \"eit_pause_count\": 1, \"longest_pause_s\": 8.7, \"weak_eit_cycles\": 4, \"leading_flat_eit_s\": 0.0, \"reduced_eit_signal_s\": 21.8, \"gasping_stable_rhythm\": 1, \"event_reaches_window_end\": 0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 0.9168583698458406,
+      "eili_au": 2.057593560308987,
+      "tvi_au": 1.1407351904631464,
+      "minute_ventilation_au_per_min": 57.03675952315718,
+      "respiratory_rate_bpm": 49.99999999999988,
+      "phase": 0.20786206660296488,
+      "complete_cycle_count": 19,
+      "mli_au": 0.9447214491515535,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-03-тип.png",
+    "aero_image": "Графики/test-03-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "test-04",
+    "set": "test",
+    "file": "Апноэ центральное.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:04+03:00",
+    "ended_at": "2026-12-20T21:06:05+03:00",
+    "counts": {
+      "Пауза вентиляции по ЭИТ": 156,
+      "Слабые колебания ЭИТ": 32,
+      "Периодическое дыхание": 12
+    },
+    "codes": {
+      "apnea": 123,
+      "undetermined": 65,
+      "periodic": 12
+    },
+    "reasons": {
+      "neonatal_eit_pause": 156,
+      "neonatal_eit_weak_cycles": 32,
+      "neonatal_repeated_pauses": 12
+    },
+    "stats": {
+      "class_rr": {
+        "n": 0,
+        "median": null,
+        "q1": null,
+        "q3": null
+      },
+      "eeli_au": {
+        "n": 200,
+        "median": 0.9649219453559397,
+        "q1": 0.7430553246096423,
+        "q3": 1.2298410442358887
+      },
+      "eili_au": {
+        "n": 200,
+        "median": 3.1673912229233903,
+        "q1": 2.348329838377232,
+        "q3": 4.016463126944318
+      },
+      "tvi_au": {
+        "n": 200,
+        "median": 2.133467513312538,
+        "q1": 1.5505481742645602,
+        "q3": 2.794458241148314
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 0.8850963989794145,
+        "q1": 0.6679664122636132,
+        "q3": 1.132821814759945
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 200,
+        "median": 106.24647221709964,
+        "q1": 81.33828812367942,
+        "q3": 139.58033721172677
+      },
+      "respiratory_rate_bpm": {
+        "n": 200,
+        "median": 49.99999999999988,
+        "q1": 49.99999999999988,
+        "q3": 50.00000000000018
+      },
+      "phase": {
+        "n": 200,
+        "median": 0.0,
+        "q1": 0.0,
+        "q3": 0.06371668713713796
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 12.0,
+        "q1": 9.0,
+        "q3": 14.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Апноэ центральное.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:05+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Слабые колебания ЭИТ",
+      "class_code": "undetermined",
+      "class_reason": "neonatal_eit_weak_cycles",
+      "class_confidence": 0.0,
+      "class_event_start_s": 93.5,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 8, \"period_relative_iqr\": 0.5833333333333335, \"eit_pause_count\": 3, \"longest_pause_s\": 9.3, \"weak_eit_cycles\": 3, \"leading_flat_eit_s\": 0.0, \"reduced_eit_signal_s\": 26.4, \"gasping_stable_rhythm\": 0, \"gasping_bursts\": 1, \"gasping_inactive_fraction\": 0.8533333333333333, \"gasping_longest_gap_s\": 26.2, \"gasping_crest_factor\": 4.055572998262042, \"gasping_median_burst_s\": 8.8, \"event_reaches_window_end\": 1}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.0237604625362866,
+      "eili_au": 2.5882077660547567,
+      "tvi_au": 1.56444730351847,
+      "minute_ventilation_au_per_min": 81.6233375748768,
+      "respiratory_rate_bpm": 52.17391304347832,
+      "phase": 0.0,
+      "complete_cycle_count": 6,
+      "mli_au": 0.7346399240200323,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-04-тип.png",
+    "aero_image": "Графики/test-04-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "test-05",
+    "set": "test",
+    "file": "Брадипноэ.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:05+03:00",
+    "ended_at": "2026-12-20T21:06:07+03:00",
+    "counts": {
+      "Брадипноэ": 177,
+      "Не определено": 13,
+      "Возможный гаспинг": 10
+    },
+    "codes": {
+      "bradypnea": 177,
+      "undetermined": 13,
+      "gasping": 10
+    },
+    "reasons": {
+      "neonatal_rate": 177,
+      "neonatal_no_confirmed_cycles": 13,
+      "neonatal_gasping_candidate": 10
+    },
+    "stats": {
+      "class_rr": {
+        "n": 177,
+        "median": 16.216,
+        "q1": 13.187,
+        "q3": 20.69
+      },
+      "eeli_au": {
+        "n": 200,
+        "median": 0.8005709140745679,
+        "q1": 0.5712751341833129,
+        "q3": 1.191078129983374
+      },
+      "eili_au": {
+        "n": 200,
+        "median": 3.8595969295134047,
+        "q1": 2.997099844374735,
+        "q3": 5.100591125228118
+      },
+      "tvi_au": {
+        "n": 200,
+        "median": 3.0301873309711294,
+        "q1": 2.253030921420131,
+        "q3": 3.8531492483455243
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 2.4930155853939313,
+        "q1": 1.9198530719687106,
+        "q3": 3.26150256778599
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 196,
+        "median": 44.22920697322964,
+        "q1": 30.571003276055258,
+        "q3": 61.94260018651705
+      },
+      "respiratory_rate_bpm": {
+        "n": 196,
+        "median": 14.63414634146341,
+        "q1": 11.764705882352938,
+        "q3": 19.672131147541002
+      },
+      "phase": {
+        "n": 200,
+        "median": 0.42595258712821615,
+        "q1": 0.10362579185504359,
+        "q3": 0.7554030578310446
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 12.0,
+        "q1": 10.0,
+        "q3": 17.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Брадипноэ.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:06+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Не определено",
+      "class_code": "undetermined",
+      "class_reason": "neonatal_no_confirmed_cycles",
+      "class_confidence": 0.0,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 9, \"period_relative_iqr\": 0.7254901960784315, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 0, \"gasping_bursts\": 4, \"gasping_inactive_fraction\": 0.015000000000000013, \"gasping_longest_gap_s\": 0.5, \"gasping_crest_factor\": 1.9272130158818779, \"gasping_median_burst_s\": 13.45, \"respiratory_rate_bpm\": 23.529}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.20479147349537,
+      "eili_au": 3.377590117155614,
+      "tvi_au": 2.1727986436602444,
+      "minute_ventilation_au_per_min": 25.815429429626683,
+      "respiratory_rate_bpm": 11.881188118811888,
+      "phase": 0.10383728550061379,
+      "complete_cycle_count": 12,
+      "mli_au": 2.1445675237293407,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-05-тип.png",
+    "aero_image": "Графики/test-05-аэрация.png",
+    "same_label_count": 177
+  },
+  {
+    "id": "test-06",
+    "set": "test",
+    "file": "Гаспинг.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:07+03:00",
+    "ended_at": "2026-12-20T21:06:08+03:00",
+    "counts": {
+      "Возможный гаспинг": 176,
+      "Слабые колебания ЭИТ": 19,
+      "Не определено": 3,
+      "Пауза вентиляции по ЭИТ": 2
+    },
+    "codes": {
+      "gasping": 176,
+      "undetermined": 24
+    },
+    "reasons": {
+      "neonatal_gasping_candidate": 176,
+      "neonatal_eit_weak_cycles": 19,
+      "neonatal_no_confirmed_cycles": 3,
+      "neonatal_eit_pause": 2
+    },
+    "stats": {
+      "class_rr": {
+        "n": 0,
+        "median": null,
+        "q1": null,
+        "q3": null
+      },
+      "eeli_au": {
+        "n": 197,
+        "median": 0.8200461956399652,
+        "q1": 0.48525505638762795,
+        "q3": 1.2651887798849808
+      },
+      "eili_au": {
+        "n": 197,
+        "median": 3.0287863363862813,
+        "q1": 2.177173502836149,
+        "q3": 3.87176914634462
+      },
+      "tvi_au": {
+        "n": 197,
+        "median": 2.0685366579310234,
+        "q1": 1.4995312336488535,
+        "q3": 2.8437570212613075
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 1.2997509709301187,
+        "q1": 0.9087634354593336,
+        "q3": 1.8028614671876808
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 194,
+        "median": 17.45702142646207,
+        "q1": 12.166672441626787,
+        "q3": 25.272024245912323
+      },
+      "respiratory_rate_bpm": {
+        "n": 194,
+        "median": 8.333333333333329,
+        "q1": 7.0692655760529055,
+        "q3": 10.503432494279181
+      },
+      "phase": {
+        "n": 197,
+        "median": 0.13429196360906404,
+        "q1": 0.03479996225120842,
+        "q3": 0.3582565939812414
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 8.0,
+        "q1": 6.0,
+        "q3": 10.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Гаспинг.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:07+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Возможный гаспинг",
+      "class_code": "gasping",
+      "class_reason": "neonatal_gasping_candidate",
+      "class_confidence": 0.55,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 21, \"period_relative_iqr\": 0.36111111111111116, \"eit_pause_count\": 0, \"weak_eit_cycles\": 2, \"leading_flat_eit_s\": 0.0, \"reduced_eit_signal_s\": 3.8, \"gasping_stable_rhythm\": 0, \"gasping_bursts\": 10, \"gasping_inactive_fraction\": 0.6516666666666666, \"gasping_longest_gap_s\": 5.3, \"gasping_crest_factor\": 3.268225827313728, \"gasping_median_burst_s\": 2.1}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.9437112046418226,
+      "eili_au": 2.9066066173939133,
+      "tvi_au": 0.9628954127520908,
+      "minute_ventilation_au_per_min": 21.008627187318343,
+      "respiratory_rate_bpm": 21.818181818181817,
+      "phase": 0.0,
+      "complete_cycle_count": 12,
+      "mli_au": 2.6165851110873444,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-06-тип.png",
+    "aero_image": "Графики/test-06-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "test-07",
+    "set": "test",
+    "file": "Диспноэ.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:08+03:00",
+    "ended_at": "2026-12-20T21:06:09+03:00",
+    "counts": {
+      "Тахипноэ": 110,
+      "Эупноэ": 90
+    },
+    "codes": {
+      "tachypnea": 110,
+      "eupnea": 90
+    },
+    "reasons": {
+      "neonatal_rate": 200
+    },
+    "stats": {
+      "class_rr": {
+        "n": 200,
+        "median": 63.158,
+        "q1": 54.545,
+        "q3": 70.588
+      },
+      "eeli_au": {
+        "n": 174,
+        "median": 1.3774114444634962,
+        "q1": 1.0657984885978464,
+        "q3": 1.7948274480923145
+      },
+      "eili_au": {
+        "n": 174,
+        "median": 2.796341733163672,
+        "q1": 2.116896377186007,
+        "q3": 3.765365835566718
+      },
+      "tvi_au": {
+        "n": 174,
+        "median": 1.3488328617624878,
+        "q1": 1.0210629181780235,
+        "q3": 1.8184314895794957
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 2.129116720801978,
+        "q1": 1.664626540773074,
+        "q3": 2.648206760582866
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 174,
+        "median": 58.151474701639124,
+        "q1": 36.24743618747081,
+        "q3": 84.52808616425492
+      },
+      "respiratory_rate_bpm": {
+        "n": 174,
+        "median": 40.0,
+        "q1": 32.43243243243241,
+        "q3": 54.54545454545439
+      },
+      "phase": {
+        "n": 174,
+        "median": 0.46554390820336,
+        "q1": 0.24678115740158124,
+        "q3": 0.8020524405343312
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 37.0,
+        "q1": 29.0,
+        "q3": 49.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Диспноэ.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:08+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Эупноэ",
+      "class_code": "eupnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 57.143,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 57, \"period_relative_iqr\": 0.09523809523809532, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 57.143, \"retraction_resolved_cycles\": 54, \"retraction_matching_cycles\": 0, \"retraction_match_fraction\": 0.0, \"median_half_height_width_fraction\": 0.513, \"phase_ratio_cycles\": 38, \"expiration_inspiration_ratio\": 1.039, \"dyspnea_matching_cycles\": 0, \"dyspnea_match_fraction\": 0.0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 2.063413906139219,
+      "eili_au": 3.7313445626077133,
+      "tvi_au": 1.6679306564684944,
+      "minute_ventilation_au_per_min": 100.07583938810966,
+      "respiratory_rate_bpm": 60.0,
+      "phase": 0.0,
+      "complete_cycle_count": 54,
+      "mli_au": 2.5602541500986877,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-07-тип.png",
+    "aero_image": "Графики/test-07-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "test-08",
+    "set": "test",
+    "file": "Дыхание с ретракцией.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:09+03:00",
+    "ended_at": "2026-12-20T21:06:11+03:00",
+    "counts": {
+      "Эупноэ": 107,
+      "Тахипноэ": 93
+    },
+    "codes": {
+      "eupnea": 107,
+      "tachypnea": 93
+    },
+    "reasons": {
+      "neonatal_rate": 200
+    },
+    "stats": {
+      "class_rr": {
+        "n": 200,
+        "median": 60.0,
+        "q1": 52.174,
+        "q3": 70.588
+      },
+      "eeli_au": {
+        "n": 167,
+        "median": 0.9616208718340886,
+        "q1": 0.6136987375952534,
+        "q3": 1.4587206468398715
+      },
+      "eili_au": {
+        "n": 167,
+        "median": 2.4248012519951927,
+        "q1": 1.8392339968557279,
+        "q3": 3.2342874930224297
+      },
+      "tvi_au": {
+        "n": 167,
+        "median": 1.3979452604620897,
+        "q1": 1.0300913418912843,
+        "q3": 1.8566550158551802
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 1.6967361850110665,
+        "q1": 1.2608603799730558,
+        "q3": 2.2309585320351517
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 167,
+        "median": 60.93514248392549,
+        "q1": 36.303187211973295,
+        "q3": 90.02884757094334
+      },
+      "respiratory_rate_bpm": {
+        "n": 167,
+        "median": 46.15384615384625,
+        "q1": 32.432432432432535,
+        "q3": 53.359683794466385
+      },
+      "phase": {
+        "n": 167,
+        "median": 0.47171650706903345,
+        "q1": 0.15201796374602916,
+        "q3": 0.7734373307437648
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 44.0,
+        "q1": 30.0,
+        "q3": 49.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Дыхание с ретракцией.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:10+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Тахипноэ",
+      "class_code": "tachypnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 85.714,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 74, \"period_relative_iqr\": 0.14285714285714282, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 85.714, \"phase_ratio_cycles\": 2, \"expiration_inspiration_ratio\": 2.127, \"dyspnea_matching_cycles\": 1, \"dyspnea_match_fraction\": 0.014}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.2699482869783423,
+      "eili_au": 2.2322187545069028,
+      "tvi_au": 0.9622704675285605,
+      "minute_ventilation_au_per_min": 32.07568225095206,
+      "respiratory_rate_bpm": 33.333333333333385,
+      "phase": 0.8612175038118631,
+      "complete_cycle_count": 31,
+      "mli_au": 2.0982843016828876,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-08-тип.png",
+    "aero_image": "Графики/test-08-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "test-09",
+    "set": "test",
+    "file": "Периодическое.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:11+03:00",
+    "ended_at": "2026-12-20T21:06:12+03:00",
+    "counts": {
+      "Периодическое дыхание": 165,
+      "Слабые колебания ЭИТ": 29,
+      "Пауза вентиляции по ЭИТ": 5,
+      "Эупноэ": 1
+    },
+    "codes": {
+      "periodic": 165,
+      "undetermined": 34,
+      "eupnea": 1
+    },
+    "reasons": {
+      "neonatal_repeated_pauses": 165,
+      "neonatal_eit_weak_cycles": 29,
+      "neonatal_eit_pause": 5,
+      "neonatal_rate": 1
+    },
+    "stats": {
+      "class_rr": {
+        "n": 1,
+        "median": 57.143,
+        "q1": 57.143,
+        "q3": 57.143
+      },
+      "eeli_au": {
+        "n": 200,
+        "median": 0.7481745720330916,
+        "q1": 0.5270324240108853,
+        "q3": 1.0010735525443049
+      },
+      "eili_au": {
+        "n": 200,
+        "median": 2.633257203815303,
+        "q1": 1.948163579917794,
+        "q3": 3.321369409450739
+      },
+      "tvi_au": {
+        "n": 200,
+        "median": 1.8201434186490508,
+        "q1": 1.346864289462198,
+        "q3": 2.4006001696809394
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 1.2668340013109423,
+        "q1": 0.9199778941225734,
+        "q3": 1.5408777837043046
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 200,
+        "median": 99.63140754716113,
+        "q1": 75.59782312562216,
+        "q3": 135.43550536127233
+      },
+      "respiratory_rate_bpm": {
+        "n": 200,
+        "median": 57.14285714285691,
+        "q1": 54.545454545454476,
+        "q3": 57.142857142857295
+      },
+      "phase": {
+        "n": 200,
+        "median": 0.18296109336759248,
+        "q1": 0.0,
+        "q3": 0.7611007032590636
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 33.0,
+        "q1": 31.0,
+        "q3": 35.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Периодическое.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:11+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Слабые колебания ЭИТ",
+      "class_code": "undetermined",
+      "class_reason": "neonatal_eit_weak_cycles",
+      "class_confidence": 0.0,
+      "class_event_start_s": 113.4,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": null,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 35, \"period_relative_iqr\": 0.09090909090909079, \"eit_pause_count\": 2, \"longest_pause_s\": 4.8, \"weak_eit_cycles\": 3, \"leading_flat_eit_s\": 0.1, \"reduced_eit_signal_s\": 6.5, \"gasping_stable_rhythm\": 1, \"event_reaches_window_end\": 1}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.4212311345761008,
+      "eili_au": 4.009037010915987,
+      "tvi_au": 2.5878058763398863,
+      "minute_ventilation_au_per_min": 141.15304780035817,
+      "respiratory_rate_bpm": 54.545454545454824,
+      "phase": 0.20207576050737525,
+      "complete_cycle_count": 34,
+      "mli_au": 2.213011438178333,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-09-тип.png",
+    "aero_image": "Графики/test-09-аэрация.png",
+    "same_label_count": 0
+  },
+  {
+    "id": "test-10",
+    "set": "test",
+    "file": "Тахипноэ.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:12+03:00",
+    "ended_at": "2026-12-20T21:06:14+03:00",
+    "counts": {
+      "Тахипноэ": 195,
+      "Не определено": 3,
+      "Эупноэ": 2
+    },
+    "codes": {
+      "tachypnea": 195,
+      "undetermined": 3,
+      "eupnea": 2
+    },
+    "reasons": {
+      "neonatal_rate": 197,
+      "neonatal_no_confirmed_cycles": 3
+    },
+    "stats": {
+      "class_rr": {
+        "n": 197,
+        "median": 75.0,
+        "q1": 66.667,
+        "q3": 85.714
+      },
+      "eeli_au": {
+        "n": 189,
+        "median": 1.3456098069377578,
+        "q1": 0.9799947558444045,
+        "q3": 1.971116345141536
+      },
+      "eili_au": {
+        "n": 189,
+        "median": 2.847984716037536,
+        "q1": 2.0346952425064653,
+        "q3": 3.8153734057150666
+      },
+      "tvi_au": {
+        "n": 189,
+        "median": 1.277046285337898,
+        "q1": 0.838599160006015,
+        "q3": 1.9570322256846342
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 1.8796098771805263,
+        "q1": 1.4358523827697147,
+        "q3": 2.581934646801858
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 169,
+        "median": 33.065769284830374,
+        "q1": 21.33844965304794,
+        "q3": 56.11237045511989
+      },
+      "respiratory_rate_bpm": {
+        "n": 169,
+        "median": 30.0,
+        "q1": 23.999999999999932,
+        "q3": 36.36363636363624
+      },
+      "phase": {
+        "n": 189,
+        "median": 0.36209947311151125,
+        "q1": 0.10276835753384245,
+        "q3": 0.6171351013027634
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 26.0,
+        "q1": 13.0,
+        "q3": 29.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Тахипноэ.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:12+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Тахипноэ",
+      "class_code": "tachypnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 70.588,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 69, \"period_relative_iqr\": 0.11764705882352938, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 70.588, \"retraction_resolved_cycles\": 28, \"retraction_matching_cycles\": 0, \"retraction_match_fraction\": 0.0, \"median_half_height_width_fraction\": 0.478, \"phase_ratio_cycles\": 1, \"expiration_inspiration_ratio\": 0.738, \"dyspnea_matching_cycles\": 0, \"dyspnea_match_fraction\": 0.0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 2.1879152875218097,
+      "eili_au": 3.462113951111678,
+      "tvi_au": 1.274198663589868,
+      "minute_ventilation_au_per_min": 46.33449685781343,
+      "respiratory_rate_bpm": 36.363636363636395,
+      "phase": 0.44340816083695594,
+      "complete_cycle_count": 29,
+      "mli_au": 2.425538880024897,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-10-тип.png",
+    "aero_image": "Графики/test-10-аэрация.png",
+    "same_label_count": 195
+  },
+  {
+    "id": "test-11",
+    "set": "test",
+    "file": "Эупноэ.xlsx",
+    "count": 200,
+    "started_at": "2026-12-20T21:06:14+03:00",
+    "ended_at": "2026-12-20T21:06:15+03:00",
+    "counts": {
+      "Эупноэ": 199,
+      "Тахипноэ": 1
+    },
+    "codes": {
+      "eupnea": 199,
+      "tachypnea": 1
+    },
+    "reasons": {
+      "neonatal_rate": 200
+    },
+    "stats": {
+      "class_rr": {
+        "n": 200,
+        "median": 42.117999999999995,
+        "q1": 36.364,
+        "q3": 50.0
+      },
+      "eeli_au": {
+        "n": 191,
+        "median": 1.1994651249212136,
+        "q1": 0.7612757171226425,
+        "q3": 1.624007416364282
+      },
+      "eili_au": {
+        "n": 191,
+        "median": 3.8383541851507594,
+        "q1": 2.6357760361830214,
+        "q3": 4.811231766843427
+      },
+      "tvi_au": {
+        "n": 191,
+        "median": 2.5069194299499022,
+        "q1": 1.8198449689263878,
+        "q3": 3.1743509139253394
+      },
+      "mli_au": {
+        "n": 200,
+        "median": 2.506911957427027,
+        "q1": 1.717665871036239,
+        "q3": 3.099592763273344
+      },
+      "minute_ventilation_au_per_min": {
+        "n": 182,
+        "median": 90.26136848154921,
+        "q1": 65.8514949943205,
+        "q3": 117.56024043585148
+      },
+      "respiratory_rate_bpm": {
+        "n": 182,
+        "median": 38.70967741935491,
+        "q1": 33.333333333333385,
+        "q3": 46.15384615384619
+      },
+      "phase": {
+        "n": 191,
+        "median": 0.5023716491982193,
+        "q1": 0.15978247468652962,
+        "q3": 0.806963647005696
+      },
+      "complete_cycle_count": {
+        "n": 200,
+        "median": 34.0,
+        "q1": 28.0,
+        "q3": 41.0
+      }
+    },
+    "first": {
+      "set": "test",
+      "file": "Эупноэ.xlsx",
+      "column": "A",
+      "checked_at": "2026-12-20T21:06:14+03:00",
+      "playback_seconds": 120,
+      "source_seconds": 60,
+      "sample_rate_hz": 10,
+      "window_start_s": 60.0,
+      "window_end_s": 119.9,
+      "breathing_label": "Эупноэ",
+      "class_code": "eupnea",
+      "class_reason": "neonatal_rate",
+      "class_confidence": 0.7,
+      "class_event_start_s": 60.0,
+      "class_event_end_s": 119.9,
+      "class_algorithm": "eit-neonatal-rules-1.4.0",
+      "class_rr": 35.294,
+      "class_diagnostics": "{\"input_samples\": 600, \"sample_rate_hz\": 10.0, \"complete_cycles\": 35, \"period_relative_iqr\": 0.10294117647058813, \"eit_pause_count\": 0, \"gasping_stable_rhythm\": 1, \"respiratory_rate_bpm\": 35.294, \"phase_ratio_cycles\": 35, \"expiration_inspiration_ratio\": 1.406, \"dyspnea_matching_cycles\": 0, \"dyspnea_match_fraction\": 0.0}",
+      "aeration_algorithm": "eit-aeration-mad-mean-3.2.0",
+      "aeration_quality": "valid",
+      "aeration_reason": null,
+      "rr_reason": null,
+      "eeli_au": 1.7957585674608707,
+      "eili_au": 5.706985128776204,
+      "tvi_au": 3.911226561315334,
+      "minute_ventilation_au_per_min": 130.37421871051134,
+      "respiratory_rate_bpm": 33.333333333333385,
+      "phase": 0.8907954465866353,
+      "complete_cycle_count": 34,
+      "mli_au": 3.707724392410438,
+      "right_percent": null,
+      "left_percent": null,
+      "right_left_ratio": null,
+      "ventral_dorsal_ratio": null,
+      "roi_1_tvi_au": null,
+      "roi_1_percent": null,
+      "roi_2_tvi_au": null,
+      "roi_2_percent": null,
+      "roi_3_tvi_au": null,
+      "roi_3_percent": null,
+      "roi_4_tvi_au": null,
+      "roi_4_percent": null,
+      "roi_5_tvi_au": null,
+      "roi_5_percent": null,
+      "roi_6_tvi_au": null,
+      "roi_6_percent": null,
+      "roi_7_tvi_au": null,
+      "roi_7_percent": null,
+      "roi_8_tvi_au": null,
+      "roi_8_percent": null
+    },
+    "class_image": "Графики/test-11-тип.png",
+    "aero_image": "Графики/test-11-аэрация.png",
+    "same_label_count": 199
+  }
+]

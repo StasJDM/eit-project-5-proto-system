@@ -85,17 +85,12 @@ def main() -> int:
     trends.tab_bar._on(2)
     save_shot(window, "тренды_все_тренды_аэрации", app)
 
-    # ── Analysis (3 tabs + 2 pathology sub-tabs) ────────────────────────────
+    # ── Analysis (3 tabs) ────────────────────────────────────────────────────
     analysis = window._screens["analysis"]
     go("analysis")
 
     analysis._switch_tab(0)
-    analysis._path_tab._switch_sub(0)
-    save_shot(window, "анализ_тип_дыхания_pca", app)
-
-    analysis._switch_tab(0)
-    analysis._path_tab._switch_sub(1)
-    save_shot(window, "анализ_тип_дыхания_усредненные", app)
+    save_shot(window, "анализ_тип_дыхания", app)
 
     analysis._switch_tab(1)
     save_shot(window, "анализ_регионарная_аэрация", app)

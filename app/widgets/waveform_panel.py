@@ -227,7 +227,7 @@ _ROW_SIZES = {
 class _WaveRow(QWidget):
     def __init__(
         self,
-        label: str,
+        label: str | None,
         color: str,
         show_rr: bool = False,
         expand: bool = False,
@@ -252,13 +252,14 @@ class _WaveRow(QWidget):
         metric_width = spec["pct_w"] * metric_scale
         metric_height = spec["height"] * metric_scale
 
-        lbl = QLabel(label)
-        lbl.setFixedWidth(spec["label_w"])
-        lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        lbl.setStyleSheet(
-            f"color: {color}; font-size: {spec['lbl_font']}px; font-weight: bold; background: transparent;"
-        )
-        lay.addWidget(lbl)
+        if label:
+            lbl = QLabel(label)
+            lbl.setFixedWidth(spec["label_w"])
+            lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            lbl.setStyleSheet(
+                f"color: {color}; font-size: {spec['lbl_font']}px; font-weight: bold; background: transparent;"
+            )
+            lay.addWidget(lbl)
 
         self.canvas = _WaveCanvas(color)
         self.canvas.setMinimumHeight(28 if size == "compact" else 36)
@@ -647,6 +648,8 @@ class WaveformPanel(QWidget):
         *,
         show_time_labels: bool = True,
         stack_global_metrics: bool = True,
+        global_title_key: str = "wave_t_label",
+        show_global_label: bool = True,
     ):
         super().__init__(parent)
         self._show_global = show_global
@@ -678,11 +681,11 @@ class WaveformPanel(QWidget):
 
         if show_global:
             self._hdr_t = _SectionHeader(
-                "wave_t_label", "T", compact=self._dense,
+                global_title_key, "T", compact=self._dense,
             )
             outer.addWidget(self._hdr_t)
             self.row_global = _WaveRow(
-                "T", AERATION_COLOR_T, show_rr=True,
+                "T" if show_global_label else None, AERATION_COLOR_T, show_rr=True,
                 expand=expand_global or self._dense,
                 stack_metrics=expand_global and stack_global_metrics,
                 size="large" if self._dense else "normal",

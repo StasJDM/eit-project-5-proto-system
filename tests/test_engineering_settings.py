@@ -184,8 +184,8 @@ class EngineeringSettingsTest(unittest.TestCase):
         service = EngineeringSettingsService(repository, bus)
         self.assertEqual(service.current.peak_detection_method, "mad_mean")
         self.assertEqual(service.current.trend_chart_mode, "bars")
-        self.assertEqual(service.current.breathing_identification_method, "spectral")
-        self.assertFalse(service.current.breathing_identification_enabled)
+        self.assertEqual(service.current.breathing_identification_method, "neonatal")
+        self.assertTrue(service.current.breathing_identification_enabled)
         self.assertTrue(service.current.waveform_fill_enabled)
         self.assertEqual(service.current.display_decimal_places, 0)
 
@@ -860,15 +860,20 @@ class EngineeringSettingsTest(unittest.TestCase):
         self.assertTrue(service.current.waveform_fill_enabled)
         self.assertEqual(service.current.display_decimal_places, 0)
 
-    def test_older_settings_expose_the_switch_with_breathing_identification_off(self):
+    def test_older_settings_expose_the_switch_and_keep_explicit_breathing_preferences(self):
         settings = EngineeringSettings.from_payload({
             "interface_elements_version": 21,
             "visible_elements": [],
             "breathing_identification_method": "model",
+            "breathing_identification_enabled": False,
         })
         self.assertTrue(settings.is_element_visible("system.breathing_identification"))
         self.assertFalse(settings.breathing_identification_enabled)
         self.assertEqual(settings.breathing_identification_method, "model")
+        self.assertTrue(settings.is_element_visible("analysis.breathing_tab"))
+        self.assertTrue(settings.is_element_visible("analysis.breathing_waveform"))
+        self.assertTrue(settings.is_element_visible("analysis.breathing_rate"))
+        self.assertFalse(settings.is_element_visible("analysis.breathing_manual"))
 
     def test_existing_visibility_settings_show_status_bar_breathing_type_by_default(self):
         payload = EngineeringSettings().to_payload()
