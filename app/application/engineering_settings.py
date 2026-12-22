@@ -12,7 +12,7 @@ from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
 
 ENGINEERING_SETTINGS_KEY = "engineering_settings"
-INTERFACE_ELEMENTS_VERSION = 33
+INTERFACE_ELEMENTS_VERSION = 34
 WORK_MODES = ("adult", "infant", "ventilation")
 MIN_ROI_COUNT = 2
 MAX_ROI_COUNT = 20
@@ -67,6 +67,9 @@ INTERFACE_TABS = (
 )
 REQUIRED_INTERFACE_TABS = ("main", "system")
 PATIENT_CARD_SECTIONS = ("patient.personal", "patient.measurements", "patient.identifiers")
+EIT_PRESENTATION_ELEMENTS = (
+    "eit_settings.trend_chart_mode", "eit_settings.background_color", "eit_settings.waveform_fill",
+)
 PEEP_TAB_ELEMENTS = (
     "peep.tabs", "peep.silent_spaces_tab", "peep.compliance_tab",
     "peep.demo_impedance", "peep.demo_pressure", "peep.demo_metrics",
@@ -110,7 +113,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "analysis.tabs", "analysis.lung_map", "analysis.metrics",
         "analysis.waveforms", "analysis.classification", "analysis.controls",
         "analysis.breathing_tab", "analysis.breathing_waveform",
-        "analysis.breathing_rate", "analysis.breathing_manual",
+        "analysis.breathing_rate",
     ),
     "peep": (
         "peep.map", "peep.legend", "peep.cov_hom",
@@ -121,7 +124,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
         "eit_settings.acquisition", "eit_settings.visualization",
         "eit_settings.pathology", "eit_settings.breathing_types", "eit_settings.diagnosis",
         "eit_settings.duration_limit", "eit_settings.electrode_usage_limit",
-        "eit_settings.patient_tilt",
+        "eit_settings.patient_tilt", *EIT_PRESENTATION_ELEMENTS,
         "eit_settings.controls",
     ),
     "reports": (
@@ -381,7 +384,10 @@ class EngineeringSettings:
         legacy_peep_visible = "analysis.peep_tab" in visible_elements
         visible_elements = [
             item for item in visible_elements
-            if item not in {"analysis.peep_tab", "main.timeline", "peep.reconstruction"}
+            if item not in {
+                "analysis.breathing_manual", "analysis.peep_tab",
+                "main.timeline", "peep.reconstruction",
+            }
         ]
         interface_elements_version = payload.get("interface_elements_version", 1)
         if (
@@ -477,8 +483,6 @@ class EngineeringSettings:
             new_elements = [
                 "analysis.breathing_tab", "analysis.breathing_waveform", "analysis.breathing_rate",
             ]
-            if "analysis.classification" in visible_elements:
-                new_elements.append("analysis.breathing_manual")
             visible_elements.extend(element for element in new_elements if element not in visible_elements)
         if interface_elements_version < 29:
             visible_elements.extend(
@@ -495,6 +499,10 @@ class EngineeringSettings:
             visible_elements.append("service.adverse_tab")
         if interface_elements_version < 33 and "reports.kind_selector" not in visible_elements:
             visible_elements.append("reports.kind_selector")
+        if interface_elements_version < 34:
+            visible_elements.extend(
+                element for element in EIT_PRESENTATION_ELEMENTS if element not in visible_elements
+            )
         section_payload = payload.get("section_profile")
         section_profile = (
             geometry_profile("adult_ellipse")

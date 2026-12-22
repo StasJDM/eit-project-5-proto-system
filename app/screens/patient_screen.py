@@ -36,7 +36,7 @@ from ..ui_text import study_conclusion_text
 
 _FIELD_MIN_H = 28
 _TOUCH_TARGET = 44
-_DETAIL_BTN_H = 32
+_DETAIL_BTN_H = 44
 _DETAIL_BTN_W = 110
 
 
@@ -254,7 +254,7 @@ class _HistoryRow(QWidget):
         self._status = status
         self._duration = duration
         self._conclusion = conclusion
-        self.setFixedHeight(40)
+        self.setMinimumHeight(_DETAIL_BTN_H + 8)
         self.setStyleSheet(f"""
             background-color: {C['bg_card']};
             border: 1px solid {C['border']};
@@ -265,17 +265,18 @@ class _HistoryRow(QWidget):
         lay.setSpacing(10)
 
         self._lbl = QLabel()
+        self._lbl.setWordWrap(True)
         self._lbl.setStyleSheet(f"color:{C['text']}; font-size:{FONT_BASE}px; background:transparent;")
         lay.addWidget(self._lbl, stretch=1)
 
         lbl_date = QLabel(date)
-        lbl_date.setFixedWidth(80)
+        lbl_date.setMinimumWidth(80)
         lbl_date.setAlignment(Qt.AlignCenter)
         lbl_date.setStyleSheet(f"color:{C['text_dim']}; font-size:{FONT_SMALL}px; background:transparent;")
         lay.addWidget(lbl_date)
 
         self._btn_playback = QPushButton(t("pat_playback"))
-        self._btn_playback.setFixedSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
+        self._btn_playback.setMinimumSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
         self._btn_playback.setStyleSheet(_detail_btn_style())
         self._btn_playback.setVisible(on_playback is not None)
         if on_playback is not None:
@@ -283,7 +284,7 @@ class _HistoryRow(QWidget):
         lay.addWidget(self._btn_playback)
 
         btn = QPushButton(t("pat_details"))
-        btn.setFixedSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
+        btn.setMinimumSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
         btn.setStyleSheet(_detail_btn_style())
         btn.clicked.connect(on_details)
         lay.addWidget(btn)
@@ -536,7 +537,7 @@ class PatientScreen(QWidget):
         self._e_main_diag = QLineEdit(); self._e_main_diag.setPlaceholderText(t("pat_icd_code"))
         self._e_main_diag.setStyleSheet(_field_style())
         self._btn_detail1 = QPushButton(t("pat_details"))
-        self._btn_detail1.setFixedSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
+        self._btn_detail1.setMinimumSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
         self._btn_detail1.setStyleSheet(_detail_btn_style())
         d1_row.addWidget(self._e_main_diag, stretch=1)
         d1_row.addWidget(self._btn_detail1)
@@ -551,7 +552,7 @@ class PatientScreen(QWidget):
         self._e_acc_diag = QLineEdit(); self._e_acc_diag.setPlaceholderText(t("pat_icd_code"))
         self._e_acc_diag.setStyleSheet(_field_style())
         self._btn_detail2 = QPushButton(t("pat_details"))
-        self._btn_detail2.setFixedSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
+        self._btn_detail2.setMinimumSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
         self._btn_detail2.setStyleSheet(_detail_btn_style())
         d2_row.addWidget(self._e_acc_diag, stretch=1)
         d2_row.addWidget(self._btn_detail2)
@@ -565,10 +566,10 @@ class PatientScreen(QWidget):
         )
         self._btn_ivl_yes = QPushButton(t("pat_yes"))
         self._btn_ivl_no  = QPushButton(t("pat_no"))
-        self._btn_ivl_yes.setFixedSize(64, _DETAIL_BTN_H)
-        self._btn_ivl_no.setFixedSize(64, _DETAIL_BTN_H)
+        self._btn_ivl_yes.setMinimumSize(64, _DETAIL_BTN_H)
+        self._btn_ivl_no.setMinimumSize(64, _DETAIL_BTN_H)
         self._btn_detail3 = QPushButton(t("pat_details"))
-        self._btn_detail3.setFixedSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
+        self._btn_detail3.setMinimumSize(_DETAIL_BTN_W, _DETAIL_BTN_H)
         self._btn_detail3.setStyleSheet(_detail_btn_style())
         self._ivl_state = "no"
         self._btn_ivl_yes.clicked.connect(lambda: self._set_ivl("yes"))

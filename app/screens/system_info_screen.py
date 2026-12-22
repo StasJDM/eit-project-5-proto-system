@@ -11,10 +11,10 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QDialog, QButtonGroup, QRadioButton, QTabWidget, QGridLayout,
     QCheckBox, QSpinBox, QGroupBox, QScrollArea, QComboBox, QStackedWidget,
-    QSlider, QColorDialog, QScroller, QSizePolicy, QStyledItemDelegate,
+    QSlider, QScroller, QSizePolicy, QStyledItemDelegate,
 )
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QValidator
+from PySide6.QtGui import QValidator
 
 from ..config import AppConfig, DataMode
 from ..application import (
@@ -30,7 +30,6 @@ from ..application import (
     MAX_PEEP_SILENT_THRESHOLD_PERCENT,
     MIN_DISPLAY_DECIMAL_PLACES,
     MAX_DISPLAY_DECIMAL_PLACES,
-    DEFAULT_APPLICATION_BACKGROUND_COLOR,
     EITSettingsService,
     EngineeringSettings,
     EngineeringSettingsService,
@@ -49,6 +48,7 @@ from ..i18n import t, i18n, LANGUAGES
 from ..domain import AcquisitionSettings
 from ..measurement_patterns import ADJACENT_PATTERN, DISJOINT_ADJACENT_PATTERN
 from ..widgets.section_profile_editor import SectionProfileEditor
+from ..widgets.wrapped_label import WrappedLabel
 
 
 # ── Language selector dialog ──────────────────────────────────────────────────
@@ -78,20 +78,6 @@ class _ElementVisibilityCheckBox(QCheckBox):
         return self.rect().contains(pos)
 
 
-class _WrappedValueLabel(QLabel):
-    def setText(self, text: str) -> None:
-        super().setText(text)
-        self._fit_height()
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._fit_height()
-
-    def _fit_height(self) -> None:
-        if self.width() > 0 and self.wordWrap():
-            self.setMinimumHeight(self.heightForWidth(self.width()))
-
-
 class LanguageDialog(QDialog):
     """Modal dialog for selecting the interface language."""
 
@@ -101,7 +87,7 @@ class LanguageDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(t("dlg_lang_title"))
-        self.setFixedSize(360, 340)
+        self.setMinimumSize(360, 340)
         self.setStyleSheet(f"""
             QDialog {{
                 background-color: {C['bg_panel']};
@@ -177,7 +163,7 @@ class LanguageDialog(QDialog):
         btn_row.setSpacing(12)
 
         self.btn_cancel = QPushButton(t("dlg_lang_cancel"))
-        self.btn_cancel.setFixedHeight(self._BTN_H)
+        self.btn_cancel.setMinimumHeight(44)
         self.btn_cancel.setMinimumWidth(self._BTN_MIN_W)
         self.btn_cancel.setAutoDefault(False)
         self.btn_cancel.setDefault(False)
@@ -192,7 +178,7 @@ class LanguageDialog(QDialog):
         self.btn_cancel.clicked.connect(self.reject)
 
         self.btn_apply = QPushButton(t("dlg_lang_confirm"))
-        self.btn_apply.setFixedHeight(self._BTN_H)
+        self.btn_apply.setMinimumHeight(44)
         self.btn_apply.setMinimumWidth(self._BTN_MIN_W)
         self.btn_apply.setAutoDefault(False)
         self.btn_apply.setDefault(True)
@@ -239,7 +225,7 @@ _ROWS: list[tuple[str, str | None, bool, str]] = [
 ]
 
 _ROW_H = 48
-_NUM_W = 56
+_NUM_W = 68
 _INTERFACE_TAB_KEYS = {
     "main": "nav_main",
     "express_monitoring": "nav_express_monitoring",
@@ -491,6 +477,7 @@ class SystemInfoScreen(QWidget):
         self._info_scroll = QScrollArea()
         self._info_scroll.setWidgetResizable(True)
         self._info_scroll.setFrameShape(QFrame.NoFrame)
+        QScroller.grabGesture(self._info_scroll.viewport(), QScroller.TouchGesture)
         self._info_scroll.setWidget(table)
         info_lay.addWidget(self._info_scroll)
 
@@ -759,7 +746,7 @@ class SystemInfoScreen(QWidget):
         button_row = QHBoxLayout()
         button_row.addStretch()
         self._section_save = QPushButton(t("sys_section_save"))
-        self._section_save.setFixedSize(220, 44)
+        self._section_save.setMinimumSize(220, 44)
         self._section_save.setEnabled(False)
         self._section_save.setStyleSheet(f"""
             QPushButton {{
@@ -775,7 +762,7 @@ class SystemInfoScreen(QWidget):
         )
         button_row.addWidget(self._section_save)
         self._engineering_apply = QPushButton(t("sys_engineering_apply"))
-        self._engineering_apply.setFixedSize(220, 44)
+        self._engineering_apply.setMinimumSize(220, 44)
         self._engineering_apply.setStyleSheet(f"""
             QPushButton {{
                 background:{C['blue']};color:white;
@@ -841,19 +828,6 @@ class SystemInfoScreen(QWidget):
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(20)
         trend_scroll.setWidget(content)
-
-        chart_row = QHBoxLayout()
-        self._trend_chart_mode_label = QLabel(
-            t("sys_engineering_trend_chart_mode")
-        )
-        chart_row.addWidget(self._trend_chart_mode_label)
-        self._trend_chart_mode_combo = QComboBox()
-        self._trend_chart_mode_combo.addItem(t("sys_trend_chart_bars"), "bars")
-        self._trend_chart_mode_combo.addItem(t("sys_trend_chart_lines"), "lines")
-        self._trend_chart_mode_combo.setMinimumWidth(360)
-        chart_row.addWidget(self._trend_chart_mode_combo)
-        chart_row.addStretch()
-        layout.addLayout(chart_row)
 
         point_row = QHBoxLayout()
         self._trend_point_mode_label = QLabel(t("sys_engineering_trend_point_mode"))
@@ -1224,12 +1198,12 @@ class SystemInfoScreen(QWidget):
         self._element_visibility_label.setStyleSheet(
             f"color:{C['text_dim']};font-size:{FONT_SMALL}px;font-weight:500;"
         )
-        self._element_visibility_label.setFixedWidth(220)
+        self._element_visibility_label.setMinimumWidth(220)
         self._element_visibility_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         selector_row.addWidget(self._element_visibility_label)
         self._element_visibility_selector = QComboBox()
         self._element_visibility_selector.setStyleSheet(_visibility_combo_style())
-        self._element_visibility_selector.setFixedHeight(48)
+        self._element_visibility_selector.setMinimumHeight(48)
         self._element_visibility_selector.setMaximumWidth(520)
         self._element_visibility_selector.setSizeAdjustPolicy(
             QComboBox.AdjustToMinimumContentsLengthWithIcon
@@ -1403,35 +1377,6 @@ class SystemInfoScreen(QWidget):
         layout = QVBoxLayout(self._engineering_appearance_tab)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(20)
-        background_row = QHBoxLayout()
-        self._background_color_label = QLabel(
-            t("sys_engineering_background_color")
-        )
-        background_row.addWidget(self._background_color_label)
-        self._background_color_button = QPushButton()
-        self._background_color_button.setMinimumSize(220, 48)
-        self._background_color_button.clicked.connect(
-            self._choose_background_color
-        )
-        background_row.addWidget(self._background_color_button)
-        self._background_color_reset = QPushButton(
-            t("sys_engineering_background_reset")
-        )
-        self._background_color_reset.setMinimumSize(220, 48)
-        self._background_color_reset.clicked.connect(
-            lambda: self._set_background_color(
-                DEFAULT_APPLICATION_BACKGROUND_COLOR
-            )
-        )
-        background_row.addWidget(self._background_color_reset)
-        background_row.addStretch()
-        layout.addLayout(background_row)
-        self._waveform_fill_check = QCheckBox(t("sys_engineering_waveform_fill"))
-        self._waveform_fill_check.setStyleSheet(
-            _visibility_checkbox_style() + "QCheckBox { min-height: 30px; }"
-        )
-        layout.addWidget(self._waveform_fill_check)
-
         self._display_rounding_group = QWidget()
         rounding_layout = QVBoxLayout(self._display_rounding_group)
         rounding_layout.setContentsMargins(0, 0, 0, 0)
@@ -1501,8 +1446,6 @@ class SystemInfoScreen(QWidget):
             checkbox.setChecked(mode in settings.work_modes)
         self._roi_spin.setValue(settings.roi_count)
         self._graph_period_slider.setValue(settings.graph_display_period_seconds)
-        self._set_background_color(settings.application_background_color)
-        self._waveform_fill_check.setChecked(settings.waveform_fill_enabled)
         detector_index = self._peak_detector_combo.findData(
             settings.peak_detection_method
         )
@@ -1520,10 +1463,6 @@ class SystemInfoScreen(QWidget):
             settings.trend_point_mode
         )
         self._trend_point_mode_combo.setCurrentIndex(max(0, point_mode_index))
-        chart_mode_index = self._trend_chart_mode_combo.findData(
-            settings.trend_chart_mode
-        )
-        self._trend_chart_mode_combo.setCurrentIndex(max(0, chart_mode_index))
         self._display_rounding_spin.setValue(settings.display_decimal_places)
         downsampling_index = self._trend_downsampling_combo.findData(
             settings.trend_downsampling_mode
@@ -1552,7 +1491,13 @@ class SystemInfoScreen(QWidget):
         if self._section_profile_editor.has_unsaved_changes:
             return
         visibility = self._read_interface_visibility()
-        settings = visibility.apply_to(EngineeringSettings(
+        current = (
+            self._engineering_settings.current
+            if self._engineering_settings is not None
+            else EngineeringSettings()
+        )
+        settings = visibility.apply_to(replace(
+            current,
             work_modes=tuple(
                 mode for mode, checkbox in self._mode_checks.items() if checkbox.isChecked()
             ),
@@ -1562,14 +1507,11 @@ class SystemInfoScreen(QWidget):
                 self._breathing_identification_combo.currentData()
             ),
             breathing_identification_enabled=self._breathing_identification_check.isChecked(),
-            application_background_color=self._selected_background_color,
-            waveform_fill_enabled=self._waveform_fill_check.isChecked(),
             graph_display_period_seconds=self._graph_period_slider.value(),
             trend_point_mode=str(self._trend_point_mode_combo.currentData()),
             trend_downsampling_mode=str(
                 self._trend_downsampling_combo.currentData()
             ),
-            trend_chart_mode=str(self._trend_chart_mode_combo.currentData()),
             display_decimal_places=self._display_rounding_spin.value(),
             peep_silent_threshold_percent=self._peep_threshold_spin.value(),
             peep_analysis_interval_seconds=self._peep_interval_spin.value(),
@@ -1621,37 +1563,11 @@ class SystemInfoScreen(QWidget):
             t("sys_engineering_graph_period_value").format(seconds=value)
         )
 
-    def _choose_background_color(self) -> None:
-        selected = QColorDialog.getColor(
-            QColor(self._selected_background_color),
-            self,
-            t("sys_engineering_background_picker_title"),
-        )
-        if selected.isValid():
-            self._set_background_color(selected.name())
-
-    def _set_background_color(self, color: str) -> None:
-        normalized = QColor(color).name()
-        if not QColor(color).isValid():
-            normalized = DEFAULT_APPLICATION_BACKGROUND_COLOR
-        self._selected_background_color = normalized
-        swatch = QColor(normalized)
-        text_color = "#101820" if swatch.lightness() >= 140 else "#ffffff"
-        self._background_color_button.setText(normalized.upper())
-        self._background_color_button.setStyleSheet(
-            f"background-color:{normalized};color:{text_color};"
-            f"border:2px solid {C['border_light']};border-radius:6px;"
-            f"font-size:{FONT_BTN}px;font-weight:bold;min-height:44px;"
-        )
-        self._background_color_reset.setEnabled(
-            normalized != DEFAULT_APPLICATION_BACKGROUND_COLOR
-        )
-
     # ── Row builders ──────────────────────────────────────────────────────────
 
     def _build_header(self, parent: QVBoxLayout) -> tuple[QLabel, QLabel, QLabel]:
         frame = QFrame()
-        frame.setFixedHeight(_ROW_H)
+        frame.setMinimumHeight(_ROW_H)
         frame.setStyleSheet(f"""
             QFrame {{
                 background-color: {C['bg_nav']};
@@ -1687,10 +1603,7 @@ class SystemInfoScreen(QWidget):
         bg = C['bg_card'] if even else C['bg_panel']
         frame = QFrame()
         name_row = lbl_key == "sys_lbl_sw_name"
-        if name_row:
-            frame.setMinimumHeight(_ROW_H)
-        else:
-            frame.setFixedHeight(_ROW_H)
+        frame.setMinimumHeight(_ROW_H)
         frame.setStyleSheet(f"""
             QFrame {{
                 background-color: {bg};
@@ -1743,7 +1656,7 @@ class SystemInfoScreen(QWidget):
             val_lay.addStretch()
 
             self._btn_change = QPushButton(t("sys_lang_change_btn"))
-            self._btn_change.setFixedHeight(32)
+            self._btn_change.setMinimumHeight(44)
             self._btn_change.setStyleSheet(f"""
                 QPushButton {{
                     background-color: {C['blue']};
@@ -1830,13 +1743,6 @@ class SystemInfoScreen(QWidget):
             self._mode_checks[mode].setText(t(key))
         self._roi_label.setText(t("sys_engineering_roi_count"))
         self._graph_period_label.setText(t("sys_engineering_graph_period"))
-        self._background_color_label.setText(
-            t("sys_engineering_background_color")
-        )
-        self._background_color_reset.setText(
-            t("sys_engineering_background_reset")
-        )
-        self._waveform_fill_check.setText(t("sys_engineering_waveform_fill"))
         self._update_graph_period_value()
         self._peak_detector_label.setText(t("sys_engineering_peak_detector"))
         self._peak_detector_combo.setItemText(
@@ -1860,11 +1766,6 @@ class SystemInfoScreen(QWidget):
             2, t("sys_breathing_identification_neonatal")
         )
         self._trend_point_mode_label.setText(t("sys_engineering_trend_point_mode"))
-        self._trend_chart_mode_label.setText(
-            t("sys_engineering_trend_chart_mode")
-        )
-        self._trend_chart_mode_combo.setItemText(0, t("sys_trend_chart_bars"))
-        self._trend_chart_mode_combo.setItemText(1, t("sys_trend_chart_lines"))
         self._retranslate_display_rounding()
         self._trend_visibility_title.setText(
             t("sys_engineering_trend_visibility")
@@ -1974,8 +1875,7 @@ class SystemInfoScreen(QWidget):
 
     def _dcell(self, text: str, width: int = -1, bold: bool = False,
                dim: bool = False, center: bool = False, wrap: bool = False) -> QLabel:
-        lbl = _WrappedValueLabel(text) if wrap else QLabel(text)
-        lbl.setWordWrap(wrap)
+        lbl = WrappedLabel(text) if wrap else QLabel(text)
         if width > 0:
             lbl.setFixedWidth(width)
         lbl.setAlignment(Qt.AlignCenter if center else Qt.AlignVCenter | Qt.AlignLeft)

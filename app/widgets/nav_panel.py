@@ -5,13 +5,14 @@ from PySide6.QtCore import Qt, Signal
 from ..i18n import t, i18n
 
 from ..styles import C, FONT_NAV
+from .touch_scroll import touch_scroll
 
 _NAV_FONT = FONT_NAV
 # Twelve navigation targets must remain readable at the supported 768 px
 # minimum height.  The touch target stays at least 44 px; compact padding gives
 # two-line translations enough room without clipping their second line.
-_NAV_PAD_V = 6
-_NAV_PAD_H = 12
+_NAV_PAD_V = 0
+_NAV_PAD_H = 6
 NAV_ITEMS = [
     ("main", "nav_main"),
     ("patient", "nav_patient"),
@@ -44,9 +45,14 @@ class NavPanel(QWidget):
             }}
         """)
 
-        layout = QVBoxLayout(self)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 6, 5, 6)
         layout.setSpacing(0)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self._scroll = touch_scroll(content)
+        outer.addWidget(self._scroll)
 
         self._buttons:  dict[str, QPushButton] = {}
         self._item_frames: dict[str, QWidget] = {}
@@ -54,10 +60,10 @@ class NavPanel(QWidget):
 
         for key, i18n_key in NAV_ITEMS:
             btn = self._make_btn(key, t(i18n_key))
-            frame = QWidget(self)
+            frame = QWidget(content)
             frame.setObjectName("nav_item_surround")
             frame_layout = QVBoxLayout(frame)
-            frame_layout.setContentsMargins(4, 4, 4, 4)
+            frame_layout.setContentsMargins(4, 1, 4, 1)
             frame_layout.setSpacing(0)
             frame_layout.addWidget(btn)
             layout.addWidget(frame, stretch=1)

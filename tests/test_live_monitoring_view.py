@@ -2,8 +2,6 @@ import os
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -13,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtTest import QSignalSpy, QTest
 
 from app.application import (
@@ -21,8 +19,7 @@ from app.application import (
     MonitoringSnapshot, MonitoringView,
 )
 from app.application.peep import PeepResult
-from app.config import AppConfig
-from app.data_sources import SimulationDataSource, create_data_source
+from app.data_sources import SimulationDataSource
 from app.domain import DataQuality, EITFrame
 from app.reconstruction.geometry import geometry_profile
 from app.screens.analysis_screen import AnalysisScreen
@@ -178,9 +175,6 @@ class LiveMonitoringViewTest(unittest.TestCase):
         screen = MainScreen(monitoring, display_window_sec=12.5)
         try:
             self.assertEqual(monitoring.requested_windows, [12.5])
-            bar = screen.waves.monitoring_moment_bar
-            self.assertFalse(bar.isHidden())
-            self.assertEqual(bar.height(), 18)
             self.assertIn("качество в норме", screen._quality_banner.text())
             self.assertNotIn("источник сообщил низкое качество", screen._quality_banner.toolTip())
             self.assertNotIn("source_quality_degraded", screen._quality_banner.toolTip())
@@ -283,44 +277,6 @@ class LiveMonitoringViewTest(unittest.TestCase):
         finally:
             for screen in (main, express, analysis, peep, trends):
                 screen.close()
-
-    def test_main_screen_time_strip_is_passive_during_looping_playback(self):
-        directory = TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        recording = Path(directory.name) / "loop.csv"
-        recording.write_text(
-            "\n".join(";".join([str(value)] * 208) for value in (0.1, 0.2, 0.3, 0.4)),
-            encoding="utf-8",
-        )
-        source = create_data_source(AppConfig.from_env({"EIT_FROMFILE_PATH": str(recording)}))
-        monitoring = MonitoringService(source, EventBus())
-        screen = MainScreen(monitoring)
-        try:
-            screen.resize(1280, 800)
-            screen.show()
-            monitoring.start()
-            monitoring.prime(len(source.recording.frames) + 1)
-            monitoring.suspend()
-            self.app.processEvents()
-            screen._on_paint()
-            bar = screen.waves.monitoring_moment_bar
-            y = bar.height() // 2
-            self.assertTrue(bar.isVisible())
-            self.assertEqual(bar.height(), 18)
-            self.assertIsNotNone(bar.current_seconds)
-            position = source.position_seconds
-            self.assertGreater(position, source.duration_seconds)
-
-            QTest.mouseClick(bar, Qt.LeftButton, pos=QPoint(3, y))
-            QTest.mousePress(bar, Qt.LeftButton, pos=QPoint(bar.width() - 12, y))
-            QTest.mouseMove(bar, QPoint(3, y))
-            QTest.mouseRelease(bar, Qt.LeftButton, pos=QPoint(3, y))
-
-            self.assertEqual(source.position_seconds, position)
-            self.assertFalse(monitoring.is_running)
-        finally:
-            monitoring.stop()
-            screen.close()
 
     def test_visible_lung_map_refreshes_between_monitoring_view_reads(self):
         monitoring = StaticMonitoring(MonitoringView(
@@ -488,8 +444,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
                 regional.layout().itemAt(2).widget(),
                 regional._col_r.widget,
             )
-            dense_regional = dense.layout().itemAt(3).widget()
-            columns = dense_regional.layout()
+            columns = dense._regional_scroll.widget().layout()
             self.assertIs(
                 columns.itemAt(0).widget().layout().itemAt(0).widget(),
                 dense._hdr_l,
@@ -502,7 +457,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
             regional.close()
             dense.close()
 
-    def test_expanded_global_metrics_are_doubled_and_stacked_vertically(self):
+    def test_expanded_global_metrics_are_doubled_and_spread_along_the_plot(self):
         panel = WaveformPanel(show_regional=False, expand_global=True)
         try:
             panel.resize(1000, 700)
@@ -510,40 +465,21 @@ class LiveMonitoringViewTest(unittest.TestCase):
             self.app.processEvents()
             row = panel.row_global
             boxes = (row.rr_box, row.pct_box, row.trend_box)
-            self.assertEqual([box.height() for box in boxes], [136, 136, 136])
             self.assertEqual([box.width() for box in boxes], [192, 192, 192])
-            self.assertLess(row.rr_box.y(), row.pct_box.y())
-            self.assertLess(row.pct_box.y(), row.trend_box.y())
-            self.assertLessEqual(
-                abs(
-                    (row.metrics_stack.y() + row.metrics_stack.height() / 2)
-                    - row.height() / 2
-                ),
-                2.0,
+            for box in boxes:
+                self.assertGreaterEqual(box.height(), box.minimumSizeHint().height())
+                self.assertTrue(row.metrics_stack.rect().contains(box.geometry()))
+            self.assertLess(row.rr_box.geometry().bottom(), row.pct_box.y())
+            self.assertLess(row.pct_box.geometry().bottom(), row.trend_box.y())
+            self.assertEqual(row.metrics_stack.y(), row.canvas.y())
+            self.assertEqual(row.metrics_stack.height(), row.canvas.height())
+            self.assertEqual(row.rr_box.y(), 0)
+            self.assertEqual(row.trend_box.geometry().bottom(), row.metrics_stack.height() - 1)
+            self.assertAlmostEqual(
+                row.pct_box.y() + row.pct_box.height() / 2,
+                row.metrics_stack.height() / 2,
+                delta=1,
             )
-        finally:
-            panel.close()
-
-    def test_waveform_panel_shows_current_monitoring_moment_on_time_bar(self):
-        panel = WaveformPanel(show_regional=False, expand_global=True)
-        try:
-            times = np.asarray([65.0, 66.0, 67.0])
-            signal = np.asarray([1.0, 2.0, 1.5])
-            panel.update_all(
-                {"time": times, "global": signal, "rois": [signal] * 8},
-                15.0,
-                [12.5] * 8,
-            )
-            panel.resize(1000, 700)
-            panel.show()
-            self.app.processEvents()
-
-            bar = panel.monitoring_moment_bar
-            self.assertEqual(bar.height(), 38)
-            self.assertEqual(bar.start_seconds, 65.0)
-            self.assertEqual(bar.current_seconds, 67.0)
-            image = bar.grab().toImage()
-            self.assertFalse(image.isNull())
         finally:
             panel.close()
 

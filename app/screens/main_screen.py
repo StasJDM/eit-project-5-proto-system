@@ -113,7 +113,6 @@ class _ParamBox(QFrame):
     def __init__(self, label: str, unit: str = "", parent=None):
         super().__init__(parent)
         self.setObjectName("main_param_box")
-        self.setFixedHeight(self._H)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setStyleSheet(f"""
             QFrame#main_param_box {{
@@ -151,6 +150,10 @@ class _ParamBox(QFrame):
                 f"color:{C['text_lo']};font-size:{FONT_SMALL}px;"
             )
             lay.addWidget(self._lbl_unit)
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        return QSize(hint.width(), max(self._H, hint.height()))
 
     def set_text(self, label: str, unit: str = "") -> None:
         self._lbl_title.setText(label)
@@ -367,7 +370,6 @@ class MainScreen(LiveScreen):
             show_velocity=True,
             roi_count=(engineering_settings.current.roi_count if engineering_settings else 8),
             bottom_left_widget=self.left.counters,
-            show_time_labels=False,
         )
         # On the main monitor RR belongs to the numerical-parameter panel.
         # Hide the former graph-side column and its velocity-row spacer so the
@@ -468,13 +470,8 @@ class MainScreen(LiveScreen):
         ):
             if widget is not None:
                 widget.setVisible(visible("main.regional_waveforms"))
-        if self.waves._regional_widget is not None:
-            self.waves._regional_widget.setVisible(visible("main.regional_waveforms"))
-        self.waves.monitoring_moment_bar.setVisible(
-            visible("main.global_waveform")
-            or visible("main.regional_waveforms")
-            or visible("main.velocity")
-        )
+        if self.waves._regional_scroll is not None:
+            self.waves._regional_scroll.setVisible(visible("main.regional_waveforms"))
         self.waves.set_trends_visible(visible("main.trends"))
         self.waves.set_aeration_metric_visibility(
             settings.hidden_aeration_metrics,

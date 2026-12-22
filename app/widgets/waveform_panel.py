@@ -5,7 +5,7 @@ Supports runtime language switching via i18n.language_changed.
 
 import numpy as np
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QSizePolicy
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QFrame, QSizePolicy
 )
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen
@@ -16,12 +16,13 @@ from ..styles import (
     C, WAVE_COLORS, AERATION_COLOR_T, AERATION_COLOR_R, AERATION_COLOR_L,
     AERATION_ROI_R, AERATION_ROI_L, SECTION_COLORS,
     configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT, FONT_SMALL,
-    FONT_MEDICAL_VALUE,
+    FONT_MEDICAL_VALUE, FONT_VALUE,
 )
 from ..i18n import t, i18n
 from ..ui_text import format_display_number
 from .chart_zoom import attach_chart_zoom
 from .metric_value_label import MetricValueLabel
+from .touch_scroll import touch_scroll
 
 
 # ── Single waveform canvas ───────────────────────────────────────────────────
@@ -116,92 +117,6 @@ class _WaveCanvas(QWidget):
         return image
 
 
-def _format_monitoring_time(seconds: float) -> str:
-    total = max(0, int(round(seconds)))
-    hours, remainder = divmod(total, 3600)
-    minutes, secs = divmod(remainder, 60)
-    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
-
-
-class _MonitoringMomentBar(QWidget):
-    """Horizontal time strip ending at the latest monitoring sample."""
-
-    def __init__(self, *, show_time_labels: bool):
-        super().__init__()
-        self._show_time_labels = show_time_labels
-        self._start_seconds: float | None = None
-        self._current_seconds: float | None = None
-        self.setFixedHeight(38 if show_time_labels else 18)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        if show_time_labels:
-            i18n.language_changed.connect(self.update)
-
-    @property
-    def start_seconds(self) -> float | None:
-        return self._start_seconds
-
-    @property
-    def current_seconds(self) -> float | None:
-        return self._current_seconds
-
-    def set_time_values(self, values) -> None:
-        times = np.asarray(values, dtype=float).reshape(-1)
-        finite = times[np.isfinite(times)]
-        if finite.size:
-            self._start_seconds = float(finite[0])
-            self._current_seconds = float(finite[-1])
-        else:
-            self._start_seconds = None
-            self._current_seconds = None
-        self.update()
-
-    def paintEvent(self, _event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor(C["bg_wave"]))
-
-        left = 10.0
-        right = max(left + 1.0, self.width() - 10.0)
-        track = QRectF(left, 5.0, right - left, 7.0)
-        painter.setPen(QPen(QColor(C["border_light"]), 1))
-        painter.setBrush(QBrush(QColor(C["bg_card"])))
-        painter.drawRoundedRect(track, 3.5, 3.5)
-
-        if self._current_seconds is not None:
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QBrush(QColor(C["blue"])))
-            painter.drawRoundedRect(track, 3.5, 3.5)
-            painter.setPen(QPen(QColor(C["text"]), 2))
-            painter.setBrush(QBrush(QColor(C["blue_light"])))
-            painter.drawEllipse(QRectF(right - 5.0, 1.5, 10.0, 14.0))
-
-        if not self._show_time_labels:
-            return
-
-        painter.setPen(QPen(QColor(C["text_dim"]), 1))
-        start_text = (
-            _format_monitoring_time(self._start_seconds)
-            if self._start_seconds is not None else "—"
-        )
-        current_text = (
-            _format_monitoring_time(self._current_seconds)
-            if self._current_seconds is not None else "—"
-        )
-        text_top = 16.0
-        half = self.width() / 2.0
-        painter.drawText(
-            QRectF(left, text_top, half - left, 18.0),
-            Qt.AlignLeft | Qt.AlignVCenter,
-            start_text,
-        )
-        painter.setPen(QPen(QColor(C["text"]), 1))
-        painter.drawText(
-            QRectF(half, text_top, right - half, 18.0),
-            Qt.AlignRight | Qt.AlignVCenter,
-            f"{t('wave_monitoring_moment')}: {current_text}",
-        )
-
-
 # ── Single labelled waveform row ─────────────────────────────────────────────
 
 _LBL_ROI   = 22   # было 11 px
@@ -217,10 +132,10 @@ _MAIN_AGG_STRETCH      = 4    # сводный график R / L (было 3)
 _MAIN_ROI_STRETCH      = 2    # малые ROI (было 1)
 
 _ROW_SIZES = {
-    "normal":  {"height": 68, "label_w": 96, "lbl_font": 22, "pct_w": 96, "pct_font": FONT_MEDICAL_VALUE},
-    "large":   {"height": 76, "label_w": 96, "lbl_font": 20, "pct_w": 96, "pct_font": FONT_MEDICAL_VALUE},
-    "medium":  {"height": 58, "label_w": 72, "lbl_font": 18, "pct_w": 84, "pct_font": 28},
-    "compact": {"height": 48, "label_w": 68, "lbl_font": 15, "pct_w": 78, "pct_font": 24},
+    "normal":  {"label_w": 96, "lbl_font": 22, "pct_w": 96, "pct_font": FONT_MEDICAL_VALUE},
+    "large":   {"label_w": 96, "lbl_font": 20, "pct_w": 96, "pct_font": FONT_MEDICAL_VALUE},
+    "medium":  {"label_w": 72, "lbl_font": 18, "pct_w": 84, "pct_font": 28},
+    "compact": {"label_w": 68, "lbl_font": 15, "pct_w": 78, "pct_font": 24},
 }
 
 
@@ -240,7 +155,7 @@ class _WaveRow(QWidget):
         if expand:
             self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         else:
-            self.setFixedHeight(spec["height"])
+            self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(4, 1, 4, 1)
         lay.setSpacing(6)
@@ -250,7 +165,6 @@ class _WaveRow(QWidget):
         self.metrics_stack = None
         metric_scale = 2 if stack_metrics else 1
         metric_width = spec["pct_w"] * metric_scale
-        metric_height = spec["height"] * metric_scale
 
         if label:
             lbl = QLabel(label)
@@ -269,7 +183,6 @@ class _WaveRow(QWidget):
             rr_box = QWidget()
             self.rr_box = rr_box
             rr_box.setFixedWidth(metric_width if stack_metrics else 100)
-            rr_box.setFixedHeight(metric_height)
             rr_lay = QVBoxLayout(rr_box)
             rr_lay.setContentsMargins(2, 0, 2, 0)
             rr_lay.setSpacing(0)
@@ -286,8 +199,9 @@ class _WaveRow(QWidget):
             )
             self.lbl_rr_unit = QLabel(t("wave_rr_unit"))
             self.lbl_rr_unit.setAlignment(Qt.AlignCenter)
+            unit_font = FONT_VALUE if stack_metrics else _LBL_UNIT
             self.lbl_rr_unit.setStyleSheet(
-                f"color: {C['text_dim']}; font-size: {_LBL_UNIT * metric_scale}px; background: transparent;"
+                f"color: {C['text_dim']}; font-size: {unit_font}px; background: transparent;"
             )
             rr_lay.addWidget(self._lbl_rr_title)
             rr_lay.addWidget(self.lbl_rr_val)
@@ -304,7 +218,6 @@ class _WaveRow(QWidget):
         pct_box = QWidget()
         self.pct_box = pct_box
         pct_box.setFixedWidth(metric_width)
-        pct_box.setFixedHeight(metric_height)
         pct_lay = QVBoxLayout(pct_box)
         pct_lay.setContentsMargins(2, 0, 2, 0)
         pct_lay.setSpacing(0)
@@ -327,7 +240,6 @@ class _WaveRow(QWidget):
         tr_box = QWidget()
         self.trend_box = tr_box
         tr_box.setFixedWidth(metric_width)
-        tr_box.setFixedHeight(metric_height)
         tr_lay = QVBoxLayout(tr_box)
         tr_lay.setContentsMargins(2, 0, 2, 0)
         tr_lay.setSpacing(0)
@@ -339,7 +251,6 @@ class _WaveRow(QWidget):
             f"color:{C['text_dim']};font-size:{dim}px;background:transparent;"
         )
         self.lbl_trend = MetricValueLabel()
-        self.lbl_trend.setFixedHeight((pct_font + 6) * metric_scale)
         self.lbl_trend.setAlignment(Qt.AlignCenter)
         self._apply_trend_style(0.0)
         tr_lay.addWidget(self._lbl_trend_title)
@@ -348,14 +259,15 @@ class _WaveRow(QWidget):
             metrics_stack = QWidget()
             self.metrics_stack = metrics_stack
             metrics_stack.setFixedWidth(metric_width)
-            metrics_stack.setFixedHeight(metric_height * 3 + 16)
-            metrics_lay = QVBoxLayout(metrics_stack)
+            metrics_lay = QGridLayout(metrics_stack)
             metrics_lay.setContentsMargins(0, 0, 0, 0)
-            metrics_lay.setSpacing(8)
-            metrics_lay.addWidget(self.rr_box)
-            metrics_lay.addWidget(pct_box)
-            metrics_lay.addWidget(tr_box)
-            lay.addWidget(metrics_stack, 0, Qt.AlignVCenter)
+            metrics_lay.setVerticalSpacing(0)
+            metrics_lay.addWidget(self.rr_box, 0, 0, Qt.AlignTop)
+            metrics_lay.addWidget(pct_box, 1, 0, Qt.AlignVCenter)
+            metrics_lay.addWidget(tr_box, 2, 0, Qt.AlignBottom)
+            metrics_lay.setRowStretch(0, 1)
+            metrics_lay.setRowStretch(2, 1)
+            lay.addWidget(metrics_stack)
         else:
             lay.addWidget(tr_box, 0, Qt.AlignVCenter)
 
@@ -534,6 +446,7 @@ class RegionalWaveformPanel(QWidget):
         self, column: _LungColumn, roi_start: int, band_count: int
     ) -> None:
         for row in column.rois:
+            row.hide()
             column.layout.removeWidget(row)
             row.deleteLater()
         colors = AERATION_ROI_R if column.section == "R" else AERATION_ROI_L
@@ -646,7 +559,6 @@ class WaveformPanel(QWidget):
         bottom_left_widget: QWidget | None = None,
         parent=None,
         *,
-        show_time_labels: bool = True,
         stack_global_metrics: bool = True,
         global_title_key: str = "wave_t_label",
         show_global_label: bool = True,
@@ -676,6 +588,7 @@ class WaveformPanel(QWidget):
         self._hdr_r = None
         self._hdr_l = None
         self._regional_widget = None
+        self._regional_scroll = None
         self.rows_r: list[_WaveRow] = []
         self.rows_l: list[_WaveRow] = []
 
@@ -761,7 +674,8 @@ class WaveformPanel(QWidget):
                     if section == "L":
                         reg_lay.addWidget(_vsep())
 
-                outer.addWidget(regional, stretch=_MAIN_REGIONAL_STRETCH)
+                self._regional_scroll = touch_scroll(regional)
+                outer.addWidget(self._regional_scroll, stretch=_MAIN_REGIONAL_STRETCH)
             else:
                 roi_size = "normal"
                 self._hdr_l = _SectionHeader("wave_l_label", "L")
@@ -792,9 +706,6 @@ class WaveformPanel(QWidget):
         if not expand_global and not self._dense:
             outer.addStretch()
 
-        self.monitoring_moment_bar = _MonitoringMomentBar(show_time_labels=show_time_labels)
-        outer.addWidget(self.monitoring_moment_bar)
-
         self.btn_event = None
         self._bottom_bar = None
         self._bottom_layout = None
@@ -804,7 +715,7 @@ class WaveformPanel(QWidget):
             if bottom_left_widget is not None:
                 bottom.setMinimumHeight(max(bottom_height, 112))
             else:
-                bottom.setFixedHeight(bottom_height)
+                bottom.setMinimumHeight(bottom_height)
             b_lay = QHBoxLayout(bottom)
             b_lay.setContentsMargins(8, 4, 8, 4)
             b_lay.setSpacing(16)
@@ -837,6 +748,7 @@ class WaveformPanel(QWidget):
         ):
             layout = self._regional_column_layouts[section]
             for row in target:
+                row.hide()
                 layout.removeWidget(row)
                 row.deleteLater()
             target.clear()
@@ -931,7 +843,6 @@ class WaveformPanel(QWidget):
         decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES,
     ):
         rois = waves["rois"]
-        self.monitoring_moment_bar.set_time_values(waves.get("time", ()))
         bands = self._roi_count // 2
         r_agg = np.mean(rois[:bands], axis=0)
         l_agg = np.mean(rois[bands:], axis=0)

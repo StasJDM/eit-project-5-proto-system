@@ -19,6 +19,7 @@ from ..application import (
 )
 from ..ui_text import format_display_number, ratio_to_percent
 from ..widgets.metric_value_label import MetricValueLabel
+from ..widgets.touch_scroll import touch_scroll
 from ..i18n import i18n, t
 from ..styles import AERATION_COLOR_T, C
 from ..widgets.lung_viz import LungVizWidget
@@ -33,7 +34,6 @@ class _MetricCard(QFrame):
         self._title_key = title_key
         self._unit_key = unit_key
         self.setObjectName("express_metric_card")
-        self.setMinimumWidth(280)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setStyleSheet(f"""
             QFrame#express_metric_card {{
@@ -63,7 +63,7 @@ class _MetricCard(QFrame):
         value_row.setSpacing(8)
         value_row.addStretch()
         self.value = MetricValueLabel()
-        self.value.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self.value.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
         self.value.setAlignment(Qt.AlignCenter)
         self.value.setStyleSheet(
             f"color:{C['text']};font-size:46px;font-weight:800;"
@@ -159,7 +159,8 @@ class ExpressMonitoringScreen(LiveScreen):
         visuals.addWidget(self._plethysmogram_panel, stretch=4)
 
         self._metrics_panel = QWidget()
-        metrics = QVBoxLayout(self._metrics_panel)
+        metrics_column = QWidget()
+        metrics = QVBoxLayout(metrics_column)
         metrics.setContentsMargins(0, 0, 0, 0)
         metrics.setSpacing(8)
         self.metric_rr = _MetricCard("express_metric_rr", "wave_rr_unit")
@@ -174,6 +175,10 @@ class ExpressMonitoringScreen(LiveScreen):
         )
         for card in self._metric_cards:
             metrics.addWidget(card, stretch=1)
+        metrics_panel_layout = QVBoxLayout(self._metrics_panel)
+        metrics_panel_layout.setContentsMargins(0, 0, 0, 0)
+        metrics_panel_layout.addWidget(touch_scroll(metrics_column))
+        self._metrics_panel.setMinimumWidth(280)
         root.addWidget(self._metrics_panel, stretch=1)
 
         if engineering_settings is not None:

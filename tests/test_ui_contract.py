@@ -17,10 +17,11 @@ os.environ.setdefault("EIT_DATABASE_PATH", ":memory:")
 os.environ.setdefault("EIT_RAW_DATA_DIR", "/tmp/eit-test-frames")
 os.environ.setdefault("EIT_EXPORT_DIR", "/tmp/eit-test-exports")
 
-from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QApplication, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
+    QApplication, QComboBox, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
+    QStyle, QStyleOptionButton, QStyleOptionComboBox,
 )
 from PySide6.QtTest import QSignalSpy, QTest
 
@@ -45,6 +46,7 @@ from app.screens.main_screen import (
     MAIN_LUNG_VIZ_MIN_HEIGHT,
     LeftPanel,
 )
+from app.widgets.lung_viz import LungVizWidget
 from app.widgets.waveform_panel import WaveformPanel
 from app.styles import C, FONT_BTN_START, FONT_LABEL, FONT_MEDICAL_VALUE, FONT_VALUE
 from app.ui_text import quality_reason_text, study_conclusion_text, study_status_text
@@ -496,19 +498,13 @@ class UiContractTest(unittest.TestCase):
                             self.assertLessEqual(label.heightForWidth(label.width()), label.height())
 
             np.testing.assert_array_equal(path._waves.row_global.canvas._data, waveform)
-            self.assertEqual(path._waves.monitoring_moment_bar.current_seconds, times[-1])
-            self.assertEqual(path._manual_combo.count() - 1, 11)
-            self.assertEqual(path._manual_combo.itemData(1, Qt.SizeHintRole).height(), 44)
-            path._manual_combo.setCurrentIndex(1)
-            path._manual_combo.activated.emit(1)
-            self.assertIs(container.breathing_classification.manual_assessment.breathing_class, BreathingClass.EUPNEA)
-            self.assertEqual(path._type_lbl.text(), t("analysis_bt_tachypnea"))
+            self.assertFalse(path.findChildren(QComboBox))
+            self.assertIsNone(container.breathing_classification.manual_assessment)
 
             for key, widget in (
                 ("analysis.breathing_waveform", path._waves),
                 ("analysis.breathing_rate", path._rate_card),
                 ("analysis.classification", path._type_card),
-                ("analysis.breathing_manual", path._manual_row),
                 ("analysis.breathing_tab", analysis._btn_path),
             ):
                 with self.subTest(element=key):
@@ -680,7 +676,6 @@ class UiContractTest(unittest.TestCase):
             self.assertTrue(header.isHidden())
             self.assertFalse(window._breathing_timer.isActive())
             self.assertFalse(path._waves.isHidden())
-            self.assertFalse(path._manual_row.isHidden())
 
             for language in LANGUAGES:
                 with self.subTest(language=language):
@@ -727,7 +722,12 @@ class UiContractTest(unittest.TestCase):
 
     def test_navigation_order_matches_specification_with_existing_touch_targets(self):
         window = MainWindow()
+        previous_language = i18n.lang
         try:
+            i18n.set_language("ru")
+            window.resize(1280, 768)
+            window.show()
+            self.app.processEvents()
             self.assertEqual(window.minimumWidth(), 1280)
             self.assertEqual(window.minimumHeight(), 768)
             expected = (
@@ -735,7 +735,7 @@ class UiContractTest(unittest.TestCase):
                 "system", "export", "reports", "debug", "express_monitoring", "peep",
             )
             self.assertEqual(set(window._screens), set(expected))
-            layout = window._nav.layout()
+            layout = window._nav._scroll.widget().layout()
             self.assertEqual(layout.count(), len(expected))
             self.assertEqual(
                 tuple(layout.itemAt(index).widget() for index in range(layout.count())),
@@ -743,8 +743,14 @@ class UiContractTest(unittest.TestCase):
             )
             for button in window._nav._buttons.values():
                 self.assertGreaterEqual(button.minimumHeight(), 44)
-                self.assertIn("padding: 6px 12px", button.styleSheet())
+                option = QStyleOptionButton()
+                button.initStyleOption(option)
+                area = button.style().subElementRect(QStyle.SE_PushButtonContents, option, button)
+                title = button.fontMetrics().size(Qt.TextShowMnemonic, button.text())
+                self.assertGreaterEqual(area.width(), title.width())
+                self.assertGreaterEqual(area.height(), title.height() - 2)
         finally:
+            i18n.set_language(previous_language)
             window.close()
 
     def test_status_bar_uses_a_newborn_pictogram_in_live_mode(self):
@@ -901,14 +907,15 @@ class UiContractTest(unittest.TestCase):
         finally:
             window.close()
 
-    def test_engineering_background_color_applies_without_restart(self):
+    def test_eit_presentation_settings_apply_without_restart(self):
         window = MainWindow()
         try:
-            current = window._container.engineering_settings.current
-            window._container.engineering_settings.save(replace(
-                current,
-                application_background_color="#123456",
-            ))
+            window._switch_screen("eit_settings")
+            screen = window._screens["eit_settings"]
+            screen._background_color.set_value("#123456")
+            screen._trend_presentation.set_value("lines")
+            screen._waveform_fill._btn_b.click()
+            screen._btn_save.click()
             self.app.processEvents()
 
             self.assertEqual(window._application_background_color, "#123456")
@@ -917,10 +924,26 @@ class UiContractTest(unittest.TestCase):
                 "background-color:#123456",
                 window._screens["patient"].styleSheet(),
             )
-            self.assertEqual(
-                window._container.engineering_settings.current.application_background_color,
-                "#123456",
-            )
+            self.assertEqual(window._screens["trends"]._trend_chart_mode, "lines")
+            self.assertFalse(window._screens["trends"]._waveform_fill_enabled)
+            self.assertFalse(window._screens["main"].waves._fill_enabled)
+
+            service = window._container.engineering_settings
+            hidden_keys = {
+                "eit_settings.trend_chart_mode", "eit_settings.background_color",
+                "eit_settings.waveform_fill",
+            }
+            service.save(replace(
+                service.current,
+                visible_elements=tuple(
+                    element for element in service.current.visible_elements
+                    if element not in hidden_keys
+                ),
+            ))
+            self.assertTrue(screen._trend_presentation.isHidden())
+            self.assertTrue(screen._background_color.isHidden())
+            self.assertTrue(screen._waveform_fill.isHidden())
+            self.assertTrue(screen._presentation_group.isHidden())
         finally:
             window.close()
 
@@ -1269,7 +1292,9 @@ class UiContractTest(unittest.TestCase):
             self.assertTrue(window._screens["main"].waves.row_velocity.isHidden())
             self.assertTrue(window._screens["patient"]._box_history.isHidden())
             self.assertTrue(window._screens["trends"]._selector.isHidden())
-            self.assertTrue(window._screens["analysis"]._reg_tab.lung_viz.isHidden())
+            analysis = window._screens["analysis"]
+            self.assertTrue(analysis._global_tab._left.lung_viz.isHidden())
+            self.assertFalse(analysis._reg_tab.findChildren(LungVizWidget))
             peep = window._screens["peep"]._tab
             self.assertTrue(peep.map_panel.isHidden())
             self.assertTrue(peep.legend.isHidden())
@@ -1671,6 +1696,38 @@ class UiContractTest(unittest.TestCase):
         finally:
             window.close()
 
+    def test_global_aeration_sidebar_fits_without_scroll(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            window.resize(window.minimumSize())
+            window.show()
+            window._switch_screen("analysis")
+            analysis = window._screens["analysis"]
+            analysis._switch_tab(2)
+            panel = analysis._global_tab._left
+            self.assertFalse(panel.findChildren(QScrollArea))
+            self.assertFalse(panel.findChildren(QComboBox))
+
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    analysis._on_paint()
+                    self.app.processEvents()
+                    self.assertEqual(panel.btn_start.text(), t("btn_start"))
+                    for widget in (panel.lung_viz, panel.bx_rr, panel.btn_start, panel.cnt_eit, panel.cnt_es):
+                        bounds = QRect(widget.mapTo(panel, QPoint()), widget.size())
+                        self.assertTrue(widget.isVisible())
+                        self.assertTrue(panel.rect().contains(bounds))
+
+            monitoring = window._container.monitoring
+            with patch.object(monitoring, "read_view", wraps=monitoring.read_view) as read_view:
+                analysis._on_paint()
+                read_view.assert_called_once_with(30.0)
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
     def test_graph_display_period_applies_to_main_and_analysis_screens(self):
         window = MainWindow()
         try:
@@ -1931,7 +1988,7 @@ class UiContractTest(unittest.TestCase):
                     reason = STRINGS["monitor_reason_cycles"][language]
                     self.assertEqual(main.left.box_rr._lbl_val.text(), "—")
                     self.assertIn(reason, main._quality_banner.text())
-                    self.assertIn(reason, analysis._analysis_status.text())
+                    self.assertIn(reason, analysis._rate_status.text())
 
             main.left.box_rr.hide()
             main._update_quality_banner(unavailable)
@@ -1942,7 +1999,8 @@ class UiContractTest(unittest.TestCase):
             main._update_quality_banner(available)
             analysis.update_params(available)
             self.assertNotIn(reason, main._quality_banner.text())
-            self.assertNotIn(reason, analysis._analysis_status.text())
+            self.assertEqual(analysis._rate_status.text(), "")
+            self.assertTrue(analysis._rate_status.isHidden())
 
             self.assertEqual(main.left.box_rr._lbl_val.text(), "15")
             self.assertFalse(main.left.box_rr.isHidden())
@@ -2670,7 +2728,9 @@ class UiContractTest(unittest.TestCase):
 
     def test_event_journal_filters_use_two_non_overlapping_rows(self):
         window = MainWindow()
+        previous_language = i18n.lang
         try:
+            i18n.set_language("ru")
             window.resize(1280, 800)
             window.show()
             window._switch_screen("service")
@@ -2696,7 +2756,78 @@ class UiContractTest(unittest.TestCase):
             self.assertGreaterEqual(
                 journal._btn_add.width(), journal._btn_add.sizeHint().width()
             )
+            combo = journal._combo_filter
+            option = QStyleOptionComboBox()
+            combo.initStyleOption(option)
+            field = combo.style().subControlRect(
+                QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, combo,
+            )
+            self.assertGreaterEqual(field.width(), max(
+                combo.fontMetrics().horizontalAdvance(combo.itemText(index))
+                for index in range(combo.count())
+            ))
         finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_regional_waveform_metrics_fit_when_showing_twenty_regions(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            i18n.set_language("ru")
+            window.resize(1280, 768)
+            window.show()
+            waves = window._screens["main"].waves
+            previous_rows = tuple(waves.rows_l)
+            settings = window._container.engineering_settings
+            settings.save(replace(settings.current, roi_count=20))
+            self.assertTrue(all(row.isHidden() for row in previous_rows))
+            self.app.processEvents()
+            scroll = waves._regional_scroll
+            self.assertGreater(scroll.verticalScrollBar().maximum(), 0)
+            self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+            for row in (*waves.rows_l, *waves.rows_r):
+                self.assertTrue(row.rect().contains(row.pct_box.geometry()))
+                self.assertTrue(row.rect().contains(row.trend_box.geometry()))
+            scroll.ensureWidgetVisible(waves.rows_l[-1])
+            self.assertFalse(waves.rows_l[-1].visibleRegion().isEmpty())
+        finally:
+            i18n.set_language(previous_language)
+            window.close()
+
+    def test_report_study_selector_wraps_a_long_patient_name(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            i18n.set_language("ru")
+            repos = window._container.repositories
+            patient = Patient(
+                family_name="Александрова-Серебрякова",
+                given_name="Александра",
+                middle_name="Владимировна",
+            )
+            repos.patients.save(patient)
+            lifecycle = window._container.study_lifecycle
+            lifecycle.select_patient(patient.id)
+            study = lifecycle.create_study()
+            window.resize(1280, 768)
+            window.show()
+            window._switch_screen("reports")
+            self.app.processEvents()
+            screen = window._screens["reports"]
+            combo = screen._combo_study
+            self.assertEqual(combo.currentData(), study.id)
+            self.assertIn(patient.family_name, combo.currentText())
+            option = QStyleOptionComboBox()
+            combo.initStyleOption(option)
+            field = combo._text_rect(option)
+            text = combo.fontMetrics().boundingRect(
+                QRect(0, 0, field.width(), 0), Qt.TextWordWrap, combo.currentText(),
+            )
+            self.assertGreaterEqual(field.height(), text.height())
+            self.assertEqual(screen.findChild(QScrollArea).horizontalScrollBar().maximum(), 0)
+        finally:
+            i18n.set_language(previous_language)
             window.close()
 
 

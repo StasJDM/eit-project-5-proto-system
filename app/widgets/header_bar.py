@@ -138,7 +138,7 @@ class HeaderBar(QWidget):
 
         # ── Time ─────────────────────────────────────────────────────────────
         self.lbl_time = QLabel("00:00")
-        self.lbl_time.setFixedWidth(70)
+        self.lbl_time.setMinimumWidth(70)
         self.lbl_time.setAlignment(Qt.AlignCenter)
         self.lbl_time.setStyleSheet(
             f"color: {C['text']}; font-size: {FONT_VALUE}px; font-weight: bold; background: transparent;"
@@ -332,6 +332,7 @@ class HeaderBar(QWidget):
                 border: 1px solid {C['border']};
                 border-radius: 4px;
                 font-size: 20px;
+                padding: 0;
             }}
             QPushButton:hover {{ background-color: {C['blue_hover']}; }}
         """

@@ -18,15 +18,24 @@ class MetricValueLabel(QLabel):
         painter = QPainter(self)
         font = painter.font()
         rect = self.contentsRect().adjusted(2, 0, -2, 0)
-        width = rect.width()
         size = font.pixelSize()
         text = self.text()
-        if size > 0 and width > 0:
-            advance = QFontMetrics(font, self).horizontalAdvance(text)
-            if advance > width:
-                font.setPixelSize(max(1, size * width // advance))
-                while font.pixelSize() > 1 and QFontMetrics(font, self).horizontalAdvance(text) > width:
-                    font.setPixelSize(font.pixelSize() - 1)
+        if size > 0 and rect.isValid():
+            metrics = QFontMetrics(font, self)
+            advance = metrics.horizontalAdvance(text)
+            if advance > rect.width() or metrics.height() > rect.height():
+                size = max(1, min(
+                    size * rect.width() // max(1, advance),
+                    size * rect.height() // metrics.height(),
+                ))
+                font.setPixelSize(size)
+                metrics = QFontMetrics(font, self)
+            while size > 1 and (
+                metrics.horizontalAdvance(text) > rect.width() or metrics.height() > rect.height()
+            ):
+                size -= 1
+                font.setPixelSize(size)
+                metrics = QFontMetrics(font, self)
         painter.setFont(font)
         painter.setPen(self.palette().color(self.foregroundRole()))
         painter.drawText(rect, self.alignment() | Qt.TextSingleLine, text)

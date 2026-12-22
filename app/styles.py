@@ -151,7 +151,7 @@ def yellow_btn_style() -> str:
             border-radius: 4px;
             font-size: {FONT_BTN_ACTION}px;
             font-weight: 500;
-            padding: 8px 16px;
+            padding: 4px 16px;
         }}
         QPushButton:hover {{ background-color: #4a3c00; }}
         QPushButton:pressed {{ background-color: #2a2000; }}
@@ -160,13 +160,12 @@ def yellow_btn_style() -> str:
 
 def configure_action_btn(btn, min_width: int = 160) -> None:
     """Size a bottom-bar yellow action button for one- or two-line labels."""
-    btn.setFixedHeight(ACTION_BTN_HEIGHT)
+    btn.setMinimumHeight(ACTION_BTN_HEIGHT)
     btn.setMinimumWidth(min_width)
     btn.setStyleSheet(yellow_btn_style())
 
 
 EVENT_MARKER_BTN_HEIGHT = 52
-EVENT_MARKER_BTN_MIN_WIDTH = 240
 
 
 def event_marker_btn_style() -> str:
@@ -178,17 +177,16 @@ def event_marker_btn_style() -> str:
             border-radius: 4px;
             font-size: {FONT_BTN_ACTION}px;
             font-weight: bold;
-            padding: 8px 20px;
+            padding: 8px 16px;
         }}
         QPushButton:hover {{ background-color: #2a1e00; }}
         QPushButton:pressed {{ background-color: #120c00; }}
     """
 
 
-def configure_event_marker_btn(btn, min_width: int = EVENT_MARKER_BTN_MIN_WIDTH) -> None:
+def configure_event_marker_btn(btn) -> None:
     """Size the event-marker button (used on monitoring waveform screens)."""
-    btn.setFixedHeight(EVENT_MARKER_BTN_HEIGHT)
-    btn.setMinimumWidth(min_width)
+    btn.setMinimumHeight(EVENT_MARKER_BTN_HEIGHT)
     btn.setStyleSheet(event_marker_btn_style())
 
 

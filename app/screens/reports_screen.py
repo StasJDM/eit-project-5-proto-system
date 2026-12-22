@@ -23,6 +23,7 @@ from ..application.reporting import ADVERSE_EVENTS_REPORT, STUDY_REPORT, Medical
 from ..i18n import i18n, t
 from ..styles import C, FONT_BASE, FONT_TITLE, configure_action_btn, yellow_btn_style
 from ..technical_logging import get_logger, technical_event
+from ..widgets.wrapped_combo import WrappedComboBox
 
 
 _logger = get_logger("reports")
@@ -167,14 +168,14 @@ class ReportsScreen(QWidget):
         patient_row = QHBoxLayout()
         self._lbl_patient = QLabel(t("rep_patient") + ":")
         patient_row.addWidget(self._lbl_patient)
-        self._combo_study = QComboBox()
+        self._combo_study = WrappedComboBox()
         self._combo_study.currentIndexChanged.connect(self._sync_period)
         patient_row.addWidget(self._combo_study, 1)
         form.addLayout(patient_row)
 
         period = QHBoxLayout()
         self._lbl_period = QLabel(t("rep_period") + ":")
-        period.addWidget(self._lbl_period)
+        form.addWidget(self._lbl_period)
         self._from = QDateTimeEdit()
         self._from.setDisplayFormat("dd.MM.yyyy HH:mm:ss")
         self._from.setTimeZone(QTimeZone.utc())
@@ -238,11 +239,13 @@ class ReportsScreen(QWidget):
                 name = _patient_name(patient)
                 self._combo_study.addItem(f"{name} · {str(study.id)[:8]}", study.id)
         self._combo_study.blockSignals(False)
+        self._combo_study.update_text_height()
         self._refresh_rows()
         self._sync_period()
 
     def _refresh_rows(self):
         for row in self._rows:
+            row.hide()
             self._list_layout.removeWidget(row)
             row.deleteLater()
         self._rows.clear()

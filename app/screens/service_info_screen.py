@@ -11,11 +11,13 @@ from datetime import datetime, timezone
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QFrame, QScrollArea, QComboBox, QDialog, QTextEdit, QLineEdit, QDateTimeEdit,
-    QSizePolicy, QMessageBox, QGridLayout, QTabBar, QStyledItemDelegate, QScroller,
+    QFrame, QScrollArea, QComboBox, QDialog, QTextEdit, QLineEdit, QDateTimeEdit, QLayout,
+    QSizePolicy, QMessageBox, QTabBar, QStyledItemDelegate, QScroller,
 )
 from PySide6.QtCore import Qt, QSize, Signal
 
+from ..widgets.wrapped_label import WrappedLabel
+from ..widgets.wrapped_combo import WrappedComboBox
 from ..application import (
     DEFAULT_OPERATOR_NAME, AdverseEventError, AdverseEventService,
     EventMarkerError, EventMarkerService,
@@ -156,9 +158,8 @@ class AddEventDialog(QDialog):
         classification_layout.setContentsMargins(0, 0, 0, 0)
         self._lbl_classification = QLabel()
         self._lbl_classification.setWordWrap(True)
-        self._combo_classification = QComboBox()
+        self._combo_classification = WrappedComboBox()
         self._combo_classification.setAccessibleName(t("svc_classification_select"))
-        self._combo_classification.setItemDelegate(QStyledItemDelegate(self._combo_classification))
         self._lbl_classification.setBuddy(self._combo_classification)
         classification_layout.addWidget(self._lbl_classification)
         classification_layout.addWidget(self._combo_classification)
@@ -319,7 +320,6 @@ class _EventRow(QFrame):
     def __init__(self, num: int, event: dict, even: bool, parent=None):
         super().__init__(parent)
         bg = C['bg_card'] if even else C['bg_panel']
-        self.setMinimumHeight(_ROW_H)
         self.setStyleSheet(f"""
             QFrame {{
                 background-color: {bg};
@@ -334,7 +334,8 @@ class _EventRow(QFrame):
 
         lay.addWidget(self._cell(str(num), width=_NUM_W, center=True, dim=True))
         lay.addWidget(self._vsep())
-        lay.addWidget(self._cell(event["dt"], width=_DT_W, mono=True))
+        date_time = self._cell(event["dt"].replace("  ", "\n", 1), width=_DT_W, mono=True)
+        lay.addWidget(date_time)
         lay.addWidget(self._vsep())
 
         type_lbl = self._type_badge(event["type"])
@@ -343,9 +344,13 @@ class _EventRow(QFrame):
         lay.addWidget(type_lbl)
         lay.addWidget(self._vsep())
 
-        desc_lbl = self._cell(event["desc"])
+        desc_lbl = WrappedLabel(event["desc"])
+        desc_lbl.setTextFormat(Qt.PlainText)
+        desc_lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        desc_lbl.setStyleSheet(
+            f"color:{C['text']};background:transparent;font-size:{FONT_BASE}px;"
+        )
         desc_lbl.setToolTip(event["desc"])
-        desc_lbl.setWordWrap(True)
         desc_lbl.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         desc_lbl.setContentsMargins(10, 4, 10, 4)
         lay.addWidget(desc_lbl, stretch=1)
@@ -357,6 +362,10 @@ class _EventRow(QFrame):
                 lambda _checked=False, item=source_event: self.correction_requested.emit(item)
             )
             lay.addWidget(correction)
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        return QSize(hint.width(), max(_ROW_H, hint.height()))
 
     # ── Badge colours by event type ──────────────────────────────────────────
 
@@ -466,7 +475,7 @@ class ServiceInfoScreen(QWidget):
         scope_lay.addWidget(self._lbl_session)
         scope_lay.addStretch()
         self._combo_scope = QComboBox()
-        self._combo_scope.setFixedWidth(250)
+        self._combo_scope.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self._combo_scope.addItem(t("svc_scope_current"), False)
         self._combo_scope.addItem(t("svc_scope_all"), True)
         self._combo_scope.currentIndexChanged.connect(self._on_scope_changed)
@@ -475,32 +484,35 @@ class ServiceInfoScreen(QWidget):
 
         # ── Toolbar (filter + add button) ─────────────────────────────────────
         self._toolbar = QWidget()
-        toolbar = QGridLayout(self._toolbar)
+        toolbar = QVBoxLayout(self._toolbar)
         toolbar.setContentsMargins(0, 0, 0, 0)
-        toolbar.setHorizontalSpacing(12)
-        toolbar.setVerticalSpacing(10)
-        toolbar.setColumnStretch(2, 1)
-        toolbar.setColumnStretch(3, 1)
+        toolbar.setSpacing(10)
+        filters = QHBoxLayout()
+        filters.setSpacing(12)
+        toolbar.addLayout(filters)
+        period = QHBoxLayout()
+        period.setSpacing(12)
+        toolbar.addLayout(period)
 
         self._lbl_filter = QLabel(t("svc_filter_type"))
         self._lbl_filter.setStyleSheet(
             f"color:{C['text_dim']};font-size:{_SVC_LABEL_FONT}px;background:transparent;"
         )
-        toolbar.addWidget(self._lbl_filter, 0, 0)
+        filters.addWidget(self._lbl_filter)
 
         self._combo_filter = QComboBox()
-        self._combo_filter.setFixedWidth(220)
+        self._combo_filter.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self._combo_filter.setStyleSheet(f"""
             QComboBox {{
                 background-color: {C['bg_card']};
                 color: {C['text']};
                 border: 1px solid {C['border_light']};
                 border-radius: 4px;
-                padding: 4px 8px;
+                padding: 4px 4px;
                 font-size: {FONT_BASE}px;
                 min-height: 28px;
             }}
-            QComboBox::drop-down {{ border: none; width: 24px; }}
+            QComboBox::drop-down {{ border: none; width: 20px; }}
             QComboBox QAbstractItemView {{
                 background-color: {C['bg_panel']};
                 color: {C['text']};
@@ -510,19 +522,18 @@ class ServiceInfoScreen(QWidget):
         """)
         self._rebuild_combo()
         self._combo_filter.currentIndexChanged.connect(self._on_filter_changed)
-        toolbar.addWidget(self._combo_filter, 0, 1)
+        filters.addWidget(self._combo_filter)
 
         self._edit_search = QLineEdit()
         self._edit_search.setPlaceholderText(t("svc_search_placeholder"))
-        self._edit_search.setMinimumWidth(220)
         self._edit_search.textChanged.connect(self._on_search_changed)
-        toolbar.addWidget(self._edit_search, 0, 2, 1, 2)
+        filters.addWidget(self._edit_search, stretch=1)
 
         self._lbl_period = QLabel(t("svc_filter_period"))
         self._lbl_period.setStyleSheet(
             f"color:{C['text_dim']};font-size:{FONT_BASE}px;background:transparent;"
         )
-        toolbar.addWidget(self._lbl_period, 1, 0)
+        period.addWidget(self._lbl_period)
 
         self._date_from = QDateTimeEdit()
         self._date_from.setDisplayFormat("dd.MM.yyyy HH:mm")
@@ -530,23 +541,24 @@ class ServiceInfoScreen(QWidget):
         self._date_from.setMinimumWidth(210)
         self._date_from.setDateTime(datetime(2000, 1, 1))
         self._date_from.dateTimeChanged.connect(lambda _value: self._rebuild_list())
-        toolbar.addWidget(self._date_from, 1, 1)
+        period.addWidget(self._date_from)
         self._lbl_date_to = QLabel(t("svc_filter_to"))
         self._lbl_date_to.setAlignment(Qt.AlignCenter)
         self._lbl_date_to.setStyleSheet(
             f"color:{C['text_dim']};font-size:{FONT_BASE}px;background:transparent;"
         )
-        toolbar.addWidget(self._lbl_date_to, 1, 2)
+        period.addWidget(self._lbl_date_to)
         self._date_to = QDateTimeEdit()
         self._date_to.setDisplayFormat("dd.MM.yyyy HH:mm")
         self._date_to.setCalendarPopup(True)
         self._date_to.setMinimumWidth(210)
         self._date_to.setDateTime(datetime.now().replace(hour=23, minute=59, second=59))
         self._date_to.dateTimeChanged.connect(lambda _value: self._rebuild_list())
-        toolbar.addWidget(self._date_to, 1, 3)
+        period.addWidget(self._date_to)
+        period.addStretch()
 
         self._btn_reset = QPushButton(t("svc_btn_reset_filter"))
-        self._btn_reset.setFixedHeight(42)
+        self._btn_reset.setMinimumHeight(44)
         self._btn_reset.setStyleSheet(f"""
             QPushButton {{
                 background-color: {C['bg_nav']};
@@ -559,11 +571,10 @@ class ServiceInfoScreen(QWidget):
             QPushButton:hover {{ background-color: {C['nav_hover']}; }}
         """)
         self._btn_reset.clicked.connect(self._reset_filter)
-        toolbar.addWidget(self._btn_reset, 1, 4)
+        period.addWidget(self._btn_reset)
 
         self._btn_add = QPushButton(t("svc_btn_add"))
-        self._btn_add.setFixedHeight(42)
-        self._btn_add.setMinimumWidth(230)
+        self._btn_add.setMinimumHeight(44)
         self._btn_add.setStyleSheet(f"""
             QPushButton {{
                 background-color: {C['ok']};
@@ -578,7 +589,7 @@ class ServiceInfoScreen(QWidget):
             QPushButton:pressed {{ background-color: #1b5e20; }}
         """)
         self._btn_add.clicked.connect(self._open_add_dialog)
-        toolbar.addWidget(self._btn_add, 0, 4)
+        filters.addWidget(self._btn_add)
 
         outer.addWidget(self._toolbar)
 
@@ -609,6 +620,7 @@ class ServiceInfoScreen(QWidget):
         self._list_container = QWidget()
         self._list_container.setStyleSheet("background:transparent;")
         self._list_layout = QVBoxLayout(self._list_container)
+        self._list_layout.setSizeConstraint(QLayout.SetMinimumSize)
         self._list_layout.setContentsMargins(0, 0, 0, 0)
         self._list_layout.setSpacing(0)
 
@@ -632,7 +644,7 @@ class ServiceInfoScreen(QWidget):
 
     def _build_header(self) -> QFrame:
         frame = QFrame()
-        frame.setFixedHeight(44)
+        frame.setMinimumHeight(44)
         frame.setStyleSheet(f"""
             QFrame {{
                 background-color: {C['bg_nav']};
@@ -684,6 +696,7 @@ class ServiceInfoScreen(QWidget):
         while self._list_layout.count():
             item = self._list_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()
                 item.widget().deleteLater()
 
         visible = [

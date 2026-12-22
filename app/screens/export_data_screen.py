@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from uuid import UUID
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QScrollArea, QVBoxLayout, QWidget,
@@ -80,6 +81,8 @@ class _StudyRow(QWidget):
             getattr(patient, "middle_name", None),
         ))) or getattr(patient, "external_id", None) or "—"
         self._label = QLabel()
+        self._label.setWordWrap(True)
+        self._label.setTextFormat(Qt.PlainText)
         self._label.setStyleSheet(f"color:{C['text']};font-size:{FONT_BASE}px;")
         layout.addWidget(self._label, 1)
         date = QLabel(study.created_at_utc.astimezone().strftime("%d.%m.%Y %H:%M"))
@@ -139,7 +142,7 @@ class ExportDataScreen(QWidget):
         self._fmt_btns = {}
         for fmt in self._FORMATS:
             button = QPushButton(fmt)
-            button.setFixedHeight(42)
+            button.setMinimumHeight(46)
             button.setStyleSheet(_fmt_btn_style())
             button.clicked.connect(lambda _=False, value=fmt: self._select_format(value))
             self._box_format.body_layout.addWidget(button)
@@ -194,6 +197,7 @@ class ExportDataScreen(QWidget):
         while self._history_layout.count():
             item = self._history_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()
                 item.widget().deleteLater()
         self._history_rows.clear()
         if self._service is not None:

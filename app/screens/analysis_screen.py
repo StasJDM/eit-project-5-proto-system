@@ -3,15 +3,14 @@
 from .base_screen import LiveScreen
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
-    QFrame, QSizePolicy, QGridLayout, QStackedWidget, QComboBox,
+    QFrame, QSizePolicy, QGridLayout, QStackedWidget,
 )
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import Qt
 from ..application import (
-    DEFAULT_DISPLAY_DECIMAL_PLACES,
-    BreathingClass, BreathingClassificationResult, BreathingClassificationService,
+    DEFAULT_DISPLAY_DECIMAL_PLACES, AerationAlgorithmParameters,
+    BreathingClass, BreathingClassificationResult,
     EventMarkerService, MonitoringData,
 )
-from ..domain import DataQuality
 from ..application.engineering_settings import DEFAULT_BREATHING_IDENTIFICATION_METHOD
 from ..application.monitoring import DISPLAY_WINDOW_SEC
 from ..session_timers import SessionTimers
@@ -21,15 +20,17 @@ from ..widgets.lung_viz import (
     PEEP_HORIZON_COLOR, PEEP_SILENT_COLOR,
 )
 from ..widgets.metric_value_label import MetricValueLabel
+from ..widgets.touch_scroll import touch_scroll
 from ..widgets.waveform_panel import WaveformPanel, RegionalWaveformPanel
 from ..styles import C, configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT, TAB_BAR_FONT, FONT_SMALL, FONT_LABEL, FONT_VALUE, FONT_MEDICAL_VALUE, FONT_BTN_START, stop_button_style
 from ..i18n import t, i18n
 from ..ui_text import (
-    breathing_result_text, breathing_type_text, format_display_number,
-    is_experimental_breathing_result, quality_text, ratio_to_percent, respiratory_rate_status_text,
+    breathing_result_text, format_display_number,
+    is_experimental_breathing_result, ratio_to_percent, respiratory_rate_status_text,
 )
 
 PAINT_MS  = 100
+_GLOBAL_AERATION_WINDOW_SEC = AerationAlgorithmParameters().analysis_window_seconds
 
 
 class _PBox(QFrame):
@@ -38,10 +39,11 @@ class _PBox(QFrame):
     _W = 152
     _H = 64
 
-    def __init__(self, label: str, w: int | None = None, parent=None):
+    def __init__(self, label: str, w: int | None = None, parent=None, *, stacked: bool = False):
         super().__init__(parent)
         self.setObjectName("param_box")
-        self.setFixedSize(w if w is not None else self._W, self._H)
+        self.setFixedWidth(w if w is not None else self._W)
+        self.setMinimumHeight(self._H)
         self.setStyleSheet(f"""
             QFrame#param_box {{
                 background-color: {C['bg_card']};
@@ -53,9 +55,9 @@ class _PBox(QFrame):
                 border: none;
             }}
         """)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(12, 6, 12, 6)
-        lay.setSpacing(10)
+        lay = QVBoxLayout(self) if stacked else QHBoxLayout(self)
+        lay.setContentsMargins(12, 4 if stacked else 6, 12, 4 if stacked else 6)
+        lay.setSpacing(2 if stacked else 10)
 
         self.title = QLabel(label)
         self.title.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
@@ -166,11 +168,10 @@ class _BottomBar(QWidget):
 class _GlobalLeftPanel(QWidget):
     """Левая панель вкладки «Глобальная аэрация»: визуализация + параметры + кнопки."""
 
-    analysis_selection_changed = Signal(float, object)
-
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedWidth(380)
+        self._running = False
+        self.setFixedWidth(440)
         self.setStyleSheet(
             f"background:{C['bg_panel']};border-right:2px solid {C['border']};"
         )
@@ -178,40 +179,9 @@ class _GlobalLeftPanel(QWidget):
         lay.setContentsMargins(6, 6, 6, 8)
         lay.setSpacing(6)
 
-        selection = QWidget()
-        selection.setStyleSheet("background:transparent;")
-        sl = QGridLayout(selection)
-        sl.setContentsMargins(2, 0, 2, 0)
-        sl.setHorizontalSpacing(6)
-        sl.setVerticalSpacing(3)
-        self._window_label = QLabel()
-        self._cycle_label = QLabel()
-        self._window_combo = QComboBox()
-        self._cycle_combo = QComboBox()
-        for seconds in (5.0, 15.0, 30.0, 60.0):
-            self._window_combo.addItem("", seconds)
-        for count in (None, 1, 3, 5):
-            self._cycle_combo.addItem("", count)
-        self._window_combo.setCurrentIndex(2)
-        for widget in (
-            self._window_label, self._cycle_label,
-            self._window_combo, self._cycle_combo,
-        ):
-            widget.setStyleSheet(
-                f"color:{C['text']};background:{C['bg_card']};"
-                f"font-size:{FONT_SMALL}px;"
-            )
-        sl.addWidget(self._window_label, 0, 0)
-        sl.addWidget(self._window_combo, 0, 1)
-        sl.addWidget(self._cycle_label, 1, 0)
-        sl.addWidget(self._cycle_combo, 1, 1)
-        lay.addWidget(selection)
-        self._window_combo.currentIndexChanged.connect(self._emit_selection)
-        self._cycle_combo.currentIndexChanged.connect(self._emit_selection)
-
         self.lung_viz = LungVizWidget()
-        self.lung_viz.setMinimumHeight(220)
-        lay.addWidget(self.lung_viz)
+        self.lung_viz.setMinimumHeight(180)
+        lay.addWidget(self.lung_viz, stretch=1)
 
         lay.addWidget(_hsep())
 
@@ -219,52 +189,48 @@ class _GlobalLeftPanel(QWidget):
         gl = QGridLayout(grid)
         gl.setContentsMargins(2, 2, 2, 2)
         gl.setSpacing(8)
-        self.bx_t   = _PBox("T, %")
-        self.bx_r   = _PBox("R, %")
-        self.bx_l   = _PBox("L, %")
-        self.bx_lr  = _PBox("R/L, %")
-        self.bx_vd  = _PBox("V/D, %")
-        self.bx_rr  = _PBox(t("wave_rr_short"))
+        self.bx_t   = _PBox("T, %", w=132, stacked=True)
+        self.bx_r   = _PBox("R, %", w=132, stacked=True)
+        self.bx_l   = _PBox("L, %", w=132, stacked=True)
+        self.bx_lr  = _PBox("R/L, %", w=132, stacked=True)
+        self.bx_vd  = _PBox("V/D, %", w=132, stacked=True)
+        self.bx_rr  = _PBox(t("wave_rr_short"), w=132, stacked=True)
         gl.addWidget(self.bx_t,  0, 0)
-        gl.addWidget(self.bx_r,  1, 0)
-        gl.addWidget(self.bx_l,  2, 0)
-        gl.addWidget(self.bx_lr, 0, 1)
+        gl.addWidget(self.bx_r,  0, 1)
+        gl.addWidget(self.bx_l,  0, 2)
+        gl.addWidget(self.bx_lr, 1, 0)
         gl.addWidget(self.bx_vd, 1, 1)
-        gl.addWidget(self.bx_rr, 2, 1)
+        gl.addWidget(self.bx_rr, 1, 2)
         lay.addWidget(grid)
 
-        self._analysis_status = QLabel()
-        self._analysis_status.setWordWrap(True)
-        self._analysis_status.setStyleSheet(
+        self._rate_status = QLabel()
+        self._rate_status.hide()
+        self._rate_status.setWordWrap(True)
+        self._rate_status.setStyleSheet(
             f"color:{C['text_dim']};font-size:{FONT_SMALL}px;background:transparent;"
         )
-        lay.addWidget(self._analysis_status)
+        lay.addWidget(self._rate_status)
 
         lay.addWidget(_hsep())
-        lay.addStretch()
 
         self.btn_start = QPushButton(_start_btn_text(False))
         _configure_start_btn(self.btn_start)
-        lay.addWidget(self.btn_start)
 
-        counters = QWidget()
-        counters.setStyleSheet("background:transparent;")
-        cl = QGridLayout(counters)
-        cl.setContentsMargins(0, 0, 0, 0)
-        cl.setHorizontalSpacing(12)
-        cl.setVerticalSpacing(6)
         self.cnt_eit = DurationCounter("param_eit_duration", stacked=True)
         self.cnt_es  = DurationCounter("param_es_time", stacked=True)
-        cl.addWidget(self.cnt_eit, 0, 0)
-        cl.addWidget(self.cnt_es,  0, 1)
-        cl.setColumnStretch(0, 2)
-        cl.setColumnStretch(1, 3)
-        lay.addWidget(counters)
+
+        controls = QHBoxLayout()
+        controls.setSpacing(10)
+        controls.addWidget(self.btn_start)
+        controls.addWidget(self.cnt_eit, stretch=2)
+        controls.addWidget(self.cnt_es, stretch=3)
+        lay.addLayout(controls)
 
         i18n.language_changed.connect(self.retranslate)
         self.retranslate()
 
     def sync_start(self, running: bool):
+        self._running = running
         self.btn_start.setText(_start_btn_text(running))
         self.btn_start.setStyleSheet(_START_STYLE_RUN if running else "")
 
@@ -287,60 +253,13 @@ class _GlobalLeftPanel(QWidget):
             getattr(snap, "reconstruction_map", None),
             getattr(snap, "absolute_conductivity_map", None),
         )
-        quality = quality_text(DataQuality.VALID)
-        cycles = getattr(snap, "complete_cycle_count", 0)
-        selected = getattr(snap, "selected_cycle_count", None)
-        cycle_text = f"{cycles}" if selected is None else f"{cycles}/{selected}"
-        rate_status = (
-            "" if self.bx_rr.isHidden() else respiratory_rate_status_text(snap)
-        )
-        self._analysis_status.setText(
-            f"{t('analysis_quality')}: {quality} · "
-            f"{t('analysis_cycles_found')}: {cycle_text}\n"
-            f"{getattr(snap, 'algorithm_version', '—')} · "
-            f"{getattr(snap, 'analyzed_sample_count', 0)} "
-            f"{t('analysis_samples')}"
-            + (f"\n{rate_status}" if rate_status else "")
-        )
-        params = getattr(snap, "algorithm_parameters", None)
-        if params is not None:
-            detector_key = {
-                "mad_mean": "sys_peak_detector_mad_mean",
-                "derivative": "sys_peak_detector_derivative",
-                "legacy": "sys_peak_detector_legacy",
-            }.get(params.peak_detection_method, "sys_peak_detector_mad_mean")
-            self._analysis_status.setToolTip(
-                f"{t('analysis_param_sample_rate')}: "
-                f"{params.sample_rate_hz:g} {t('analysis_unit_hz')}; "
-                f"{t('analysis_param_smoothing')}: {params.smoothing_samples}; "
-                f"{t('analysis_param_min_cycles')}: {params.minimum_complete_cycles}; "
-                f"{t('analysis_param_rr_range')}: "
-                f"{params.minimum_rr_bpm:g}–{params.maximum_rr_bpm:g} {t('wave_rr_unit')}; "
-                f"{t('sys_engineering_peak_detector')} {t(detector_key)}"
-            )
-
-    @property
-    def analysis_selection(self) -> tuple[float, int | None]:
-        return (
-            float(self._window_combo.currentData()),
-            self._cycle_combo.currentData(),
-        )
-
-    def _emit_selection(self):
-        window, cycles = self.analysis_selection
-        self.analysis_selection_changed.emit(window, cycles)
+        rate_status = "" if self.bx_rr.isHidden() else respiratory_rate_status_text(snap)
+        self._rate_status.setText(rate_status)
+        self._rate_status.setVisible(bool(rate_status))
 
     def retranslate(self):
-        self._window_label.setText(t("analysis_interval"))
-        self._cycle_label.setText(t("analysis_cycles"))
         self.bx_rr.title.setText(t("wave_rr_short"))
-        for index, seconds in enumerate((5, 15, 30, 60)):
-            self._window_combo.setItemText(index, f"{seconds} {t('analysis_seconds_short')}")
-        self._cycle_combo.setItemText(0, t("analysis_all_cycles"))
-        for index, count in enumerate((1, 3, 5), start=1):
-            self._cycle_combo.setItemText(index, str(count))
-        self.cnt_eit.retranslate()
-        self.cnt_es.retranslate()
+        self.btn_start.setText(_start_btn_text(self._running))
 
 
 class GlobalTab(QWidget):
@@ -360,10 +279,6 @@ class GlobalTab(QWidget):
 
         self.btn_start = self._left.btn_start
         self.btn_event = self._waves.btn_event
-
-    @property
-    def analysis_selection(self) -> tuple[float, int | None]:
-        return self._left.analysis_selection
 
     def sync_start(self, running: bool):
         self._left.sync_start(running)
@@ -400,17 +315,12 @@ class RegionalTab(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # ── Верхняя часть: визуализация + параметры ───────────────────────────
+        # ── Верхняя часть: параметры ───────────────────────────
         upper = QWidget()
-        upper.setMaximumHeight(168)
         upper.setStyleSheet(f"background:{C['bg_panel']};")
         upper_lay = QHBoxLayout(upper)
         upper_lay.setContentsMargins(8, 6, 8, 6)
         upper_lay.setSpacing(10)
-
-        self.lung_viz = LungVizWidget()
-        self.lung_viz.setFixedSize(150, 150)
-        upper_lay.addWidget(self.lung_viz)
 
         pg = QWidget()
         pg.setStyleSheet("background:transparent;")
@@ -434,7 +344,7 @@ class RegionalTab(QWidget):
         root.addWidget(_hsep())
 
         self._waves = RegionalWaveformPanel(roi_count=roi_count)
-        root.addWidget(self._waves, stretch=1)
+        root.addWidget(touch_scroll(self._waves), stretch=1)
 
         # ── Нижняя панель ─────────────────────────────────────────────────────
         self._bar = _BottomBar()
@@ -460,12 +370,6 @@ class RegionalTab(QWidget):
             (self.bx_lr, ratio_to_percent(snap.lr_ratio)), (self.bx_vd, ratio_to_percent(snap.vd_ratio)),
         ):
             box.set_value(value, decimal_places)
-        self.lung_viz.update_state(
-            snap.phase,
-            snap.roi_pct,
-            getattr(snap, "reconstruction_map", None),
-            getattr(snap, "absolute_conductivity_map", None),
-        )
         self._waves.update_all(
             waves, snap.roi_pct, snap.r_pct, snap.l_pct,
             trends={
@@ -485,18 +389,8 @@ class RegionalTab(QWidget):
 class PathologyTab(QWidget):
     """Глобальная плетизмограмма и определение типа дыхания."""
 
-    _MANUAL_CLASSES = (
-        BreathingClass.EUPNEA, BreathingClass.PERIODIC,
-        BreathingClass.TACHYPNEA, BreathingClass.RETRACTIVE,
-        BreathingClass.GASPING, BreathingClass.BRADYPNEA,
-        BreathingClass.DYSPNEA, BreathingClass.CENTRAL_APNEA,
-        BreathingClass.OBSTRUCTIVE_APNEA, BreathingClass.MIXED_APNEA,
-        BreathingClass.REFLEX_APNEA,
-    )
-
-    def __init__(self, classification_service=None, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self._classification_service = classification_service
         self._breathing_identification_enabled = True
         self._method = DEFAULT_BREATHING_IDENTIFICATION_METHOD
         self._last_result: BreathingClassificationResult | None = None
@@ -536,35 +430,6 @@ class PathologyTab(QWidget):
         )
         self._waves.setMinimumHeight(160)
         body.addWidget(self._waves, stretch=1)
-
-        self._manual_row = QWidget()
-        manual = QHBoxLayout(self._manual_row)
-        manual.setContentsMargins(0, 0, 0, 0)
-        manual.setSpacing(12)
-        self._manual_lbl = QLabel()
-        self._manual_lbl.setWordWrap(True)
-        self._manual_combo = QComboBox()
-        self._manual_lbl.setBuddy(self._manual_combo)
-        self._manual_combo.setMinimumHeight(48)
-        self._manual_combo.setStyleSheet(f"""
-            QComboBox {{
-                background:{C['bg_card']};color:{C['text']};
-                border:1px solid {C['border_light']};border-radius:6px;
-                padding:6px 12px;font-size:{FONT_LABEL}px;
-            }}
-        """)
-        self._manual_combo.addItem("—")
-        self._manual_combo.model().item(0).setEnabled(False)
-        for breathing_class in self._MANUAL_CLASSES:
-            self._manual_combo.addItem("", breathing_class.value)
-            self._manual_combo.setItemData(
-                self._manual_combo.count() - 1, QSize(0, 44), Qt.SizeHintRole,
-            )
-        self._manual_combo.activated.connect(self._set_manual_assessment)
-        self._manual_combo.setEnabled(classification_service is not None)
-        manual.addWidget(self._manual_lbl, stretch=2)
-        manual.addWidget(self._manual_combo, stretch=3)
-        body.addWidget(self._manual_row)
 
         self._bar = _BottomBar()
         root.addWidget(self._bar)
@@ -613,7 +478,6 @@ class PathologyTab(QWidget):
         self._waves.setVisible(visible("analysis.breathing_waveform"))
         self._type_card.setVisible(visible("analysis.classification"))
         self._rate_card.setVisible(visible("analysis.breathing_rate"))
-        self._manual_row.setVisible(visible("analysis.breathing_manual"))
         self._render_breathing_result()
 
     def update_data(self, snap, waves: dict):
@@ -675,25 +539,9 @@ class PathologyTab(QWidget):
         number = format_display_number(rate, self._display_decimal_places)
         self._rate_lbl.setText(f"{number} {t('wave_rr_unit')}" if number != "—" else number)
 
-    def _set_manual_assessment(self, index: int):
-        if index > 0 and self._classification_service is not None:
-            breathing_class = BreathingClass(self._manual_combo.itemData(index))
-            self._classification_service.set_manual_assessment(breathing_class, "local-operator")
-
     def retranslate(self):
         self._type_title.setText(t("analysis_current_type"))
         self._rate_title.setText(t("analysis_respiratory_rate"))
-        self._manual_lbl.setText(t("analysis_manual_type"))
-        self._manual_combo.setAccessibleName(self._manual_lbl.text())
-        for index, breathing_class in enumerate(self._MANUAL_CLASSES, start=1):
-            self._manual_combo.setItemText(index, breathing_type_text(breathing_class))
-        assessment = (
-            self._classification_service.manual_assessment
-            if self._classification_service is not None else None
-        )
-        self._manual_combo.setCurrentIndex(
-            self._manual_combo.findData(assessment.breathing_class.value) if assessment else 0
-        )
         self._waves.retranslate()
         self._render_breathing_result()
 
@@ -706,14 +554,14 @@ _TAB_ACTIVE_STYLE = f"""
     QPushButton {{
         background:{C['warn']}; color:#000;
         border:none; border-bottom:2px solid #e65c00;
-        font-size:{TAB_BAR_FONT}px; font-weight:bold; padding:6px 10px;
+        font-size:{TAB_BAR_FONT}px; font-weight:bold; padding:4px 10px;
     }}
 """
 _TAB_IDLE_STYLE = f"""
     QPushButton {{
         background:#3d2e00; color:{C['warn']};
         border:none; border-bottom:1px solid {C['border']};
-        font-size:{TAB_BAR_FONT}px; padding:6px 10px;
+        font-size:{TAB_BAR_FONT}px; padding:4px 10px;
     }}
     QPushButton:hover {{ background:#4d3b00; }}
 """
@@ -841,7 +689,6 @@ class AnalysisScreen(LiveScreen):
         parent=None,
         *,
         marker_service: EventMarkerService | None = None,
-        classification_service: BreathingClassificationService | None = None,
         engineering_settings=None,
         eit_settings=None,
     ):
@@ -860,7 +707,7 @@ class AnalysisScreen(LiveScreen):
 
         # ── Панель вкладок ────────────────────────────────────────────────────
         self._tab_bar = QWidget()
-        self._tab_bar.setFixedHeight(72)
+        self._tab_bar.setMinimumHeight(72)
         self._tab_bar.setStyleSheet(
             f"background:{C['bg_header']};border-bottom:1px solid {C['border']};"
         )
@@ -873,7 +720,7 @@ class AnalysisScreen(LiveScreen):
         self._btn_reg  = QPushButton(t("analysis_tab_regional"))
 
         for btn in (self._btn_path, self._btn_reg, self._btn_glob):
-            btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
             tbl.addWidget(btn)
 
         self._btn_path.clicked.connect(lambda: self._switch_tab(0))
@@ -886,7 +733,7 @@ class AnalysisScreen(LiveScreen):
         self._stack = QStackedWidget()
         root.addWidget(self._stack, stretch=1)
 
-        self._path_tab   = PathologyTab(classification_service)
+        self._path_tab   = PathologyTab()
         self._global_tab = GlobalTab()
         self._reg_tab = RegionalTab(
             roi_count=(engineering_settings.current.roi_count if engineering_settings else 8)
@@ -907,16 +754,11 @@ class AnalysisScreen(LiveScreen):
             self._apply_eit_settings(eit_settings.current)
         if engineering_settings is not None:
             self._apply_engineering_settings(engineering_settings.current)
-        self._global_tab._left.analysis_selection_changed.connect(
-            self._configure_global_analysis
-        )
 
         self._switch_tab(2)  # «Глобальная» по умолчанию
 
         # ── Таймеры ───────────────────────────────────────────────────────────
-        self.start_refresh(
-            PAINT_MS, lung_maps=(self._global_tab._left.lung_viz, self._reg_tab.lung_viz)
-        )
+        self.start_refresh(PAINT_MS, lung_maps=(self._global_tab._left.lung_viz,))
 
         timers = SessionTimers.instance(self)
         timers.updated.connect(self._on_timers_updated)
@@ -994,7 +836,7 @@ class AnalysisScreen(LiveScreen):
                 widget.set_section_profile(active_profile)
         current = self._stack.currentWidget()
         window = (
-            current.analysis_selection[0]
+            _GLOBAL_AERATION_WINDOW_SEC
             if current is self._global_tab else self._display_window_sec
         )
         if hasattr(self._monitoring, "read_view"):
@@ -1012,13 +854,6 @@ class AnalysisScreen(LiveScreen):
             if self._marker_service is not None else ()
         )
         current._waves.set_event_markers(events, waves["time"])
-
-    def _configure_global_analysis(
-        self, window_seconds: float, cycle_count: int | None
-    ) -> None:
-        configure = getattr(self._monitoring, "configure_aeration_analysis", None)
-        if configure is not None:
-            configure(window_seconds=window_seconds, cycle_count=cycle_count)
 
     def set_breathing_result(
         self, result: BreathingClassificationResult | None, *, identifying: bool = False,

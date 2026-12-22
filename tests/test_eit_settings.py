@@ -7,10 +7,14 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox, QSpinBox
+from PySide6.QtWidgets import QApplication, QColorDialog, QMessageBox, QSpinBox
 
-from app.application import EITSettingsService, EngineeringSettingsService, EventBus, StudyLifecycleService
+from app.application import (
+    EITSettingsService, EngineeringSettings, EngineeringSettingsService, EventBus, StudyLifecycleService,
+)
+from app.application.engineering_settings import ENGINEERING_SETTINGS_KEY, EIT_PRESENTATION_ELEMENTS
 from app.color_maps import COLOR_MAPS, CUSTOM_COLOR_MAP_ID
 from app.config import DataMode
 from app.domain import AcquisitionSettings, Patient, serialize_model
@@ -163,6 +167,48 @@ class EITSettingsTest(unittest.TestCase):
             self.assertTrue(screen._row_electrode_order.isHidden())
             self.assertTrue(screen._row_measurement_sequence.isHidden())
             self.assertEqual(screen._settings_from_controls(), self.service.current)
+        finally:
+            screen.close()
+
+    def test_presentation_settings_reuse_legacy_values_and_persist_from_eit_screen(self):
+        stored = EngineeringSettings(
+            roi_count=4, application_background_color="#123456",
+            trend_chart_mode="lines", waveform_fill_enabled=False,
+        ).to_payload()
+        stored["interface_elements_version"] = 33
+        stored["visible_elements"] = [
+            element for element in stored["visible_elements"] if element not in EIT_PRESENTATION_ELEMENTS
+        ]
+        self.repositories.settings.save({ENGINEERING_SETTINGS_KEY: stored})
+        engineering = EngineeringSettingsService(self.repositories.settings, self.bus)
+        screen = EITSettingsScreen(settings_service=self.service, engineering_settings=engineering)
+        try:
+            self.assertTrue(set(EIT_PRESENTATION_ELEMENTS).issubset(engineering.current.visible_elements))
+            self.assertEqual(screen._background_color.value, "#123456")
+            self.assertEqual(screen._trend_presentation.value(), "lines")
+            self.assertEqual(screen._waveform_fill._state, "b")
+
+            screen._background_color.reset.click()
+            self.assertFalse(screen._background_color.reset.isEnabled())
+            with patch.object(QColorDialog, "getColor", return_value=QColor("#345678")):
+                screen._background_color.button.click()
+            screen._trend_presentation.set_value("bars")
+            screen._waveform_fill._btn_a.click()
+            screen._btn_save.click()
+
+            restored = EngineeringSettingsService(self.repositories.settings, EventBus()).current
+            self.assertEqual(restored.application_background_color, "#345678")
+            self.assertEqual(restored.trend_chart_mode, "bars")
+            self.assertTrue(restored.waveform_fill_enabled)
+            self.assertEqual(restored.roi_count, 4)
+
+            with patch.object(QMessageBox, "exec", return_value=QMessageBox.Yes):
+                screen._btn_reset.click()
+            self.assertEqual(
+                engineering.current.application_background_color,
+                EngineeringSettings().application_background_color,
+            )
+            self.assertEqual(engineering.current.roi_count, 4)
         finally:
             screen.close()
 

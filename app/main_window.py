@@ -67,7 +67,7 @@ class _PlaybackBar(QWidget):
     def __init__(self, service, parent=None):
         super().__init__(parent)
         self._service = service
-        self.setFixedHeight(42)
+        self.setMinimumHeight(52)
         self.setStyleSheet(
             f"background:#2a1800;border-bottom:1px solid {C['warn']};color:white;"
         )
@@ -88,13 +88,21 @@ class _PlaybackBar(QWidget):
         self._speed.currentIndexChanged.connect(self._change_speed)
         layout.addWidget(self._speed)
         self._pause = QPushButton(t("playback_pause"))
+        self._pause.setMinimumHeight(44)
         self._pause.clicked.connect(self._toggle_pause)
         layout.addWidget(self._pause)
         self._close = QPushButton(t("playback_close"))
+        self._close.setMinimumHeight(44)
         if self._service is not None:
             self._close.clicked.connect(self._service.close)
         layout.addWidget(self._close)
+        i18n.language_changed.connect(self.retranslate)
         self.hide()
+
+    def retranslate(self) -> None:
+        self._title.setText(t("playback_read_only"))
+        self._close.setText(t("playback_close"))
+        self.sync()
 
     def sync(self) -> None:
         if self._service is None:
@@ -238,7 +246,6 @@ class MainWindow(QMainWindow):
             AnalysisScreen(
                 self._container.monitoring,
                 marker_service=self._container.marker_service,
-                classification_service=self._container.breathing_classification,
                 engineering_settings=self._container.engineering_settings,
                 eit_settings=self._container.eit_settings,
             ),
@@ -267,6 +274,7 @@ class MainWindow(QMainWindow):
             EITSettingsScreen(
                 self._container.diagnosis_catalog,
                 self._container.eit_settings,
+                engineering_settings=self._container.engineering_settings,
             ),
         )
         self._register(
@@ -459,7 +467,7 @@ class MainWindow(QMainWindow):
         )
         set_visible(
             visible("analysis.lung_map"),
-            analysis._global_tab._left.lung_viz, analysis._reg_tab.lung_viz,
+            analysis._global_tab._left.lung_viz,
         )
         set_visible(
             visible("analysis.metrics")
@@ -505,24 +513,7 @@ class MainWindow(QMainWindow):
             analysis._path_tab._bar,
         )
 
-        eit = self._screens["eit_settings"]
-        set_visible(
-            visible("eit_settings.acquisition"),
-            eit._row_current, eit._row_freq, eit._row_electrodes, eit._row_belts,
-        )
-        set_visible(
-            visible("eit_settings.visualization"), eit._grp_color, eit._color_map
-        )
-        set_visible(visible("eit_settings.pathology"), eit._grp_pathology)
-        set_visible(visible("eit_settings.breathing_types"), eit._breathing_types)
-        set_visible(visible("eit_settings.diagnosis"), eit._grp_diagnosis_catalog)
-        set_visible(visible("eit_settings.duration_limit"), eit._duration_limit)
-        set_visible(visible("eit_settings.electrode_usage_limit"), eit._electrode_usage_limit)
-        set_visible(visible("eit_settings.patient_tilt"), eit._patient_tilt)
-        set_visible(
-            visible("eit_settings.controls"),
-            eit._btn_start, eit._btn_reset, eit._btn_save,
-        )
+        self._screens["eit_settings"].apply_engineering_settings(settings)
 
         reports = self._screens["reports"]
         set_visible(visible("reports.saved"), reports._box_list)

@@ -527,12 +527,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "趋势",
         "vi": "Xu hướng",
     },
-    "wave_monitoring_moment": {
-        "ru": "Текущий момент",
-        "en": "Current moment",
-        "zh": "当前时刻",
-        "vi": "Thời điểm hiện tại",
-    },
 
     # ── Left panel / parameters ────────────────────────────────────────────
     "param_eit_duration": {
@@ -1695,7 +1689,6 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_analysis_breathing_tab": {"ru":"Вкладка «Тип дыхания»","en":"Breathing type tab","zh":"呼吸类型选项卡","vi":"Thẻ kiểu thở"},
     "sys_element_analysis_breathing_waveform": {"ru":"Глобальная плетизмограмма","en":"Global plethysmogram","zh":"全局容积描记波形","vi":"Dạng sóng thể tích toàn phổi"},
     "sys_element_analysis_breathing_rate": {"ru":"Частота дыхания на вкладке «Тип дыхания»","en":"Respiratory rate on the breathing type tab","zh":"呼吸类型选项卡中的呼吸频率","vi":"Tần số thở trên thẻ kiểu thở"},
-    "sys_element_analysis_breathing_manual": {"ru":"Ручная отметка типа дыхания","en":"Manual breathing type assessment","zh":"手动呼吸类型评估","vi":"Đánh giá kiểu thở thủ công"},
     "sys_element_peep_map": {"ru":"Карта тихих пространств","en":"Silent Spaces map","zh":"静默空间图","vi":"Bản đồ vùng im lặng"},
     "sys_element_peep_legend": {"ru":"Легенда карты PEEP","en":"PEEP map legend","zh":"PEEP 图例","vi":"Chú giải bản đồ PEEP"},
     "sys_element_peep_cov_hom": {
@@ -1736,6 +1729,15 @@ STRINGS: dict[str, dict[str, str]] = {
     "sys_element_peep_eeli_impedance": {"ru": "Падение EELI — график аэрации", "en": "EELI loss aeration waveform", "zh": "EELI 下降通气波形", "vi": "Đường cong thông khí của mức giảm EELI"},
     "sys_element_peep_eeli_pressure": {"ru": "Падение EELI — график давления", "en": "EELI loss pressure waveform", "zh": "EELI 下降压力波形", "vi": "Đường cong áp lực của mức giảm EELI"},
     "sys_element_peep_eeli_metrics": {"ru": "Падение EELI — выбор ступени и показатели", "en": "EELI loss step and metrics", "zh": "EELI 下降阶梯与指标", "vi": "Bậc và chỉ số mức giảm EELI"},
+    "eit_group_acquisition": {"ru":"Сбор данных ЭИТ","en":"EIT acquisition","zh":"EIT 数据采集","vi":"Thu nhận dữ liệu EIT"},
+    "eit_group_timers": {"ru":"Ограничения длительности","en":"Duration limits","zh":"时长限制","vi":"Giới hạn thời lượng"},
+    "eit_group_diagnosis": {"ru":"Диагнозы","en":"Diagnoses","zh":"诊断","vi":"Chẩn đoán"},
+    "eit_group_map": {"ru":"Карта ЭИТ","en":"EIT map","zh":"EIT 图像","vi":"Bản đồ EIT"},
+    "eit_group_presentation": {"ru":"Графики и оформление","en":"Charts and appearance","zh":"图表与外观","vi":"Biểu đồ và giao diện"},
+    "eit_group_breathing": {"ru":"Анализ дыхания","en":"Breathing analysis","zh":"呼吸分析","vi":"Phân tích hô hấp"},
+    "sys_element_eit_settings_trend_chart_mode": {"ru":"Представление трендов","en":"Trend presentation","zh":"趋势显示","vi":"Hiển thị xu hướng"},
+    "sys_element_eit_settings_background_color": {"ru":"Цвет заднего фона","en":"Background colour","zh":"背景颜色","vi":"Màu nền"},
+    "sys_element_eit_settings_waveform_fill": {"ru":"Заливка под графиками","en":"Fill below charts","zh":"图表下方填充","vi":"Tô vùng dưới biểu đồ"},
     "sys_element_eit_settings_acquisition": {"ru":"Параметры сбора ЭИТ","en":"EIT acquisition parameters","zh":"EIT 采集参数","vi":"Tham số thu nhận EIT"},
     "sys_element_eit_settings_visualization": {"ru":"Настройка визуализации","en":"Visualization settings","zh":"可视化设置","vi":"Cài đặt hiển thị"},
     "sys_element_eit_settings_breathing_types": {"ru":"Выбор типов дыхания","en":"Breathing type selection","zh":"呼吸类型选择","vi":"Chọn kiểu thở"},
@@ -1860,19 +1862,19 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "{seconds} с", "en": "{seconds} s",
         "zh": "{seconds} 秒", "vi": "{seconds} giây",
     },
-    "sys_engineering_background_color": {
+    "eit_background_color": {
         "ru": "Цвет заднего фона:", "en": "Background colour:",
         "zh": "背景颜色：", "vi": "Màu nền:",
     },
-    "sys_engineering_background_picker_title": {
+    "eit_background_picker_title": {
         "ru": "Выбор цвета заднего фона", "en": "Select background colour",
         "zh": "选择背景颜色", "vi": "Chọn màu nền",
     },
-    "sys_engineering_background_reset": {
+    "eit_background_reset": {
         "ru": "По умолчанию", "en": "Reset to default",
         "zh": "恢复默认", "vi": "Đặt lại mặc định",
     },
-    "sys_engineering_waveform_fill": {
+    "eit_waveform_fill": {
         "ru": "Показывать заливку под графиками",
         "en": "Show fill below charts",
         "zh": "显示图表下方填充",
@@ -1885,7 +1887,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "Источник точек тренда:", "en": "Trend point source:",
         "zh": "趋势点来源：", "vi": "Nguồn điểm xu hướng:",
     },
-    "sys_engineering_trend_chart_mode": {
+    "eit_trend_presentation": {
         "ru": "Представление трендов:", "en": "Trend presentation:",
         "zh": "趋势显示：", "vi": "Hiển thị xu hướng:",
     },
@@ -2632,10 +2634,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "vi": "Nhận dạng và hiển thị\nloại thở bệnh lý",
     },
     "eit_btn_save": {
-        "ru": "Сохранить настройки\nЭИТ-исследования",
-        "en": "Save EIT study\nsettings",
-        "zh": "保存EIT研究\n设置",
-        "vi": "Lưu cài đặt\nnghiên cứu EIT",
+        "ru": "Сохранить настройки ЭИТ",
+        "en": "Save EIT settings",
+        "zh": "保存 EIT 设置",
+        "vi": "Lưu cài đặt EIT",
     },
     "eit_btn_reset": {
         "ru": "Сбросить настройки",
@@ -2650,10 +2652,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "vi": "Đặt lại cài đặt EIT",
     },
     "eit_reset_confirm_message": {
-        "ru": "Восстановить настройки ЭИТ по умолчанию?",
-        "en": "Restore the default EIT settings?",
-        "zh": "恢复默认 EIT 设置吗？",
-        "vi": "Khôi phục cài đặt EIT mặc định?",
+        "ru": "Восстановить настройки ЭИТ и оформления по умолчанию?",
+        "en": "Restore the default EIT and appearance settings?",
+        "zh": "恢复默认 EIT 设置与外观设置吗？",
+        "vi": "Khôi phục cài đặt EIT và giao diện mặc định?",
     },
 
     # ── Export data screen ─────────────────────────────────────────────────
@@ -2831,26 +2833,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "zh": "截面配置中没有可用于 PEEP 计算的肺区",
         "vi": "Cấu hình mặt cắt không có vùng phổi để tính PEEP",
     },
-    "analysis_interval": {
-        "ru": "Интервал", "en": "Interval", "zh": "区间", "vi": "Khoảng",
-    },
-    "analysis_cycles": {
-        "ru": "Циклы", "en": "Breaths", "zh": "呼吸周期", "vi": "Chu kỳ",
-    },
-    "analysis_all_cycles": {
-        "ru": "Все", "en": "All", "zh": "全部", "vi": "Tất cả",
-    },
     "analysis_seconds_short": {
         "ru": "с", "en": "s", "zh": "秒", "vi": "giây",
-    },
-    "analysis_quality": {
-        "ru": "Качество", "en": "Quality", "zh": "质量", "vi": "Chất lượng",
-    },
-    "analysis_cycles_found": {
-        "ru": "циклов", "en": "cycles", "zh": "周期", "vi": "chu kỳ",
-    },
-    "analysis_samples": {
-        "ru": "отсч.", "en": "samples", "zh": "样本", "vi": "mẫu",
     },
     "analysis_breathing_identification_disabled": {
         "ru": "Идентификация типа дыхания выключена",
@@ -2867,10 +2851,6 @@ STRINGS: dict[str, dict[str, str]] = {
     "analysis_bt_undetermined": {
         "ru": "Не определено", "en": "Undetermined",
         "zh": "未确定", "vi": "Chưa xác định",
-    },
-    "analysis_manual_type": {
-        "ru": "Ручная отметка специалиста", "en": "Specialist manual assessment",
-        "zh": "专家手动评估", "vi": "Đánh giá thủ công của chuyên gia",
     },
     "analysis_bt_eupnea":            {"ru": "Эупноэ",                   "en": "Eupnea",               "zh": "正常呼吸",       "vi": "Thở bình thường"},
     "analysis_bt_periodic":          {"ru": "Периодическое дыхание",    "en": "Periodic breathing",   "zh": "周期性呼吸",     "vi": "Thở tuần hoàn"},
@@ -3312,23 +3292,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "Не удалось начать мониторинг", "en": "Monitoring failed to start",
         "zh": "监测启动失败", "vi": "Không thể bắt đầu giám sát",
     },
-    "analysis_param_sample_rate": {
-        "ru": "Частота дискретизации", "en": "Sample rate",
-        "zh": "采样率", "vi": "Tần số lấy mẫu",
-    },
-    "analysis_param_smoothing": {
-        "ru": "Отсчётов сглаживания", "en": "Smoothing samples",
-        "zh": "平滑样本数", "vi": "Số mẫu làm mượt",
-    },
-    "analysis_param_min_cycles": {
-        "ru": "Минимум полных циклов", "en": "Minimum complete cycles",
-        "zh": "最少完整周期", "vi": "Số chu kỳ hoàn chỉnh tối thiểu",
-    },
-    "analysis_param_rr_range": {
-        "ru": "Диапазон ЧД", "en": "Respiratory-rate range",
-        "zh": "呼吸频率范围", "vi": "Khoảng nhịp thở",
-    },
-    "analysis_unit_hz": {"ru": "Гц", "en": "Hz", "zh": "赫兹", "vi": "Hz"},
     "sys_mode_simulation": {
         "ru": "Симуляция", "en": "Simulation", "zh": "模拟", "vi": "Mô phỏng",
     },

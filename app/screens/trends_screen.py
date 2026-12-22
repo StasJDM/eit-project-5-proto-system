@@ -23,8 +23,8 @@ from ..waveform_draw import draw_filled_waveform
 from ..styles import (
     C, AERATION_COLOR_T, AERATION_COLOR_R, AERATION_COLOR_L,
     AERATION_ROI_R, AERATION_ROI_L,
-    configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT, EVENT_MARKER_BTN_MIN_WIDTH,
-    TAB_BAR_FONT, TAB_BAR_SUB_FONT, FONT_BTN, FONT_LABEL, FONT_SMALL, FONT_VALUE,
+    configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT,
+    TAB_BAR_SUB_FONT, FONT_BTN, FONT_LABEL, FONT_SMALL, FONT_VALUE,
     FONT_MEDICAL_VALUE,
 )
 from ..i18n import t, i18n
@@ -886,8 +886,7 @@ _RIGHT_STRETCH = 14
 
 def _size_bottom_btn(btn: QPushButton) -> None:
     """Единый размер кнопок нижней панели (как у маркера событий)."""
-    btn.setFixedHeight(EVENT_MARKER_BTN_HEIGHT)
-    btn.setMinimumWidth(EVENT_MARKER_BTN_MIN_WIDTH)
+    btn.setMinimumHeight(EVENT_MARKER_BTN_HEIGHT)
     btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
 
@@ -1552,7 +1551,7 @@ class _TrendTabBar(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(56)
+        self.setMinimumHeight(56)
         self._active = 0
         self._btns: list[QPushButton] = []
 
@@ -1580,13 +1579,13 @@ class _TrendTabBar(QWidget):
                 btn.setStyleSheet(f"""QPushButton {{
                     background:{_AMBER};color:#000000;
                     border:1px solid #c77800;border-bottom:2px solid {_AMBER};
-                    font-size:{TAB_BAR_FONT}px;font-weight:bold;padding:6px 10px;
+                    font-size:{TAB_BAR_SUB_FONT}px;font-weight:bold;padding:6px 10px;
                 }}""")
             else:
                 btn.setStyleSheet(f"""QPushButton {{
                     background:{_AMBER_DK};color:{_AMBER};
                     border:1px solid #5a4800;
-                    font-size:{TAB_BAR_FONT}px;padding:6px 10px;
+                    font-size:{TAB_BAR_SUB_FONT}px;padding:6px 10px;
                 }}
                 QPushButton:hover{{background:#4a3c00;}}""")
 
@@ -1611,7 +1610,7 @@ class _BottomBar(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(EVENT_MARKER_BTN_HEIGHT + 12)
+        self.setMinimumHeight(EVENT_MARKER_BTN_HEIGHT + 12)
         self.setStyleSheet(f"background:{C['bg_panel']};border-top:1px solid {C['border']};")
 
         lay = QHBoxLayout(self)

@@ -255,7 +255,7 @@
 | `eit_patient_tilt_label` | Положение пациента (наклон вправо +) | Patient position (right tilt +) | 患者体位（右倾为正） | Tư thế bệnh nhân (nghiêng phải +) |
 | `eit_unit_degrees` | ° | ° | ° | ° |
 | `eit_btn_reset` | Сбросить настройки | Reset settings | 重置设置 | Đặt lại cài đặt |
-| `eit_btn_save` | Сохранить настройки ЭИТ-исследования | Save EIT study settings | 保存EIT研究 设置 | Lưu cài đặt nghiên cứu EIT |
+| `eit_btn_save` | Сохранить настройки ЭИТ | Save EIT settings | 保存 EIT 设置 | Lưu cài đặt EIT |
 | `eit_current_label` | Сила инжектируемого тока | Injected current amplitude | 注入电流强度 | Cường độ dòng tiêm |
 | `eit_current_placeholder` | Сила тока | Current | 电流 | Dòng điện |
 | `eit_duration_limit_label` | Порог длительности ЭИТ | EIT time limit | EIT 时限 | Giới hạn thời gian EIT |
@@ -481,15 +481,14 @@
 | `sys_reference_fls` | Функциональный размер лёгких — доля пикселей с зарегистрированной вентиляцией. | Functional lung size — the proportion of pixels with detected ventilation. | 功能肺大小，即检测到通气的像素比例。 | Kích thước phổi chức năng — tỷ lệ pixel phát hiện có thông khí. |
 | `sys_reference_trend_points` | BB — точки по завершённым дыхательным циклам; TB — точки по временным интервалам. | BB — completed-breath points; TB — time-interval points. | BB 表示完整呼吸周期点；TB 表示时间间隔点。 | BB — điểm theo chu kỳ thở hoàn chỉnh; TB — điểm theo khoảng thời gian. |
 | `sys_reference_au` | Условные единицы: относительная величина без объёмной калибровки. | Arbitrary units: a relative value without volumetric calibration. | 任意单位：未经体积校准的相对值。 | Đơn vị quy ước: giá trị tương đối chưa hiệu chuẩn thể tích. |
-| `sys_engineering_background_color` | Цвет заднего фона: | Background colour: | 背景颜色： | Màu nền: |
-| `sys_engineering_background_picker_title` | Выбор цвета заднего фона | Select background colour | 选择背景颜色 | Chọn màu nền |
-| `sys_engineering_background_reset` | По умолчанию | Reset to default | 恢复默认 | Đặt lại mặc định |
-| `sys_engineering_waveform_fill` | Показывать заливку под графиками | Show fill below charts | 显示图表下方填充 | Hiển thị phần tô bên dưới biểu đồ |
+| `eit_background_color` | Цвет заднего фона: | Background colour: | 背景颜色： | Màu nền: |
+| `eit_background_picker_title` | Выбор цвета заднего фона | Select background colour | 选择背景颜色 | Chọn màu nền |
+| `eit_background_reset` | По умолчанию | Reset to default | 恢复默认 | Đặt lại mặc định |
+| `eit_waveform_fill` | Показывать заливку под графиками | Show fill below charts | 显示图表下方填充 | Hiển thị phần tô bên dưới biểu đồ |
 | `sys_element_system_breathing_identification` | Идентификация типа дыхания | Breathing pattern identification | 呼吸类型识别 | Nhận dạng kiểu thở |
 | `sys_element_analysis_breathing_tab` | Вкладка «Тип дыхания» | Breathing type tab | 呼吸类型选项卡 | Thẻ kiểu thở |
 | `sys_element_analysis_breathing_waveform` | Глобальная плетизмограмма | Global plethysmogram | 全局容积描记波形 | Dạng sóng thể tích toàn phổi |
 | `sys_element_analysis_breathing_rate` | Частота дыхания на вкладке «Тип дыхания» | Respiratory rate on the breathing type tab | 呼吸类型选项卡中的呼吸频率 | Tần số thở trên thẻ kiểu thở |
-| `sys_element_analysis_breathing_manual` | Ручная отметка типа дыхания | Manual breathing type assessment | 手动呼吸类型评估 | Đánh giá kiểu thở thủ công |
 | `sys_element_system_section_load_ct` | Загрузить снимок КТ | Load CT image | 加载 CT 图像 | Tải ảnh CT |
 | `sys_section_ct_filter` | Изображения (*.png *.jpg *.jpeg) | Images (*.png *.jpg *.jpeg) | 图像 (*.png *.jpg *.jpeg) | Hình ảnh (*.png *.jpg *.jpeg) |
 | `sys_section_ct_preview` | Просмотр снимка КТ | CT image preview | CT 图像预览 | Xem trước ảnh CT |
@@ -596,7 +595,7 @@
 | `peep_legend_cov_hom` | Центр однородной вентиляции (CoVhom) | Center of homogeneous ventilation (CoVhom) | 均匀通气中心（CoVhom） | Trung tâm thông khí đồng nhất (CoVhom) |
 | `peep_no_lung_roi` | В профиле сечения нет области лёгких для расчёта PEEP | The section profile has no lung region for PEEP calculation | 截面配置中没有可用于 PEEP 计算的肺区 | Cấu hình mặt cắt không có vùng phổi để tính PEEP |
 | `sys_engineering_tab_trends` | Тренды | Trends | 趋势 | Xu hướng |
-| `sys_engineering_trend_chart_mode` | Представление трендов: | Trend presentation: | 趋势显示： | Hiển thị xu hướng: |
+| `eit_trend_presentation` | Представление трендов: | Trend presentation: | 趋势显示： | Hiển thị xu hướng: |
 | `sys_engineering_trend_rounding` | Знаков после запятой в трендах: | Decimal places in trends: | 趋势小数位数： | Số chữ số thập phân trong xu hướng: |
 | `sys_engineering_trend_visibility` | Рассчитываемые параметры трендов | Calculated trend parameters | 计算的趋势参数 | Thông số xu hướng được tính toán |
 | `sys_engineering_trend_visibility_hint` | Снимите отметку, чтобы не рассчитывать и не отображать параметр в новых трендах. На остальных экранах параметр останется видимым. | Clear a parameter to stop calculating and displaying it in new trends. It remains visible on other screens. | 取消勾选后，新的趋势中将不再计算或显示该参数。该参数在其他屏幕上仍然可见。 | Bỏ chọn để ngừng tính toán và hiển thị thông số trong các xu hướng mới. Thông số vẫn hiển thị trên các màn hình khác. |
@@ -652,11 +651,6 @@
 | `ui_algorithm_version` | Версия алгоритма | Algorithm version | 算法版本 | Phiên bản thuật toán |
 | `study_status_unknown` | Статус не определён | Unknown status | 状态未知 | Trạng thái không xác định |
 | `study_conclusion_start_failed` | Не удалось начать мониторинг | Monitoring failed to start | 监测启动失败 | Không thể bắt đầu giám sát |
-| `analysis_param_sample_rate` | Частота дискретизации | Sample rate | 采样率 | Tần số lấy mẫu |
-| `analysis_param_smoothing` | Отсчётов сглаживания | Smoothing samples | 平滑样本数 | Số mẫu làm mượt |
-| `analysis_param_min_cycles` | Минимум полных циклов | Minimum complete cycles | 最少完整周期 | Số chu kỳ hoàn chỉnh tối thiểu |
-| `analysis_param_rr_range` | Диапазон ЧД | Respiratory-rate range | 呼吸频率范围 | Khoảng nhịp thở |
-| `analysis_unit_hz` | Гц | Hz | 赫兹 | Hz |
 | `sys_mode_simulation` | Симуляция | Simulation | 模拟 | Mô phỏng |
 | `sys_mode_device` | Устройство | Device | 设备 | Thiết bị |
 | `sys_mode_fromfile` | Из файла | From file | 来自文件 | Từ tệp |

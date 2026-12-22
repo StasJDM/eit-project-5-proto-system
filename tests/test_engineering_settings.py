@@ -1,5 +1,6 @@
 import os
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -10,10 +11,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
-    QApplication, QColorDialog, QDialog, QFileDialog, QLabel, QMessageBox,
+    QApplication, QDialog, QFileDialog, QLabel, QMessageBox,
     QScrollArea, QStyleOptionViewItem,
 )
-from PySide6.QtGui import QColor, QImage, QPalette, QValidator
+from PySide6.QtGui import QImage, QPalette, QValidator
 from PySide6.QtTest import QTest
 
 from app.application import (
@@ -421,24 +422,6 @@ class EngineeringSettingsTest(unittest.TestCase):
             self.assertIn("height: 6px", slider_style)
             screen._graph_period_slider.setValue(90)
             self.assertEqual(screen._graph_period_value.text(), "90 с")
-            self.assertEqual(screen._selected_background_color, "#0d1117")
-            self.assertFalse(screen._background_color_reset.isEnabled())
-            self.assertTrue(screen._waveform_fill_check.isChecked())
-            self.assertGreaterEqual(screen._waveform_fill_check.minimumHeight(), 48)
-            screen._waveform_fill_check.setChecked(False)
-            with patch.object(
-                QColorDialog,
-                "getColor",
-                return_value=QColor("#123456"),
-            ):
-                screen._background_color_button.click()
-            self.assertEqual(screen._selected_background_color, "#123456")
-            self.assertGreaterEqual(screen._background_color_button.height(), 48)
-            self.assertTrue(screen._background_color_reset.isEnabled())
-            screen._background_color_reset.click()
-            self.assertEqual(screen._selected_background_color, "#0d1117")
-            self.assertFalse(screen._background_color_reset.isEnabled())
-            screen._set_background_color("#123456")
             screen._peak_detector_combo.setCurrentIndex(
                 screen._peak_detector_combo.findData("legacy")
             )
@@ -448,7 +431,6 @@ class EngineeringSettingsTest(unittest.TestCase):
             screen._trend_downsampling_combo.setCurrentIndex(
                 screen._trend_downsampling_combo.findData("manual_infant")
             )
-            self.assertEqual(screen._trend_chart_mode_combo.currentData(), "bars")
             self.assertEqual(screen._display_rounding_spin.value(), 0)
             self.assertGreaterEqual(screen._display_rounding_spin.minimumHeight(), 48)
             screen._display_rounding_up.click()
@@ -466,9 +448,6 @@ class EngineeringSettingsTest(unittest.TestCase):
             self.assertFalse(
                 screen._trend_visibility_checks["roi_1_percent"].isChecked()
             )
-            screen._trend_chart_mode_combo.setCurrentIndex(
-                screen._trend_chart_mode_combo.findData("lines")
-            )
             screen._peep_threshold_spin.setValue(12)
             screen._peep_interval_spin.setValue(20)
             screen._peep_gravity_spin.setValue(30)
@@ -483,6 +462,12 @@ class EngineeringSettingsTest(unittest.TestCase):
             screen._element_visibility_checks["main.mvi"].setChecked(False)
             self.assertEqual(screen._roi_spin.validate("3", 1)[0], QValidator.Invalid)
             self.assertEqual(screen._roi_spin.validate("20", 2)[0], QValidator.Acceptable)
+            service.save(replace(
+                service.current,
+                application_background_color="#123456",
+                trend_chart_mode="lines",
+                waveform_fill_enabled=False,
+            ))
             screen._engineering_apply.click()
             self.assertEqual(service.current.roi_count, 4)
             self.assertEqual(service.current.work_modes, ("adult", "infant"))
@@ -863,7 +848,7 @@ class EngineeringSettingsTest(unittest.TestCase):
     def test_older_settings_expose_the_switch_and_keep_explicit_breathing_preferences(self):
         settings = EngineeringSettings.from_payload({
             "interface_elements_version": 21,
-            "visible_elements": [],
+            "visible_elements": ["analysis.classification", "analysis.breathing_manual"],
             "breathing_identification_method": "model",
             "breathing_identification_enabled": False,
         })

@@ -1,9 +1,6 @@
-"""Окно НАСТРОЙКИ ЭИТ.
+"""Параметры исследования и отображения на экране «Настройки ЭИТ»."""
 
-Левая колонка:  Сила тока, Частота, Количество электродов и поясов, Пороги счётчиков
-Правая колонка: Цвет визуализации (2 цвета / Стандартное), Тип дыхания (Да / Нет)
-Нижняя строка:  Старт | Сбросить настройки | Сохранить настройки ЭИТ-исследования
-"""
+from dataclasses import replace
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -14,13 +11,17 @@ from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QColor
 from ..styles import C, configure_action_btn, FONT_BASE, FONT_LABEL, FONT_BTN
 from ..i18n import t, i18n
-from ..application import DiagnosisCatalogService, EITSettingsService
+from ..application import (
+    DEFAULT_APPLICATION_BACKGROUND_COLOR, DiagnosisCatalogService, EITSettingsService,
+    EngineeringSettings, EngineeringSettingsService,
+)
 from ..domain import AcquisitionSettings
 from ..domain.models import (
     BREATHING_TYPES, MAX_COUNTER_LIMIT_MINUTES, MAX_PATIENT_TILT_DEGREES, BreathingClass,
 )
 from ..ui_text import breathing_type_text
 from ..color_maps import COLOR_MAPS, CUSTOM_COLOR_MAP_ID
+from ..widgets.wrapped_combo import WrappedComboBox
 
 
 # ── Style helpers ─────────────────────────────────────────────────────────────
@@ -172,9 +173,10 @@ class _ComboRow(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
         self._lbl = QLabel(t(label_key))
+        self._lbl.setWordWrap(True)
         self._lbl.setStyleSheet(_label_style())
         lay.addWidget(self._lbl)
-        self._combo = QComboBox()
+        self._combo = WrappedComboBox()
         self._combo.setStyleSheet(_field_style())
         lay.addWidget(self._combo)
         self.retranslate()
@@ -189,6 +191,7 @@ class _ComboRow(QWidget):
     def retranslate(self):
         current = self.value() if self._combo.count() else None
         self._lbl.setText(t(self._label_key))
+        self._combo.setAccessibleName(self._lbl.text())
         self._combo.clear()
         for value, label_key in self._options:
             self._combo.addItem(t(label_key), value)
@@ -442,6 +445,86 @@ class _BreathingTypesDropdown(QWidget):
         self._update_summary()
 
 
+class _SettingsGroup(QFrame):
+    def __init__(self, title_key: str, *controls: QWidget):
+        super().__init__()
+        self._title_key = title_key
+        self._controls = controls
+        self.setObjectName("eit_settings_group")
+        self.setStyleSheet(
+            f"QFrame#eit_settings_group {{ background:{C['bg_panel']};"
+            f"border:1px solid {C['border']};border-radius:6px; }}"
+        )
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(12)
+        self._title = QLabel()
+        self._title.setWordWrap(True)
+        self._title.setStyleSheet(
+            f"color:{C['text']};font-size:{FONT_BASE}px;font-weight:bold;background:transparent;"
+        )
+        layout.addWidget(self._title)
+        for control in controls:
+            layout.addWidget(control)
+        self.retranslate()
+
+    def sync_visibility(self) -> None:
+        self.setVisible(any(not control.isHidden() for control in self._controls))
+
+    def retranslate(self) -> None:
+        self._title.setText(t(self._title_key))
+
+
+class _BackgroundColorRow(QWidget):
+    def __init__(self):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self._label = QLabel()
+        self._label.setWordWrap(True)
+        self._label.setStyleSheet(_label_style())
+        layout.addWidget(self._label)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(12)
+        self.button = QPushButton()
+        self.button.setMinimumHeight(48)
+        self.button.clicked.connect(self._choose_color)
+        buttons.addWidget(self.button, stretch=1)
+        self.reset = QPushButton()
+        self.reset.setMinimumHeight(48)
+        self.reset.clicked.connect(lambda: self.set_value(DEFAULT_APPLICATION_BACKGROUND_COLOR))
+        buttons.addWidget(self.reset, stretch=1)
+        layout.addLayout(buttons)
+        self.set_value(DEFAULT_APPLICATION_BACKGROUND_COLOR)
+        self.retranslate()
+
+    def _choose_color(self) -> None:
+        selected = QColorDialog.getColor(
+            QColor(self.value), self, t("eit_background_picker_title"),
+        )
+        if selected.isValid():
+            self.set_value(selected.name())
+
+    def set_value(self, color: str) -> None:
+        self.value = color
+        swatch = QColor(color)
+        text_color = "#101820" if swatch.lightness() >= 140 else "#ffffff"
+        self.button.setText(color.upper())
+        self.button.setStyleSheet(
+            f"background-color:{color};color:{text_color};"
+            f"border:2px solid {C['border_light']};border-radius:6px;"
+            f"font-size:{FONT_BTN}px;font-weight:bold;"
+        )
+        self.reset.setEnabled(color != DEFAULT_APPLICATION_BACKGROUND_COLOR)
+
+    def retranslate(self) -> None:
+        self._label.setText(t("eit_background_color"))
+        self.button.setAccessibleName(self._label.text())
+        self.reset.setText(t("eit_background_reset"))
+
+
 class EITSettingsScreen(QWidget):
 
     def __init__(
@@ -449,10 +532,14 @@ class EITSettingsScreen(QWidget):
         diagnosis_catalog: DiagnosisCatalogService | None = None,
         settings_service: EITSettingsService | None = None,
         parent=None,
+        *,
+        engineering_settings: EngineeringSettingsService | None = None,
     ):
         super().__init__(parent)
         self._diagnosis_catalog = diagnosis_catalog
         self._settings_service = settings_service
+        self._engineering_settings = engineering_settings
+        self._loaded_presentation = None
         settings = settings_service.current if settings_service else AcquisitionSettings()
         self.setStyleSheet(f"background-color:{C['bg_main']};")
 
@@ -471,12 +558,12 @@ class EITSettingsScreen(QWidget):
 
         cols = QHBoxLayout(content)
         cols.setContentsMargins(0, 0, 0, 0)
-        cols.setSpacing(40)
+        cols.setSpacing(16)
 
         # ── LEFT COLUMN — hardware parameters ─────────────────────────────────
         left = QVBoxLayout()
-        left.setSpacing(20)
-        cols.addLayout(left, stretch=45)
+        left.setSpacing(14)
+        cols.addLayout(left, stretch=1)
 
         current = QDoubleSpinBox()
         current.setRange(0.5, 5.0)
@@ -520,40 +607,27 @@ class EITSettingsScreen(QWidget):
             self._row_current, self._row_freq, self._row_electrodes,
             self._row_belts, self._patient_tilt, self._duration_limit, self._electrode_usage_limit,
         )
-        for row in self._parameter_rows:
-            left.addWidget(row)
-        left.addStretch()
-
         # ── RIGHT COLUMN — display settings ───────────────────────────────────
         right = QVBoxLayout()
-        right.setSpacing(36)
-        cols.addLayout(right, stretch=55)
-
-        right.addStretch()
+        right.setSpacing(14)
+        cols.addLayout(right, stretch=1)
 
         self._grp_color = _ToggleGroup(
             "eit_viz_color_label", "eit_viz_2colors", "eit_viz_1color",
             default="a",
         )
-        right.addWidget(self._grp_color)
 
         self._color_map = _ColorMapRow()
         self._grp_color.state_changed.connect(
             lambda state: self._color_map.set_two_color_mode(state == "a")
         )
         self._color_map.set_two_color_mode(self._grp_color._state == "a")
-        right.addWidget(self._color_map)
 
         self._grp_pathology = _ToggleGroup(
             "eit_pathology_label", "pat_yes", "pat_no",
             default="a",
         )
-        right.addWidget(self._grp_pathology)
-
         self._breathing_types = _BreathingTypesDropdown()
-        right.addWidget(self._breathing_types)
-
-        right.addStretch()
 
         self._grp_diagnosis_catalog = _ToggleGroup(
             "eit_diagnosis_catalog_label", "eit_icd10", "eit_icd11",
@@ -562,8 +636,36 @@ class EITSettingsScreen(QWidget):
                 else "a"
             ),
         )
-        right.addWidget(self._grp_diagnosis_catalog)
+        self._trend_presentation = _ComboRow(
+            "eit_trend_presentation",
+            (("bars", "sys_trend_chart_bars"), ("lines", "sys_trend_chart_lines")),
+        )
+        self._background_color = _BackgroundColorRow()
+        self._waveform_fill = _ToggleGroup("eit_waveform_fill", "common_yes", "common_no")
 
+        self._presentation_group = _SettingsGroup(
+            "eit_group_presentation", self._trend_presentation,
+            self._background_color, self._waveform_fill,
+        )
+        left_groups = (
+            _SettingsGroup(
+                "eit_group_acquisition", self._row_current, self._row_freq,
+                self._row_electrodes, self._row_belts,
+            ),
+            _SettingsGroup("eit_group_timers", self._duration_limit, self._electrode_usage_limit),
+            _SettingsGroup("eit_group_diagnosis", self._grp_diagnosis_catalog),
+        )
+        right_groups = (
+            _SettingsGroup("eit_group_map", self._grp_color, self._color_map, self._patient_tilt),
+            self._presentation_group,
+            _SettingsGroup("eit_group_breathing", self._grp_pathology, self._breathing_types),
+        )
+        self._groups = left_groups + right_groups
+        for group in left_groups:
+            left.addWidget(group)
+        for group in right_groups:
+            right.addWidget(group)
+        left.addStretch()
         right.addStretch()
 
         protocol_controls = QHBoxLayout()
@@ -624,6 +726,9 @@ class EITSettingsScreen(QWidget):
         bottom.addWidget(self._btn_save)
 
         outer.addLayout(bottom)
+        self.apply_engineering_settings(
+            engineering_settings.current if engineering_settings is not None else EngineeringSettings()
+        )
 
         i18n.language_changed.connect(self.retranslate)
 
@@ -649,19 +754,69 @@ class EITSettingsScreen(QWidget):
             else AcquisitionSettings()
         )
         self._load_settings(defaults)
+        self._load_presentation(EngineeringSettings())
+        self._save_presentation()
         self._grp_diagnosis_catalog._select("a")
         if self._diagnosis_catalog is not None:
             self._diagnosis_catalog.set_classification("ICD-10")
 
     def _save(self):
         settings = self._settings_from_controls()
-        if self._settings_service is not None:
+        if self._settings_service is not None and settings != self._settings_service.current:
             self._settings_service.save(settings)
+        self._save_presentation()
         if self._diagnosis_catalog is not None:
             classification = (
                 "ICD-10" if self._grp_diagnosis_catalog._state == "a" else "ICD-11"
             )
             self._diagnosis_catalog.set_classification(classification)
+
+    def _save_presentation(self) -> None:
+        if self._engineering_settings is None:
+            return
+        current = self._engineering_settings.current
+        updated = replace(
+            current,
+            trend_chart_mode=self._trend_presentation.value(),
+            application_background_color=self._background_color.value,
+            waveform_fill_enabled=self._waveform_fill._state == "a",
+        )
+        if current != updated:
+            self._engineering_settings.save(updated)
+
+    def _load_presentation(self, settings: EngineeringSettings) -> None:
+        self._trend_presentation.set_value(settings.trend_chart_mode)
+        self._background_color.set_value(settings.application_background_color)
+        self._waveform_fill._select("a" if settings.waveform_fill_enabled else "b")
+
+    def apply_engineering_settings(self, settings: EngineeringSettings) -> None:
+        presentation = (
+            settings.trend_chart_mode, settings.application_background_color,
+            settings.waveform_fill_enabled,
+        )
+        if presentation != self._loaded_presentation:
+            self._load_presentation(settings)
+            self._loaded_presentation = presentation
+
+        for key, controls in (
+            ("acquisition", (self._row_current, self._row_freq, self._row_electrodes, self._row_belts)),
+            ("visualization", (self._grp_color, self._color_map)),
+            ("pathology", (self._grp_pathology,)),
+            ("breathing_types", (self._breathing_types,)),
+            ("diagnosis", (self._grp_diagnosis_catalog,)),
+            ("duration_limit", (self._duration_limit,)),
+            ("electrode_usage_limit", (self._electrode_usage_limit,)),
+            ("patient_tilt", (self._patient_tilt,)),
+            ("trend_chart_mode", (self._trend_presentation,)),
+            ("background_color", (self._background_color,)),
+            ("waveform_fill", (self._waveform_fill,)),
+            ("controls", (self._btn_start, self._btn_reset, self._btn_save)),
+        ):
+            visible = settings.is_element_visible(f"eit_settings.{key}")
+            for control in controls:
+                control.setVisible(visible)
+        for group in self._groups:
+            group.sync_visibility()
 
     def _settings_from_controls(self) -> AcquisitionSettings:
         current = self._settings_service.current if self._settings_service else AcquisitionSettings()
@@ -706,6 +861,8 @@ class EITSettingsScreen(QWidget):
     # ── Retranslate ────────────────────────────────────────────────────────────
 
     def retranslate(self):
+        for group in self._groups:
+            group.retranslate()
         for row in self._parameter_rows:
             row.retranslate()
         self._row_electrode_order.retranslate()
@@ -715,6 +872,9 @@ class EITSettingsScreen(QWidget):
         self._grp_pathology.retranslate()
         self._breathing_types.retranslate()
         self._grp_diagnosis_catalog.retranslate()
+        self._trend_presentation.retranslate()
+        self._background_color.retranslate()
+        self._waveform_fill.retranslate()
         self._btn_start.setText(t("btn_start"))
         self._btn_reset.setText(t("eit_btn_reset"))
         self._btn_save.setText(t("eit_btn_save"))

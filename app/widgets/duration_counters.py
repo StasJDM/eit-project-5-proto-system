@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt
 
 from ..styles import C, FONT_LABEL, FONT_VALUE, FONT_SMALL, monospace_font_style
 from ..i18n import t, i18n
+from .metric_value_label import MetricValueLabel
 
 # Крупные счётчики для 12″ дисплея (вертикальные пары на главном / анализе)
 _LABEL_FONT = FONT_LABEL + 12   # ~30 px
@@ -55,7 +56,8 @@ class DurationCounter(QWidget):
             f"color:{C['text_dim']};font-size:{label_font}px;background:transparent;"
         )
 
-        self._val = QLabel("00:00:00")
+        self._val = MetricValueLabel("00:00:00")
+        self._val.setSizePolicy(self._lbl.sizePolicy())
         if stacked:
             self._val.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self._value_style = (
