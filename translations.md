@@ -32,7 +32,7 @@
 | Ключ | Русский | English | 中文 | Tiếng Việt |
 |---|---|---|---|---|
 | **Приложение** | | | | |
-| `app_title` | ЭИТ — Монитор пациента | EIT — Patient Monitor | EIT — 患者监护仪 | EIT — Màn hình bệnh nhân |
+| `app_title` | Прототип системы мониторинга состояния легких младенцев на основе электроимпедансной томографии | Prototype system for monitoring infant lung condition using electrical impedance tomography | 基于电阻抗断层成像的婴儿肺部状况监测系统原型 | Nguyên mẫu hệ thống theo dõi tình trạng phổi của trẻ nhũ nhi dựa trên chụp cắt lớp trở kháng điện |
 | `chart_magnifier` | Увеличить график | Magnify chart | 放大图表 | Phóng to biểu đồ |
 | `chart_zoom_title` | Увеличенный график | Magnified chart | 放大的图表 | Biểu đồ phóng to |
 | `chart_zoom_in` | Увеличить масштаб | Zoom in | 放大 | Phóng to |
@@ -332,6 +332,9 @@
 | `rep_quality_degraded` | Сниженное | Degraded | 较低 | Suy giảm |
 | `rep_quality_stale` | Без обновления | Stale | 未更新 | Chưa cập nhật |
 | `rep_quality_unavailable` | Недоступно | Unavailable | 不可用 | Không khả dụng |
+| `sys_element_reports_kind_selector` | Тип отчёта | Report type | 报告类型 | Loại báo cáo |
+| `rep_kind_study` | Отчёт по исследованию | Study report | 检查报告 | Báo cáo nghiên cứu |
+| `rep_kind_adverse` | Отчёт о неблагоприятных событиях и явлениях | Adverse events and effects report | 不良事件和表现报告 | Báo cáo sự kiện và biểu hiện bất lợi |
 | `rep_events` | События | Events | 事件 | Sự kiện |
 | `rep_event_time` | Время (UTC) | Time (UTC) | 时间（UTC） | Thời gian (UTC) |
 | `rep_event_type` | Тип | Type | 类型 | Loại |
@@ -341,7 +344,7 @@
 | `rep_event_operator` | Оператор | Operator | 操作员 | Thao tác viên |
 | `rep_no_events` | Нет зарегистрированных событий | No recorded events | 无记录事件 | Không có sự kiện đã ghi nhận |
 | `rep_page` | Страница | Page | 页 | Trang |
-| `rep_software_prototype` | Прототип ЭИТ | EIT prototype | EIT 原型 | Nguyên mẫu EIT |
+| `rep_software_prototype` | Прототип системы мониторинга состояния легких младенцев на основе электроимпедансной томографии | Prototype system for monitoring infant lung condition using electrical impedance tomography | 基于电阻抗断层成像的婴儿肺部状况监测系统原型 | Nguyên mẫu hệ thống theo dõi tình trạng phổi của trẻ nhũ nhi dựa trên chụp cắt lớp trở kháng điện |
 | `rep_medical_record` | Номер медкарты | Medical record number | 病历号 | Số hồ sơ bệnh án |
 | `rep_study_status` | Статус исследования | Study status | 检查状态 | Trạng thái nghiên cứu |
 | `rep_source` | Источник данных | Data source | 数据来源 | Nguồn dữ liệu |
@@ -410,6 +413,26 @@
 | `svc_type_adverse_phenom` | Неблагоприятное явление | Adverse phenomenon | 不良现象 | Hiện tượng bất lợi |
 | `svc_type_operator_note` | Замечание оператора | Operator note | 操作员备注 | Ghi chú của thao tác viên |
 | `svc_type_tech_error` | Техническая ошибка | Technical error | 技术故障 | Lỗi kỹ thuật |
+| `svc_tab_general` | Общий журнал | General log | 常规日志 | Nhật ký chung |
+| `sys_element_service_adverse_tab` | Неблагоприятные события и явления | Adverse events and effects | 不良事件和表现 | Sự kiện và biểu hiện bất lợi |
+| `svc_classification_gost` | Код и название по ГОСТ Р 55746-2015 | Code and title in GOST R 55746-2015 | ГОСТ Р 55746-2015 代码和名称 | Mã và tên theo GOST R 55746-2015 |
+| `svc_classification_imdrf` | Код и название по IMDRF, приложение E | Code and title in IMDRF Annex E | IMDRF 附录 E 代码和名称 | Mã và tên theo Phụ lục E của IMDRF |
+| `svc_classification_select` | Выберите код и название | Select a code and title | 请选择代码和名称 | Chọn mã và tên |
+| `svc_code_1002` | Отказ активации | Failure to activate | 启动失败 | Không kích hoạt được |
+| `svc_code_1005` | Задержка активации | Delayed activation | 启动延迟 | Kích hoạt chậm |
+| `svc_code_1102` | Проблема сети | Network problem | 网络问题 | Sự cố mạng |
+| `svc_code_1201` | Проблема прикладной программы | Application software problem | 应用软件问题 | Sự cố phần mềm ứng dụng |
+| `svc_code_1300` | Подключение или установка | Connection or installation | 连接或安装 | Kết nối hoặc lắp đặt |
+| `svc_code_2300` | Прочие | Other | 其他 | Khác |
+| `svc_code_2402` | Неправильный или неадекватный результат | Incorrect or inadequate result | 结果错误或不充分 | Kết quả sai hoặc không phù hợp |
+| `svc_code_2601` | Проблема системы сигнализации изделия | Device alarm system problem | 设备报警系统问题 | Sự cố hệ thống cảnh báo của thiết bị |
+| `svc_code_2900` | Ошибка применения | Use error | 使用错误 | Lỗi sử dụng |
+| `svc_code_E1704` | Ожог | Burn(s) | 烧伤 | Bỏng |
+| `svc_code_E170501` | Жжение кожи | Skin Burning Sensation | 皮肤灼热感 | Cảm giác nóng rát da |
+| `svc_code_E171601` | Покраснение кожи (эритема) | Erythema | 皮肤红斑 | Ban đỏ |
+| `svc_code_E2311` | Дискомфорт | Discomfort | 不适 | Khó chịu |
+| `svc_code_E2330` | Боль | Pain | 疼痛 | Đau |
+| `svc_code_E2402` | Подходящий термин или код отсутствует | Appropriate Term / Code Not Available | 无适用术语或代码 | Không có thuật ngữ hoặc mã phù hợp |
 | **Экран «Качество сигнала»** | | | | |
 | `sq_btn_calibrate` | Калибровка | Calibrate | 校准 | Hiệu chỉnh |
 | `sq_calibration_failed` | Калибровка отклонена: проверьте электроды {electrodes} | Calibration failed: check electrodes {electrodes} | 校准失败：请检查电极 {electrodes} | Hiệu chỉnh thất bại: kiểm tra điện cực {electrodes} |
@@ -616,7 +639,7 @@
 | `sys_tbl_value` | Формат данных | Data format | 数据格式 | Định dạng dữ liệu |
 | `sys_val_current` | 0,5 до 5 мА ± 10% | 0.5 to 5 mA ± 10% | 0.5至5 mA ± 10% | 0,5 đến 5 mA ± 10% |
 | `sys_val_freq` | от 10 до 500 кГц ± 10% | 10 to 500 kHz ± 10% | 10至500 kHz ± 10% | 10 đến 500 kHz ± 10% |
-| `sys_val_sw_name` | Прототип системы ЭИТ | EIT System Prototype | EIT系统原型 | Nguyên mẫu hệ thống EIT |
+| `sys_val_sw_name` | Прототип системы мониторинга состояния легких младенцев на основе электроимпедансной томографии | Prototype system for monitoring infant lung condition using electrical impedance tomography | 基于电阻抗断层成像的婴儿肺部状况监测系统原型 | Nguyên mẫu hệ thống theo dõi tình trạng phổi của trẻ nhũ nhi dựa trên chụp cắt lớp trở kháng điện |
 | `sys_version` | Версия ПО: | Software version: | 软件版本: | Phiên bản phần mềm: |
 | **Диалог выбора языка** | | | | |
 | `dlg_lang_cancel` | Отмена | Cancel | 取消 | Hủy |
@@ -674,7 +697,7 @@
 | Электроимпедансная томография | электроимпедансной томографии | Electrical impedance tomography | 电阻抗断层扫描 | chụp cắt lớp điện trở | `sub_eit_settings` |
 | ЭС (электродная система) | ЭС | ES | 电极系统 | hệ điện cực | `param_es_time` |
 | ПО (программное обеспечение) | ПО | Software | 软件 | phần mềm | `sys_lbl_sw_name` |
-| Монитор пациента | Монитор пациента | Patient Monitor | 患者监护仪 | Màn hình bệnh nhân | `app_title` |
+| Прототип системы мониторинга состояния легких младенцев на основе электроимпедансной томографии | Прототип системы мониторинга состояния легких младенцев на основе электроимпедансной томографии | Prototype system for monitoring infant lung condition using electrical impedance tomography | 基于电阻抗断层成像的婴儿肺部状况监测系统原型 | Nguyên mẫu hệ thống theo dõi tình trạng phổi của trẻ nhũ nhi dựa trên chụp cắt lớp trở kháng điện | `app_title` |
 | Пациент | Пациент | Patient | 患者 | Bệnh nhân | `screen_patient` |
 | Глобальная аэрация | Глобальная аэрация | Global aeration | 全局通气 | Thông khí toàn thể | `wave_t_label` |
 | Регионарная аэрация | Аэрация РЕГИОНАРНАЯ | REGIONAL Aeration | 区域通气 | Thông khí KHU VỰC | `analysis_tab_regional` |
@@ -707,7 +730,7 @@
 | ΔZ (изменение импеданса) | ΔZ,% | ΔZ,% | ΔZ,% | ΔZ,% | `trends_dz` |
 | Электрод | электродов | electrodes | 电极 | điện cực | `eit_electrodes_label` |
 | Электродный пояс | электродных поясов | electrode belts | 电极带 | vòng điện cực | `eit_belts_label` |
-| Прототип системы ЭИТ | Прототип системы ЭИТ | EIT System Prototype | EIT系统原型 | Nguyên mẫu hệ thống EIT | `sys_val_sw_name` |
+| Прототип системы мониторинга состояния легких младенцев на основе электроимпедансной томографии | Прототип системы мониторинга состояния легких младенцев на основе электроимпедансной томографии | Prototype system for monitoring infant lung condition using electrical impedance tomography | 基于电阻抗断层成像的婴儿肺部状况监测系统原型 | Nguyên mẫu hệ thống theo dõi tình trạng phổi của trẻ nhũ nhi dựa trên chụp cắt lớp trở kháng điện | `sys_val_sw_name` |
 | Качество данных | Данные: качество в норме | Data quality: valid | 数据质量：正常 | Chất lượng dữ liệu: hợp lệ | `monitor_quality_valid` |
 | Низкое качество данных | Данные: низкое качество | Data quality: degraded | 数据质量：较低 | Chất lượng dữ liệu: suy giảm | `monitor_quality_degraded` |
 | Гипотезы реконструкции | FEM/GREIT-реконструкция рассчитана, но порядок каналов и геометрия прибора не подтверждены | FEM/GREIT reconstruction is calculated, but device channel order and geometry are unconfirmed | FEM/GREIT 重建已计算，但设备通道顺序和几何形状尚未确认 | Đã tính tái tạo FEM/GREIT, nhưng thứ tự kênh và hình học thiết bị chưa được xác nhận | `monitor_reason_reconstruction_hypothesis` |

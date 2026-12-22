@@ -26,7 +26,7 @@ from ..styles import C, configure_event_marker_btn, EVENT_MARKER_BTN_HEIGHT, TAB
 from ..i18n import t, i18n
 from ..ui_text import (
     breathing_result_text, breathing_type_text, format_display_number,
-    is_experimental_breathing_result, quality_text, respiratory_rate_status_text,
+    is_experimental_breathing_result, quality_text, ratio_to_percent, respiratory_rate_status_text,
 )
 
 PAINT_MS  = 100
@@ -222,8 +222,8 @@ class _GlobalLeftPanel(QWidget):
         self.bx_t   = _PBox("T, %")
         self.bx_r   = _PBox("R, %")
         self.bx_l   = _PBox("L, %")
-        self.bx_lr  = _PBox("R/L")
-        self.bx_vd  = _PBox("V/D")
+        self.bx_lr  = _PBox("R/L, %")
+        self.bx_vd  = _PBox("V/D, %")
         self.bx_rr  = _PBox(t("wave_rr_short"))
         gl.addWidget(self.bx_t,  0, 0)
         gl.addWidget(self.bx_r,  1, 0)
@@ -277,7 +277,8 @@ class _GlobalLeftPanel(QWidget):
     def update_params(self, snap, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
         for box, value in (
             (self.bx_t, snap.t_pct), (self.bx_r, snap.r_pct), (self.bx_l, snap.l_pct),
-            (self.bx_lr, snap.lr_ratio), (self.bx_vd, snap.vd_ratio), (self.bx_rr, snap.rr),
+            (self.bx_lr, ratio_to_percent(snap.lr_ratio)),
+            (self.bx_vd, ratio_to_percent(snap.vd_ratio)), (self.bx_rr, snap.rr),
         ):
             box.set_value(value, decimal_places)
         self.lung_viz.update_state(
@@ -420,8 +421,8 @@ class RegionalTab(QWidget):
         self.bx_t  = _PBox("T, %", w=160)
         self.bx_r  = _PBox("R, %", w=160)
         self.bx_l  = _PBox("L, %", w=160)
-        self.bx_lr = _PBox("R/L",  w=160)
-        self.bx_vd = _PBox("V/D",  w=160)
+        self.bx_lr = _PBox("R/L, %", w=160)
+        self.bx_vd = _PBox("V/D, %", w=160)
         pgl.addWidget(self.bx_t,  0, 0)
         pgl.addWidget(self.bx_r,  0, 1)
         pgl.addWidget(self.bx_l,  0, 2)
@@ -456,7 +457,7 @@ class RegionalTab(QWidget):
     def update_data(self, snap, waves: dict, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
         for box, value in (
             (self.bx_t, snap.t_pct), (self.bx_r, snap.r_pct), (self.bx_l, snap.l_pct),
-            (self.bx_lr, snap.lr_ratio), (self.bx_vd, snap.vd_ratio),
+            (self.bx_lr, ratio_to_percent(snap.lr_ratio)), (self.bx_vd, ratio_to_percent(snap.vd_ratio)),
         ):
             box.set_value(value, decimal_places)
         self.lung_viz.update_state(

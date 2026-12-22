@@ -10,6 +10,7 @@ from .events import ApplicationEvent, EventBus, EventType
 from .ports import EventRepository
 from .studies import DEFAULT_OPERATOR_NAME, StudyLifecycleService
 from ..domain import Event, EventCategory, StudyStatus, utc_now
+from ..i18n import STRINGS, i18n, t
 
 
 ADVERSE_EVENT_TYPES = (
@@ -19,9 +20,32 @@ ADVERSE_EVENT_TYPES = (
     "operator_note",
 )
 
+# GOST R 55746-2015, table 1, and IMDRF Annex E.
+ADVERSE_CLASSIFICATION_CODES = {
+    "adverse_event": ("1002", "1005", "1102", "1201", "1300", "2402", "2601", "2900", "2300"),
+    "adverse_phenomenon": ("E171601", "E170501", "E1704", "E2330", "E2311", "E2402"),
+}
+
 
 class AdverseEventError(RuntimeError):
     pass
+
+
+def _classification_name(event_type: str, code: str | None) -> str | None:
+    if code is None:
+        return None
+    if code not in ADVERSE_CLASSIFICATION_CODES.get(event_type, ()):
+        raise AdverseEventError("classification code does not match the event type")
+    return t(f"svc_code_{code}", language="en" if code.startswith("E") else "ru")
+
+
+def classification_label(code: str, name: str, *, language: str | None = None) -> str:
+    language = language or i18n.lang
+    source_language = "en" if code.startswith("E") else "ru"
+    key = f"svc_code_{code}"
+    if language != source_language and key in STRINGS:
+        name = t(key, language=language)
+    return f"{code} — {name}"
 
 
 class AdverseEventService:
@@ -67,6 +91,7 @@ class AdverseEventService:
         author: str,
         *,
         occurred_at_utc: datetime | None = None,
+        classification_code: str | None = None,
     ) -> Event:
         study, session = self._active_context()
         occurred = occurred_at_utc or self._clock()
@@ -82,6 +107,8 @@ class AdverseEventService:
             category=EventCategory.ADVERSE_EVENT,
             text=description.strip(),
             event_type=event_type,
+            classification_code=classification_code,
+            classification_name=_classification_name(event_type, classification_code),
             author=author.strip(),
             position_seconds=max(0.0, session.duration_seconds(occurred)),
             simulated=study.simulated,
@@ -98,6 +125,7 @@ class AdverseEventService:
         author: str,
         *,
         event_type: str | None = None,
+        classification_code: str | None = None,
     ) -> Event:
         study, _session = self._active_context()
         original = next(
@@ -106,6 +134,13 @@ class AdverseEventService:
         if original is None or original.category is not EventCategory.ADVERSE_EVENT:
             raise AdverseEventError("event does not exist in the current study")
         resolved_type = event_type or original.event_type
+        if classification_code is None and resolved_type == original.event_type:
+            classification_code = original.classification_code
+        classification_name = (
+            original.classification_name
+            if classification_code == original.classification_code and resolved_type == original.event_type
+            else _classification_name(resolved_type, classification_code)
+        )
         self._validate(
             resolved_type, description, author, original.occurred_at_utc,
             None, None,
@@ -118,6 +153,8 @@ class AdverseEventService:
             category=EventCategory.ADVERSE_EVENT,
             text=description.strip(),
             event_type=resolved_type,
+            classification_code=classification_code,
+            classification_name=classification_name,
             author=author.strip(),
             position_seconds=original.position_seconds,
             corrects_event_id=original.id,

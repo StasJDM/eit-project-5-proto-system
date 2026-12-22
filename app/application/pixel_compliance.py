@@ -5,6 +5,9 @@ from dataclasses import dataclass
 import numpy as np
 
 
+CROSSING_ATOL_PERCENT = 1e-9
+
+
 @dataclass(frozen=True, slots=True)
 class PixelComplianceResult:
     compliance_ml_per_cm_h2o: np.ndarray
@@ -78,19 +81,24 @@ def find_unique_crossing(
     peep: np.ndarray, collapse: np.ndarray, overdistension: np.ndarray,
 ) -> tuple[float, float] | None:
     """Return the PEEP and common percentage at a unique intersection."""
+    crossings = find_crossings(peep, collapse, overdistension)
+    return crossings[0] if len(crossings) == 1 else None
+
+
+def find_crossings(
+    peep: np.ndarray, collapse: np.ndarray, overdistension: np.ndarray,
+) -> tuple[tuple[float, float], ...]:
+    """Find measured and interpolated crossings, including endpoints of overlaps."""
     difference = collapse - overdistension
-    is_equal = np.isclose(difference, 0, atol=1e-9)
+    is_equal = np.isclose(difference, 0, atol=CROSSING_ATOL_PERCENT)
     equal = np.flatnonzero(is_equal)
     opposite = np.flatnonzero(
         (difference[:-1] * difference[1:] < 0) & ~is_equal[:-1] & ~is_equal[1:]
     )
-    if len(equal) + len(opposite) != 1:
-        return None
-    if len(equal):
-        step = equal[0]
-        return float(peep[step]), float(collapse[step])
-    step = opposite[0]
-    fraction = difference[step] / (difference[step] - difference[step + 1])
-    pressure = peep[step] + fraction * (peep[step + 1] - peep[step])
-    percent = collapse[step] + fraction * (collapse[step + 1] - collapse[step])
-    return float(pressure), float(percent)
+    crossings = [(float(peep[step]), float(collapse[step])) for step in equal]
+    for step in opposite:
+        fraction = difference[step] / (difference[step] - difference[step + 1])
+        pressure = peep[step] + fraction * (peep[step + 1] - peep[step])
+        percent = collapse[step] + fraction * (collapse[step + 1] - collapse[step])
+        crossings.append((float(pressure), float(percent)))
+    return tuple(sorted(crossings, reverse=True))

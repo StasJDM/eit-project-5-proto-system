@@ -65,8 +65,9 @@ class AppConfig:
         diagnostics: list[str] = []
 
         raw_mode = values.get("EIT_DATA_MODE", DataMode.FROMFILE.value)
+        mode = raw_mode.strip().lower()
         try:
-            data_mode = DataMode(raw_mode.strip().lower())
+            data_mode = DataMode.DEVICE if mode == "real" else DataMode(mode)
         except ValueError:
             data_mode = DataMode.SIMULATION
             diagnostics.append(

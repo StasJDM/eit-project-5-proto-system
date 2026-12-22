@@ -527,6 +527,7 @@ class MainWindow(QMainWindow):
         reports = self._screens["reports"]
         set_visible(visible("reports.saved"), reports._box_list)
         set_visible(visible("reports.form"), reports._box_form)
+        reports.set_report_kind_selector_visible(visible("reports.kind_selector"))
         reports.set_pdf_actions_visible(
             preview=visible("reports.preview"), download=visible("reports.pdf_download"),
         )
@@ -559,10 +560,8 @@ class MainWindow(QMainWindow):
             service._date_from, service._date_to,
             service._btn_reset,
         )
-        set_visible(
-            visible("service.events"),
-            service._hdr, service._events_scroll, service._lbl_empty,
-        )
+        service.set_adverse_tab_visible(visible("service.adverse_tab"))
+        service.set_event_list_visible(visible("service.events"))
         set_visible(visible("service.controls"), service._btn_add)
 
         system = self._screens["system"]

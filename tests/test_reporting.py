@@ -13,7 +13,10 @@ from uuid import uuid4
 
 from app.application.engineering_settings import EngineeringSettingsService
 from app.application.events import EventBus
-from app.application.reporting import PDF_TEMPLATE_VERSION, MedicalReportService, REPORT_TEMPLATE_VERSION, ReportError
+from app.application.reporting import (
+    ADVERSE_EVENTS_REPORT, PDF_TEMPLATE_VERSION, STUDY_REPORT,
+    MedicalReportService, REPORT_TEMPLATE_VERSION, ReportError,
+)
 from app.application.report_trends import report_intervals, trend_chart_png
 from app.config import DataMode
 from app.domain import (
@@ -51,7 +54,8 @@ class ReportingTest(unittest.TestCase):
             global_value=10, right_value=6, left_value=4, roi_values=(1,2,3,4,5,6,7,8),
             respiratory_rate_bpm=16, quality=DataQuality.VALID,
             algorithm_version="trend-v1", simulated=True,
-            metric_values=(("right_left_ratio", 1.5), ("eeli_au", 4.5), ("tvi_au", 3.2)),
+            metric_values=(("right_left_ratio", 1.5), ("ventral_dorsal_ratio", 0.75),
+                           ("eeli_au", 4.5), ("tvi_au", 3.2)),
         ))
         self.repositories.events.append(self.study.id, Event(
             study_id=self.study.id, session_id=self.session.id,
@@ -86,7 +90,63 @@ class ReportingTest(unittest.TestCase):
         self.assertNotIn("Позднее событие", self.service.render_text(report.id))
         preview = self.service.render_text(report.id, format_number=lambda value: f"{value:.2f}")
         self.assertIn("ЧД: 16,00 вд/мин", preview)
-        self.assertIn("Соотношение R/L: 1,50", preview)
+        self.assertIn("Соотношение R/L: 150,00 %", preview)
+        self.assertIn("Соотношение V/D: 75,00 %", preview)
+
+    def test_screen_generates_distinct_study_and_adverse_events_reports(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        import pdfplumber
+
+        from app.i18n import i18n, t
+        from app.screens.reports_screen import ReportsScreen, _qt_utc
+
+        app = QApplication.instance() or QApplication([])
+        for minute, event_type, code, name, description in (
+            (2, "adverse_event", "1002", "Отказ активации", "Аппарат не запустился"),
+            (4, "adverse_phenomenon", "E171601", "Erythema", "Покраснение под электродом"),
+            (8, "adverse_event", "1300", "Подключение или установка", "Запись за пределами периода"),
+        ):
+            occurred = NOW + timedelta(minutes=minute)
+            self.repositories.events.append(self.study.id, Event(
+                study_id=self.study.id, session_id=self.session.id,
+                occurred_at_utc=occurred, created_at_utc=occurred, category=EventCategory.ADVERSE_EVENT,
+                event_type=event_type, text=description, classification_code=code,
+                classification_name=name, simulated=True,
+            ))
+
+        screen = ReportsScreen(self.service)
+        try:
+            screen._to.setDateTime(_qt_utc(NOW + timedelta(minutes=5)))
+            with patch("app.screens.reports_screen.QMessageBox.warning") as warning:
+                screen._btn_generate.click()
+                screen._combo_kind.setCurrentIndex(screen._combo_kind.findData(ADVERSE_EVENTS_REPORT))
+                screen._btn_generate.click()
+                warning.assert_not_called()
+            reports = {self.service.snapshot(report)["kind"]: report for report in self.service.list_reports()}
+            self.assertEqual(set(reports), {STUDY_REPORT, ADVERSE_EVENTS_REPORT})
+            study, adverse = reports[STUDY_REPORT], reports[ADVERSE_EVENTS_REPORT]
+            self.assertEqual(study.title, t("rep_kind_study"))
+            self.assertEqual(adverse.title, t("rep_kind_adverse"))
+            self.assertEqual([event["text"] for event in self.service.snapshot(study)["events"]], ["Кашель"])
+            snapshot = self.service.snapshot(adverse)
+            self.assertEqual([event["classification_code"] for event in snapshot["events"]], ["1002", "E171601"])
+            self.assertTrue({"trends", "breathing", "summary"}.isdisjoint(snapshot))
+
+            with pdfplumber.open(adverse.file_name) as pdf:
+                pdf_text = " ".join(
+                    word for page in pdf.pages for word in (page.extract_text() or "").split()
+                )
+            for output in (self.service.render_text(adverse), self.service.render_html(adverse), pdf_text):
+                for expected in ("1002", "E171601", "Аппарат не запустился", "Покраснение под электродом"):
+                    self.assertIn(expected, output)
+                for excluded in ("Кашель", "Запись за пределами периода", t("rep_metrics", language=i18n.lang)):
+                    self.assertNotIn(excluded, output)
+            screen.set_report_kind_selector_visible(False)
+            self.assertEqual(screen._combo_kind.currentData(), STUDY_REPORT)
+            self.assertTrue(screen._kind_row.isHidden())
+        finally:
+            screen.close()
 
     def test_period_is_validated_against_session(self):
         with self.assertRaises(ReportError):
@@ -215,7 +275,8 @@ class ReportingTest(unittest.TestCase):
         self.assertIn("ЧД: 16,00 вд/мин", self.service.render_text(report))
         html = self.service.render_html(report)
         self.assertIn("<td>16,00</td><td>10,00</td><td>4,50</td><td>3,20</td>", html)
-        self.assertIn("<td>1,50</td><td>1,50</td><td>1,50</td>", html)
+        self.assertIn("<td>%</td><td>150,00</td><td>150,00</td><td>150,00</td>", html)
+        self.assertIn("<td>%</td><td>75,00</td><td>75,00</td><td>75,00</td>", html)
         rebuilt = self.service.pdf_path(report)
         self.assertNotEqual(rebuilt, original_path)
         self.assertEqual(original_bytes, original_path.read_bytes())
@@ -256,14 +317,15 @@ class ReportingTest(unittest.TestCase):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtWidgets import QApplication
         import pdfplumber
+        from app.i18n import t
 
         app = QApplication.instance() or QApplication([])
         self.engineering.save(replace(self.engineering.current, display_decimal_places=1))
         samples = {
-            "ru": ("Пациент", "ЧД", "вд/мин", "а.е.", "1,5", "27.10.2026", "Замечание оператора", "(Оператор)"),
-            "en": ("Patient", "Respiratory rate", "br/min", "a.u.", "1.5", "2026-10-27", "Operator note", "(Operator)"),
-            "zh": ("患者", "呼吸频率", "次/分", "任意单位", "1.5", "2026年10月27日", "操作员备注", "(操作员)"),
-            "vi": ("Bệnh nhân", "Tần số thở", "lần/phút", "đ.v.q.ư.", "1,5", "27/10/2026", "Ghi chú của thao tác viên", "(Thao tác viên)"),
+            "ru": ("Пациент", "ЧД", "вд/мин", "а.е.", "150,0", "75,0", "27.10.2026", "Замечание оператора", "(Оператор)"),
+            "en": ("Patient", "Respiratory rate", "br/min", "a.u.", "150.0", "75.0", "2026-10-27", "Operator note", "(Operator)"),
+            "zh": ("患者", "呼吸频率", "次/分", "任意单位", "150.0", "75.0", "2026年10月27日", "操作员备注", "(操作员)"),
+            "vi": ("Bệnh nhân", "Tần số thở", "lần/phút", "đ.v.q.ư.", "150,0", "75,0", "27/10/2026", "Ghi chú của thao tác viên", "(Thao tác viên)"),
         }
         for language, expected in samples.items():
             with self.subTest(language=language):
@@ -275,6 +337,11 @@ class ReportingTest(unittest.TestCase):
                 self.service.generate_pdf(report, target)
                 with pdfplumber.open(target) as pdf:
                     pdf_text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+                    device_name = t("app_title", language=language)
+                    self.assertEqual(pdf.metadata["Creator"], device_name)
+                    for page in pdf.pages:
+                        page_text = normalize("NFKC", page.extract_text() or "")
+                        self.assertIn("".join(device_name.split()), "".join(page_text.split()))
                 for output in (self.service.render_text(report), self.service.render_html(report), pdf_text):
                     for label in (*expected, "Кашель"):
                         self.assertIn(label, normalize("NFKC", output))
@@ -289,6 +356,10 @@ class ReportingTest(unittest.TestCase):
         root = Path(self.temp.name)
         service = MedicalReportService(self.repositories, root / "reports")
         report = service.create(self.study.id, NOW, NOW + timedelta(minutes=5), title="Stored report", language="vi")
+        legacy_snapshot = service.snapshot(report)
+        legacy_snapshot.pop("kind")
+        report = replace(report, snapshot_json=json.dumps(legacy_snapshot, ensure_ascii=False))
+        self.repositories.reports.save(report)
         previous = root / "previous.pdf"
         outdated = service.generate_pdf(report, previous)
         self.repositories.reports.save(replace(outdated, pdf_template_version=None))

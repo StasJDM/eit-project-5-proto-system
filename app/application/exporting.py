@@ -24,11 +24,15 @@ from ..domain import EITFrame, serialize_model
 from ..storage import AcquisitionRecordingStore, RecordingError, RepositoryBundle
 
 
-EXPORT_SCHEMA_VERSION = "eit-export-1.0.0"
+EXPORT_SCHEMA_VERSION = "eit-export-1.1.0"
 CSV_ENCODING = "utf-8-sig"
 CSV_DELIMITER = ";"
 EXCEL_MAX_ROWS = 1_048_576
 EXPORT_CATEGORIES = ("metadata", "metrics", "trends", "events", "raw_data")
+_RATIO_PERCENT_FIELDS = {
+    "right_left_ratio": "right_left_ratio_percent",
+    "ventral_dorsal_ratio": "ventral_dorsal_ratio_percent",
+}
 
 
 class ExportError(RuntimeError):
@@ -193,7 +197,10 @@ class StudyExportService:
             if "metrics" in selected:
                 entry["metrics"] = _metric_rows(study.id, trends)
             if "trends" in selected:
-                entry["trends"] = [serialize_model(item) for item in trends]
+                entry["trends"] = [
+                    {**serialize_model(item), **_ratio_percent_values(item)}
+                    for item in trends
+                ]
             if "events" in selected:
                 entry["events"] = [
                     serialize_model(item)
@@ -283,6 +290,13 @@ def _categories(values: Iterable[str]) -> set[str]:
     return selected
 
 
+def _ratio_percent_values(aggregate) -> dict[str, float | None]:
+    return {
+        field: None if (value := aggregate.metric_value(code)) is None else value * 100.0
+        for code, field in _RATIO_PERCENT_FIELDS.items()
+    }
+
+
 def _metric_rows(study_id: UUID, trends) -> list[dict[str, Any]]:
     interval = [item for item in trends if item.aggregation_kind == "interval"]
     if not interval:
@@ -299,6 +313,10 @@ def _metric_rows(study_id: UUID, trends) -> list[dict[str, Any]]:
             if index < len(item.roi_values) and item.roi_values[index] is not None
         ]
         result[f"roi_{index + 1}_mean"] = sum(items) / len(items) if items else None
+    ratio_values = [_ratio_percent_values(item) for item in interval]
+    for field in _RATIO_PERCENT_FIELDS.values():
+        items = [row[field] for row in ratio_values if row[field] is not None]
+        result[f"{field}_mean"] = sum(items) / len(items) if items else None
     result["algorithm_versions"] = sorted({item.algorithm_version for item in interval})
     return [result]
 

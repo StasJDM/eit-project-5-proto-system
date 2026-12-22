@@ -32,7 +32,7 @@ from ..styles import (
     stop_button_style,
 )
 from ..i18n import t, i18n
-from ..ui_text import format_display_number, respiratory_rate_status_text
+from ..ui_text import format_display_number, ratio_to_percent, respiratory_rate_status_text
 
 # Waveforms and numerical parameters are refreshed at 10 Hz.
 PAINT_MS  = 100
@@ -200,8 +200,8 @@ class LeftPanel(QWidget):
         self.box_t   = _ParamBox("T, %",  "")
         self.box_r   = _ParamBox("R, %",  "")
         self.box_l   = _ParamBox("L, %",  "")
-        self.box_lr  = _ParamBox("R/L",   "")
-        self.box_vd  = _ParamBox("V/D",   "")
+        self.box_lr  = _ParamBox("R/L, %",   "")
+        self.box_vd  = _ParamBox("V/D, %",   "")
         self.box_tvi = _ParamBox("TVi",  "")
 
         grid_lay.addWidget(self.box_t,   0, 0)
@@ -297,7 +297,7 @@ class LeftPanel(QWidget):
     def update_params(self, snap, *, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES):
         for box, value in (
             (self.box_t, snap.t_pct), (self.box_r, snap.r_pct), (self.box_l, snap.l_pct),
-            (self.box_lr, snap.lr_ratio), (self.box_vd, snap.vd_ratio),
+            (self.box_lr, ratio_to_percent(snap.lr_ratio)), (self.box_vd, ratio_to_percent(snap.vd_ratio)),
             (self.box_tvi, snap.tvi), (self.box_mvi, snap.mvi), (self.box_rr, snap.rr),
             (self.box_eeli, snap.eeli), (self.box_eili, snap.eili),
         ):

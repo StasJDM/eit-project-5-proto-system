@@ -578,7 +578,10 @@ class SQLiteEventRepository:
             return events
         return tuple(
             event for event in events
-            if normalized in f"{event.event_type} {event.text} {event.author}".casefold()
+            if normalized in " ".join(filter(None, (
+                event.event_type, event.text, event.author,
+                event.classification_code, event.classification_name,
+            ))).casefold()
         )
 
 

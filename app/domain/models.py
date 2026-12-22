@@ -648,6 +648,8 @@ class Event:
     created_at_utc: datetime = field(default_factory=utc_now)
     simulated: bool = False
     format_version: int = CURRENT_FORMAT_VERSION
+    classification_code: str | None = None
+    classification_name: str | None = None
 
     def __post_init__(self) -> None:
         _validate_format_version(self.format_version)
@@ -664,6 +666,12 @@ class Event:
             raise ValueError("event_type must not be blank")
         if not self.author.strip():
             raise ValueError("author must not be blank")
+        if (self.classification_code is None) != (self.classification_name is None):
+            raise ValueError("classification code and name must be provided together")
+        if self.classification_code is not None and (
+            not self.classification_code.strip() or not self.classification_name.strip()
+        ):
+            raise ValueError("classification code and name must not be blank")
         if not math.isfinite(self.position_seconds) or self.position_seconds < 0:
             raise ValueError("position_seconds must be non-negative and finite")
         if self.corrects_event_id is not None:

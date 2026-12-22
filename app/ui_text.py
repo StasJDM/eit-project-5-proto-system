@@ -10,6 +10,10 @@ from .application.neonatal_breathing import NEONATAL_ALGORITHM_VERSION
 from .i18n import t
 
 
+def ratio_to_percent(value: float | None) -> float | None:
+    return value * 100.0 if value is not None else None
+
+
 def format_display_number(
     value: float | None, decimal_places: int = DEFAULT_DISPLAY_DECIMAL_PLACES,
 ) -> str:

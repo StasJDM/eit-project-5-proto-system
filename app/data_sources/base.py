@@ -152,6 +152,10 @@ class DataSource(ABC):
         """
         return None
 
+    def electrode_connection_verified(self) -> bool:
+        """Whether the latest hardware preflight confirmed electrode connection."""
+        return False
+
     @abstractmethod
     def discover(self) -> tuple[DeviceDescriptor, ...]:
         raise NotImplementedError

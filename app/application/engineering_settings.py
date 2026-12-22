@@ -12,7 +12,7 @@ from ..reconstruction.geometry import GeometryProfile, geometry_profile
 
 
 ENGINEERING_SETTINGS_KEY = "engineering_settings"
-INTERFACE_ELEMENTS_VERSION = 31
+INTERFACE_ELEMENTS_VERSION = 33
 WORK_MODES = ("adult", "infant", "ventilation")
 MIN_ROI_COUNT = 2
 MAX_ROI_COUNT = 20
@@ -127,7 +127,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
     "reports": (
         "reports.saved", "reports.form", "reports.preview", "reports.controls",
         "reports.pdf_download",
-        "reports.trend_charts", "reports.trend_table",
+        "reports.trend_charts", "reports.trend_table", "reports.kind_selector",
     ),
     "export": (
         "export.format", "export.categories", "export.history",
@@ -135,6 +135,7 @@ INTERFACE_ELEMENTS: dict[str, tuple[str, ...]] = {
     ),
     "service": (
         "service.title", "service.filters", "service.events", "service.controls",
+        "service.adverse_tab",
     ),
     "system": (
         "system.title", "system.information", "system.requirements", "system.eit_measurement_pattern",
@@ -490,6 +491,10 @@ class EngineeringSettings:
             visible_elements.extend(
                 element for element in PATIENT_CARD_SECTIONS if element not in visible_elements
             )
+        if interface_elements_version < 32 and "service.adverse_tab" not in visible_elements:
+            visible_elements.append("service.adverse_tab")
+        if interface_elements_version < 33 and "reports.kind_selector" not in visible_elements:
+            visible_elements.append("reports.kind_selector")
         section_payload = payload.get("section_profile")
         section_profile = (
             geometry_profile("adult_ellipse")

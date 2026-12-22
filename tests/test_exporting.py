@@ -45,6 +45,7 @@ class ExportingTest(unittest.TestCase):
             global_value=2.5, right_value=1.2, left_value=1.3,
             roi_values=(1.0,) * 8, respiratory_rate_bpm=15,
             quality=DataQuality.VALID, algorithm_version="trend-v1", simulated=True,
+            metric_values=(("right_left_ratio", 1.25), ("ventral_dorsal_ratio", 0.75)),
         ))
 
     def tearDown(self):
@@ -73,6 +74,18 @@ class ExportingTest(unittest.TestCase):
         self.assertEqual(manifest["files"][0]["sha256"], hashlib.sha256(result.files[0].read_bytes()).hexdigest())
         self.assertFalse(any(path.name.startswith(".eit_export") for path in result.directory.parent.iterdir()))
 
+    def test_json_exports_ventilation_ratios_as_percentages(self):
+        result = self.service.export(
+            Path(self.temp.name) / "ratios", "json", [self.study1.id],
+            ["metrics", "trends"], now_utc=NOW,
+        )
+        study = json.loads(result.files[0].read_text(encoding="utf-8"))["studies"][0]
+        self.assertEqual(study["trends"][0]["right_left_ratio_percent"], 125)
+        self.assertEqual(study["trends"][0]["ventral_dorsal_ratio_percent"], 75)
+        self.assertEqual(study["metrics"][0]["right_left_ratio_percent_mean"], 125)
+        self.assertEqual(study["metrics"][0]["ventral_dorsal_ratio_percent_mean"], 75)
+        self.assertEqual(dict(study["trends"][0]["metric_values"])["right_left_ratio"], 1.25)
+
     def test_csv_contract_uses_utf8_bom_semicolon_iso_dates_and_dot_decimals(self):
         result = self.service.export(
             Path(self.temp.name) / "csv", "csv", [self.study1.id],
@@ -82,6 +95,8 @@ class ExportingTest(unittest.TestCase):
         self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
         rows = list(csv.DictReader(io.StringIO(raw.decode(CSV_ENCODING)), delimiter=";"))
         self.assertEqual(rows[0]["global_value"], "2.5")
+        self.assertEqual(float(rows[0]["right_left_ratio_percent"]), 125)
+        self.assertEqual(float(rows[0]["ventral_dorsal_ratio_percent"]), 75)
         self.assertEqual(rows[0]["interval_start_utc"], "2026-10-27T08:00:00Z")
 
     def test_excel_has_separate_selected_sheets_and_valid_ooxml(self):

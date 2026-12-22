@@ -21,6 +21,7 @@ class ReportMetric:
     key: str
     label_key: str
     unit_key: str = ""
+    scale: float = 1.0
 
     def label(self, language: str) -> str:
         return t(self.label_key, language=language)
@@ -42,7 +43,8 @@ SUMMARY_METRICS = (
     ReportMetric("mvi_au_per_min", "express_metric_mvi", "express_unit_au_min"),
     ReportMetric("right_percent", "rep_right_distribution", "%"),
     ReportMetric("left_percent", "rep_left_distribution", "%"),
-    ReportMetric("right_left_ratio", "express_metric_rl"),
+    ReportMetric("right_left_ratio", "express_metric_rl", "%", scale=100.0),
+    ReportMetric("ventral_dorsal_ratio", "express_metric_vd", "%", scale=100.0),
 )
 MAX_TABLE_ROWS = 24
 

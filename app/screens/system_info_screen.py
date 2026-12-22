@@ -78,6 +78,20 @@ class _ElementVisibilityCheckBox(QCheckBox):
         return self.rect().contains(pos)
 
 
+class _WrappedValueLabel(QLabel):
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self._fit_height()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_height()
+
+    def _fit_height(self) -> None:
+        if self.width() > 0 and self.wordWrap():
+            self.setMinimumHeight(self.heightForWidth(self.width()))
+
+
 class LanguageDialog(QDialog):
     """Modal dialog for selecting the interface language."""
 
@@ -278,8 +292,8 @@ _ENGINEERING_REFERENCE_ITEMS = (
     ("", "TVi", "sys_reference_tvi"),
     ("", "MVi", "sys_reference_mvi"),
     ("wave_rr_short", "", "sys_reference_rr"),
-    ("", "R/L", "sys_reference_rl"),
-    ("", "V/D", "sys_reference_vd"),
+    ("", "R/L, %", "sys_reference_rl"),
+    ("", "V/D, %", "sys_reference_vd"),
     ("", "ROI", "sys_reference_roi"),
     ("", "N, %", "sys_reference_n_percent"),
     ("", "PEEP", "sys_reference_peep"),
@@ -300,8 +314,8 @@ def _trend_visibility_items(roi_count: int) -> tuple[tuple[str, str], ...]:
         ("mli_au", "MLI"),
         ("mvi_au_per_min", "MVi"),
         ("rr_bpm", t("wave_rr_short")),
-        ("right_left_ratio", "R/L"),
-        ("ventral_dorsal_ratio", "V/D"),
+        ("right_left_ratio", "R/L, %"),
+        ("ventral_dorsal_ratio", "V/D, %"),
         ("right_percent", "R, %"),
         ("left_percent", "L, %"),
     ) + tuple(
@@ -1672,7 +1686,11 @@ class SystemInfoScreen(QWidget):
     ):
         bg = C['bg_card'] if even else C['bg_panel']
         frame = QFrame()
-        frame.setFixedHeight(_ROW_H)
+        name_row = lbl_key == "sys_lbl_sw_name"
+        if name_row:
+            frame.setMinimumHeight(_ROW_H)
+        else:
+            frame.setFixedHeight(_ROW_H)
         frame.setStyleSheet(f"""
             QFrame {{
                 background-color: {bg};
@@ -1696,6 +1714,14 @@ class SystemInfoScreen(QWidget):
         self._param_lbls.append((lbl_key, param_lbl))
         lay.addWidget(param_lbl, stretch=2)
         lay.addWidget(self._vsep())
+
+        if name_row:
+            label = self._dcell(t(val_key), bold=True, wrap=True)
+            label.setContentsMargins(12, 4, 12, 4)
+            self._val_lbls.append((val_key, label))
+            lay.addWidget(label, stretch=3)
+            parent.addWidget(frame)
+            return
 
         # Value area
         val_widget = QWidget()
@@ -1947,8 +1973,9 @@ class SystemInfoScreen(QWidget):
         return lbl
 
     def _dcell(self, text: str, width: int = -1, bold: bool = False,
-               dim: bool = False, center: bool = False) -> QLabel:
-        lbl = QLabel(text)
+               dim: bool = False, center: bool = False, wrap: bool = False) -> QLabel:
+        lbl = _WrappedValueLabel(text) if wrap else QLabel(text)
+        lbl.setWordWrap(wrap)
         if width > 0:
             lbl.setFixedWidth(width)
         lbl.setAlignment(Qt.AlignCenter if center else Qt.AlignVCenter | Qt.AlignLeft)

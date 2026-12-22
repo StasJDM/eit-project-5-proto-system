@@ -1,4 +1,4 @@
-"""Entry point — ЭИТ Монитор пациента (прототип)."""
+"""Application entry point."""
 
 import sys
 from PySide6.QtWidgets import QApplication

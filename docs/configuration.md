@@ -4,7 +4,7 @@
 
 | Переменная | Значение по умолчанию | Назначение |
 |---|---|---|
-| `EIT_DATA_MODE` | `fromfile` | Источник данных: `simulation`, `fromfile` или `device` |
+| `EIT_DATA_MODE` | `fromfile` | Источник данных: `simulation`, `fromfile` или `device` (`real` — тот же аппаратный режим) |
 | `EIT_SIMULATION_SEED` | `0` | Seed воспроизводимого симулятора |
 | `EIT_SIMULATION_SCENARIO` | `eupnea` | `eupnea`, `apnea`, `tachypnea`, `electrode_loss`, `noise` или `disconnect` |
 | `EIT_SIMULATION_SPEED` | `1.0` | Скорость демонстрационного воспроизведения |
@@ -17,7 +17,7 @@
 | `EIT_RAW_DATA_DIR` | `data/<mode>/frames` | Каталог сжатых NPZ-чанков кадров |
 | `EIT_EXPORT_DIR` | `exports` | Каталог экспорта |
 | `EIT_BREATH_MODEL_PATH` | соседний `breathclf_identification_0.0.4/models/newborn_mlp_tanh_20261103_112718.joblib` | Путь к модели классификации типа дыхания breathclf 0.0.4 |
-| `EIT_DEVICE_ENDPOINT` | не задан | Адрес или идентификатор реального устройства |
+| `EIT_DEVICE_ENDPOINT` | не задан | `serial://COM3`, `serial:///dev/ttyACM0` или `tcp://host:port` |
 | `EIT_SHOW_ENGINEERING_MENU` | `1` | `0` или `false` скрывает вкладку «Инженерный режим», `1` или `true` показывает её. Инженерные настройки продолжают действовать. При некорректном значении вкладка отображается, а приложение выдаёт диагностическое сообщение |
 | `EIT_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` или `CRITICAL` |
 | `EIT_LOG_PATH` | `data/<mode>/logs/eit.jsonl` | Файл структурированного технического журнала |
@@ -79,7 +79,28 @@ EIT_DATA_MODE=fromfile EIT_FROMFILE_PATH=examples/fromfile/eupnea.json python3 m
 
 По умолчанию режимы используют разные базы и каталоги кадров. Дополнительно БД хранит свой режим в `database_metadata` и отклоняет открытие из другого режима. Репозитории не разрешают записать реальные исследования в демонстрационную БД и наоборот.
 
-`device` выбирает аппаратный источник `eit-json-stream/1` и показывает активный режим в существующей строке «Модель устройства» экрана системной информации. Endpoint задаётся как `tcp://host:port`; формат handshake, команд и кадров описан в [протоколе устройства](device_json_stream_protocol.md). При отсутствующем endpoint приложение запускается без потока кадров и выводит диагностическое сообщение вместо аварийного завершения.
+## Аппаратный режим
+
+Для прибора с последовательным протоколом из `device.cpp` укажите назначенный
+ему порт. Пример для Windows PowerShell:
+
+```powershell
+$env:EIT_DATA_MODE = 'real'
+$env:EIT_DEVICE_ENDPOINT = 'serial://COM3'
+python main.py
+```
+
+На Linux и macOS используйте полный путь к порту, например
+`serial:///dev/ttyACM0` или `serial:///dev/cu.usbmodem123`. Драйвер использует
+`pyserial` из `requirements.txt` (`python -m pip install -r requirements.txt`).
+Для последовательного подключения выберите
+схему 208 каналов и один пояс. Описание обмена приведено в
+[контракте источника данных](eit_data_source_contract.md#последовательный-порт).
+
+Адрес `tcp://host:port` выбирает [TCP-протокол `eit-json-stream/1`](device_json_stream_protocol.md).
+В обоих случаях активный источник указан в строке «Модель устройства» экрана
+системной информации. Без endpoint приложение запускается без потока кадров и
+выводит диагностическое сообщение.
 
 Во время исследования входящие кадры автоматически пишутся в
 `<EIT_RAW_DATA_DIR>/recordings` согласно [формату записи](raw_recording_format.md).

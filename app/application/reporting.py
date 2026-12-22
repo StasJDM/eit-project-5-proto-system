@@ -18,10 +18,11 @@ from uuid import UUID
 
 from PySide6.QtCore import QLocale
 
-from ..domain import Report, ReportStatus, deserialize_model, serialize_model
+from ..domain import EventCategory, Report, ReportStatus, deserialize_model, serialize_model
 from ..i18n import LANGUAGES, STRINGS, t
 from ..storage import RepositoryBundle
 from ..ui_text import format_display_number
+from .adverse_events import ADVERSE_CLASSIFICATION_CODES, classification_label
 from .engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES, EngineeringSettingsService
 from .report_trends import (
     SUMMARY_METRICS, TREND_METRICS, report_intervals, trend_chart_png, trend_table_groups, valid_values,
@@ -30,7 +31,9 @@ from .studies import DEFAULT_OPERATOR_NAME
 
 
 REPORT_TEMPLATE_VERSION = "eit-medical-report-1.1.0"
-PDF_TEMPLATE_VERSION = "6"
+PDF_TEMPLATE_VERSION = "8"
+STUDY_REPORT = "study"
+ADVERSE_EVENTS_REPORT = "adverse_events"
 
 
 class ReportError(RuntimeError):
@@ -67,9 +70,12 @@ class MedicalReportService:
         title: str,
         language: str = "ru",
         created_at_utc: datetime | None = None,
+        kind: str = STUDY_REPORT,
         include_trend_charts: bool = True,
         include_trend_table: bool = True,
     ) -> Report:
+        if kind not in (STUDY_REPORT, ADVERSE_EVENTS_REPORT):
+            raise ReportError("unsupported report kind")
         start = _utc(period_start_utc, "period_start_utc")
         end = _utc(period_end_utc, "period_end_utc")
         if end < start:
@@ -87,16 +93,18 @@ class MedicalReportService:
             session_end = session.ended_at_utc or study.updated_at_utc
             if end < session.started_at_utc or start > session_end:
                 raise ReportError("report period does not overlap the study session")
-        trends = tuple(
-            item for item in self._repositories.trends.list_range(study_id, start, end, aggregation_kind="interval")
-            if start <= item.interval_start_utc and item.interval_end_utc <= end
-        )
-        cycles = tuple(self._repositories.trends.list_range(study_id, start, end, aggregation_kind="breath_cycle"))
-        events = tuple(self._repositories.events.search(study_id, start_utc=start, end_utc=end))
+        adverse_report = kind == ADVERSE_EVENTS_REPORT
+        events = [
+            event for event in self._repositories.events.search(study_id, start_utc=start, end_utc=end)
+            if (
+                event.category is EventCategory.ADVERSE_EVENT
+                and event.event_type in ADVERSE_CLASSIFICATION_CODES
+            ) == adverse_report
+        ]
         now = _utc(created_at_utc or datetime.now(timezone.utc), "created_at_utc")
-        algorithms = tuple(sorted({item.algorithm_version for item in (*trends, *cycles)})) or ("no-persisted-algorithm",)
         snapshot = {
             "template_version": REPORT_TEMPLATE_VERSION,
+            "kind": kind,
             "created_at_utc": now.isoformat(),
             "language": language,
             "title": title.strip(),
@@ -105,17 +113,24 @@ class MedicalReportService:
             "session": serialize_model(session) if session else None,
             "period_start_utc": start.isoformat(),
             "period_end_utc": end.isoformat(),
-            "include_trend_charts": include_trend_charts,
-            "include_trend_table": include_trend_table,
-            "summary": _summary(trends),
-            "breathing": {
-                "type": "undetermined",
-                "reason": "validated_classifier_not_configured",
-            },
-            "trends": [serialize_model(item) for item in trends],
-            "breath_cycles": [serialize_model(item) for item in cycles],
             "events": [serialize_model(item) for item in events],
         }
+        algorithms = ("no-persisted-algorithm",)
+        if not adverse_report:
+            trends = tuple(
+                item for item in self._repositories.trends.list_range(study_id, start, end, aggregation_kind="interval")
+                if start <= item.interval_start_utc and item.interval_end_utc <= end
+            )
+            cycles = self._repositories.trends.list_range(study_id, start, end, aggregation_kind="breath_cycle")
+            algorithms = tuple(sorted({item.algorithm_version for item in (*trends, *cycles)})) or algorithms
+            snapshot.update(
+                include_trend_charts=include_trend_charts,
+                include_trend_table=include_trend_table,
+                summary=_summary(trends),
+                breathing={"type": "undetermined", "reason": "validated_classifier_not_configured"},
+                trends=[serialize_model(item) for item in trends],
+                breath_cycles=[serialize_model(item) for item in cycles],
+            )
         report = Report(
             study_id=study_id,
             period_start_utc=start,
@@ -146,13 +161,18 @@ class MedicalReportService:
         snapshot = self.snapshot(report)
         language = _report_language(snapshot)
         tr = partial(t, language=language)
-        if format_number is None:
-            format_number = partial(format_display_number, decimal_places=self.display_decimal_places)
-        intervals = report_intervals(snapshot)
         lines = [
             snapshot["title"],
             *(f"{label}: {value}" for label, value in _report_details(snapshot, language)),
             "",
+        ]
+        if snapshot.get("kind") == ADVERSE_EVENTS_REPORT:
+            return "\n".join(lines + _event_lines(snapshot, language))
+
+        if format_number is None:
+            format_number = partial(format_display_number, decimal_places=self.display_decimal_places)
+        intervals = report_intervals(snapshot)
+        lines += [
             f"{tr('rep_metrics')}:",
             tr("rep_stats_basis"),
         ]
@@ -169,36 +189,36 @@ class MedicalReportService:
             f"{tr('rep_trends')}: {tr('rep_intervals')}: {len(intervals)}",
             f"{tr('rep_quality')}: {_report_quality(intervals, language)}",
             "",
-            f"{tr('rep_events')}:",
         ]
-        for date, event_type, description in _report_events(snapshot, language):
-            lines.append(f"{date} [{event_type}] {description}")
-        if not snapshot["events"]:
-            lines.append(tr("rep_no_events"))
-        return "\n".join(lines)
+        return "\n".join(lines + _event_lines(snapshot, language))
 
     def render_html(self, report: Report | UUID, *, decimal_places: int | None = None) -> str:
         snapshot = self.snapshot(report)
         language = _report_language(snapshot)
         tr = partial(t, language=language)
-        precision = self.display_decimal_places if decimal_places is None else decimal_places
-        format_number = partial(format_display_number, decimal_places=precision)
-        intervals = report_intervals(snapshot)
         details = "".join(
             f"<tr><th>{_html(label)}</th><td>{_html(value)}</td></tr>"
             for label, value in _report_details(snapshot, language)
-        )
-        metrics = _report_metrics(intervals, language, format_number)
-        regions = list(_report_regions(intervals, language, format_number))
-        region_section = (
-            f"<h2>{tr('rep_regions')}</h2>{_stats_table(regions, language)}" if regions else ""
         )
         event_rows = "".join(
             f"<tr><td>{_html(date)}</td><td>{_html(event_type)}</td><td>{_html(description)}</td></tr>"
             for date, event_type, description in _report_events(snapshot, language)
         ) or f'<tr><td colspan="3">{tr("rep_no_events")}</td></tr>'
-        chart_section = _report_chart_section(snapshot, intervals, language, precision)
-        trend_table = _report_trend_table(snapshot, intervals, language, format_number)
+        study_summary = study_trends = ""
+        if snapshot.get("kind") != ADVERSE_EVENTS_REPORT:
+            precision = self.display_decimal_places if decimal_places is None else decimal_places
+            format_number = partial(format_display_number, decimal_places=precision)
+            intervals = report_intervals(snapshot)
+            metrics = _report_metrics(intervals, language, format_number)
+            study_summary = f"""<h2>{tr('rep_metrics')}</h2><p>{tr('rep_stats_basis')}</p>
+{_stats_table(metrics, language)}
+<p>{tr('rep_breathing_type')}: {_html(_breathing_label(snapshot, language))}<br>
+{tr('rep_quality')}: {_html(_report_quality(intervals, language))}</p>
+{_report_chart_section(snapshot, intervals, language, precision)}"""
+            study_trends = _report_trend_table(snapshot, intervals, language, format_number)
+            regions = list(_report_regions(intervals, language, format_number))
+            if regions:
+                study_trends += f"<h2>{tr('rep_regions')}</h2>{_stats_table(regions, language)}"
         return f"""<!doctype html><html lang="{language}"><head><meta charset="utf-8"><style>
 body {{ font-family: Arial, sans-serif; font-size: 10pt; color:#162235; }}
 h1 {{ color:#123f70; font-size:18pt; margin:0 0 12px 0; }}
@@ -209,17 +229,12 @@ th {{ background:#eaf1f8; text-align:left; }}
 </style></head><body>
 <h1>{_html(snapshot['title'])}</h1>
 <table width="100%">{details}</table>
-<h2>{tr('rep_metrics')}</h2><p>{tr('rep_stats_basis')}</p>
-{_stats_table(metrics, language)}
-<p>{tr('rep_breathing_type')}: {_html(_breathing_label(snapshot, language))}<br>
-{tr('rep_quality')}: {_html(_report_quality(intervals, language))}</p>
-{chart_section}
+{study_summary}
 <table width="100%"><thead><tr><th colspan="3" style="border:0;background-color:white">
-<h2>{tr('rep_events')}</h2></th></tr>
+<h2>{tr(_event_heading(snapshot))}</h2></th></tr>
 {_table_row((tr('rep_event_time'), tr('rep_event_type'), tr('rep_event_description')), header=True)}
 </thead>{event_rows}</table>
-{trend_table}
-{region_section}
+{study_trends}
 </body></html>"""
 
     def generate_pdf(
@@ -404,6 +419,11 @@ def _report_details(snapshot, language):
     if patient.get("medical_record_number"):
         yield tr("rep_medical_record"), patient["medical_record_number"]
     yield tr("rep_study_id"), study["id"]
+    if snapshot.get("kind") == ADVERSE_EVENTS_REPORT:
+        if study.get("simulated"):
+            yield tr("rep_source"), tr("rep_test_data")
+        yield tr("rep_period"), f"{_report_datetime(start, language)} — {_report_datetime(end, language)}"
+        return
     status_key = f"study_status_{study['status']}"
     yield tr("rep_study_status"), tr(status_key if status_key in STRINGS else "study_status_unknown")
     if study.get("simulated"):
@@ -450,7 +470,10 @@ def _report_metrics(intervals, language, format_number):
     for metric in SUMMARY_METRICS:
         values = valid_values(intervals, metric.key)
         if values or metric in TREND_METRICS[:2]:
-            yield metric.label(language), metric.unit(language), *_report_statistics(values, language, format_number)
+            display_values = [value * metric.scale for value in values]
+            yield metric.label(language), metric.unit(language), *_report_statistics(
+                display_values, language, format_number,
+            )
 
 
 def _report_regions(intervals, language, format_number):
@@ -534,6 +557,19 @@ def _report_trend_table(snapshot, intervals, language, format_number):
     )
 
 
+def _event_heading(snapshot):
+    return "sys_element_service_adverse_tab" if snapshot.get("kind") == ADVERSE_EVENTS_REPORT else "rep_events"
+
+
+def _event_lines(snapshot, language):
+    entries = [
+        f"{date} [{event_type}] {description}"
+        for date, event_type, description in _report_events(snapshot, language)
+    ]
+    return [t(_event_heading(snapshot), language=language) + ":",
+            *(entries or [t("rep_no_events", language=language)])]
+
+
 def _report_events(snapshot, language):
     for event in snapshot["events"]:
         category = event.get("category")
@@ -550,6 +586,9 @@ def _report_events(snapshot, language):
         if author in (DEFAULT_OPERATOR_NAME, "local-operator"):
             author = t("rep_event_operator", language=language)
         description = event["text"]
+        if code := event.get("classification_code"):
+            label = classification_label(code, event["classification_name"], language=language)
+            description = f"{label}. {description}"
         if author and author != "unknown":
             description = f"{description} ({author})"
         yield _report_datetime(event["occurred_at_utc"], language), t(key, language=language), description
@@ -559,8 +598,10 @@ def _write_pdf(
     path: Path, html_text: str, *, title: str, study_id: str, created_at: datetime,
     software_version: str, language: str,
 ) -> None:
-    from PySide6.QtCore import QMarginsF, QRectF, QSizeF
-    from PySide6.QtGui import QFont, QFontDatabase, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextDocument
+    from PySide6.QtCore import QMarginsF, QRectF, QSizeF, Qt
+    from PySide6.QtGui import (
+        QFont, QFontDatabase, QFontMetricsF, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextDocument,
+    )
 
     writer = QPdfWriter(str(path))
     writer.setResolution(144)
@@ -573,11 +614,18 @@ def _write_pdf(
     page_layout.setMode(QPageLayout.Mode.FullPageMode)
     writer.setPageLayout(page_layout)
     scale = writer.resolution() / 96.0
-    footer_height = 38.0
-    content_height = float(paint_rect.height()) - footer_height
-    document = QTextDocument()
     families = set(QFontDatabase.families())
     family = "Arial" if "Arial" in families else "Sans Serif"
+    footer_font = QFont(family, 8)
+    footer_metrics = QFontMetricsF(footer_font, writer)
+    footer_flags = Qt.AlignmentFlag.AlignLeft.value | Qt.TextFlag.TextWordWrap.value
+    footer_gap = 6.0
+    name_height = footer_metrics.boundingRect(
+        QRectF(0.0, 0.0, float(paint_rect.width()), 0.0), footer_flags, software_version,
+    ).height()
+    footer_height = footer_gap * 2 + name_height + footer_metrics.height()
+    content_height = float(paint_rect.height()) - footer_height
+    document = QTextDocument()
     document.setDefaultFont(QFont(family, 10))
     document.setHtml(html_text)
     document.setPageSize(QSizeF(paint_rect.width() / scale, content_height / scale))
@@ -597,14 +645,20 @@ def _write_pdf(
                 QRectF(0.0, page * content_height / scale, paint_rect.width() / scale, content_height / scale),
             )
             painter.restore()
-            footer = (
-                f"{_report_datetime(created_at.replace(microsecond=0), language)}  |  {software_version}  |  "
+            footer_top = float(paint_rect.top()) + content_height + footer_gap
+            painter.setFont(footer_font)
+            painter.drawText(
+                QRectF(float(paint_rect.left()), footer_top, float(paint_rect.width()), name_height),
+                footer_flags, software_version,
+            )
+            footer_details = (
+                f"{_report_datetime(created_at.replace(microsecond=0), language)}  |  "
                 f"{study_id}  |  {t('rep_page', language=language)} {page + 1}/{page_count}"
             )
             painter.drawText(
-                QRectF(float(paint_rect.left()), float(paint_rect.top()) + content_height + 6,
-                       float(paint_rect.width()), footer_height - 6),
-                int(0x0081), footer,
+                QRectF(float(paint_rect.left()), footer_top + name_height + footer_gap,
+                       float(paint_rect.width()), footer_metrics.height()),
+                Qt.AlignmentFlag.AlignLeft.value, footer_details,
             )
     finally:
         painter.end()

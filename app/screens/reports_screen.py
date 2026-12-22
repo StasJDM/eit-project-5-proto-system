@@ -6,20 +6,20 @@ from datetime import datetime, timedelta, timezone
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QDateTime, QTimeZone, Qt
+from PySide6.QtCore import QDateTime, QSize, QTimeZone, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import (
     QComboBox, QDateTimeEdit, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QMessageBox, QPushButton, QScrollArea, QScroller, QStackedWidget, QTextEdit,
-    QVBoxLayout, QWidget,
+    QStyledItemDelegate, QVBoxLayout, QWidget,
 )
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 
 from ..application.engineering_settings import DEFAULT_DISPLAY_DECIMAL_PLACES
-from ..application.reporting import MedicalReportService, ReportError
+from ..application.reporting import ADVERSE_EVENTS_REPORT, STUDY_REPORT, MedicalReportService, ReportError
 from ..i18n import i18n, t
 from ..styles import C, FONT_BASE, FONT_TITLE, configure_action_btn, yellow_btn_style
 from ..technical_logging import get_logger, technical_event
@@ -28,6 +28,11 @@ from ..technical_logging import get_logger, technical_event
 _logger = get_logger("reports")
 _UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _MILLISECOND = timedelta(milliseconds=1)
+_REPORT_KIND_LABELS = {
+    STUDY_REPORT: "rep_kind_study",
+    ADVERSE_EVENTS_REPORT: "rep_kind_adverse",
+}
+_REPORT_KIND_SELECTOR_LABEL = "sys_element_reports_kind_selector"
 
 
 def _qt_utc(value: datetime) -> QDateTime:
@@ -144,6 +149,21 @@ class ReportsScreen(QWidget):
         columns.addLayout(right, 62)
         self._box_form = _SectionBox("rep_create_new")
         form = self._box_form.body_layout
+        self._kind_row = QWidget()
+        kind_layout = QVBoxLayout(self._kind_row)
+        kind_layout.setContentsMargins(0, 0, 0, 0)
+        self._lbl_kind = QLabel(t(_REPORT_KIND_SELECTOR_LABEL))
+        self._lbl_kind.setWordWrap(True)
+        self._combo_kind = QComboBox()
+        self._combo_kind.setMinimumHeight(48)
+        self._combo_kind.setItemDelegate(QStyledItemDelegate(self._combo_kind))
+        self._lbl_kind.setBuddy(self._combo_kind)
+        for index, (kind, label) in enumerate(_REPORT_KIND_LABELS.items()):
+            self._combo_kind.addItem(t(label), kind)
+            self._combo_kind.setItemData(index, QSize(0, 48), Qt.SizeHintRole)
+        kind_layout.addWidget(self._lbl_kind)
+        kind_layout.addWidget(self._combo_kind)
+        form.addWidget(self._kind_row)
         patient_row = QHBoxLayout()
         self._lbl_patient = QLabel(t("rep_patient") + ":")
         patient_row.addWidget(self._lbl_patient)
@@ -169,7 +189,8 @@ class ReportsScreen(QWidget):
         self._lbl_name = QLabel(t("rep_report_name") + ":")
         name_row.addWidget(self._lbl_name)
         self._name = QLineEdit()
-        self._name.setPlaceholderText(t("rep_eit_study"))
+        self._combo_kind.currentIndexChanged.connect(self._sync_kind)
+        self._sync_kind()
         name_row.addWidget(self._name, 1)
         form.addLayout(name_row)
         self._btn_generate = QPushButton(t("rep_btn_generate"))
@@ -250,6 +271,14 @@ class ReportsScreen(QWidget):
         self._trend_charts_enabled = charts
         self._trend_table_enabled = table
 
+    def set_report_kind_selector_visible(self, visible: bool) -> None:
+        if not visible:
+            self._combo_kind.setCurrentIndex(self._combo_kind.findData(STUDY_REPORT))
+        self._kind_row.setVisible(visible)
+
+    def _sync_kind(self):
+        self._name.setPlaceholderText(t(_REPORT_KIND_LABELS[self._combo_kind.currentData()]))
+
     def _sync_period(self):
         self._default_period = None
         if self._service is None or self._combo_study.currentData() is None:
@@ -277,7 +306,8 @@ class ReportsScreen(QWidget):
             QMessageBox.warning(self, t("study_action_error_title"), t("exp_no_studies"))
             return
         start, end = self._default_period
-        title = self._name.text().strip() or t("rep_eit_study")
+        kind = self._combo_kind.currentData()
+        title = self._name.text().strip() or t(_REPORT_KIND_LABELS[kind])
         operation = "create"
         try:
             report = self._service.create(
@@ -286,6 +316,7 @@ class ReportsScreen(QWidget):
                 _read_period_bound(self._to, end),
                 title=title,
                 language=i18n.lang,
+                kind=kind,
                 include_trend_charts=self._trend_charts_enabled,
                 include_trend_table=self._trend_table_enabled,
             )
@@ -417,7 +448,10 @@ class ReportsScreen(QWidget):
         self._btn_start.setText(t("btn_start"))
         self._btn_reset.setText(t("rep_btn_reset"))
         self._btn_print_bottom.setText(t("rep_btn_print"))
-        self._name.setPlaceholderText(t("rep_eit_study"))
+        self._lbl_kind.setText(t(_REPORT_KIND_SELECTOR_LABEL))
+        for kind, label in _REPORT_KIND_LABELS.items():
+            self._combo_kind.setItemText(self._combo_kind.findData(kind), t(label))
+        self._sync_kind()
         for row in self._rows:
             row.retranslate()
 

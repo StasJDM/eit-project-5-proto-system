@@ -1,4 +1,4 @@
-"""Threaded adapter for the versioned EIT JSON-lines device protocol."""
+"""Threaded adapter for hardware EIT sources."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import json
 from queue import Empty, Full, Queue
 import socket
 from threading import Event, Lock, Thread
+from time import monotonic
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
@@ -36,7 +37,7 @@ class DeviceProtocolError(DataSourceError):
 
 class DeviceTransport(Protocol):
     def send(self, payload: dict[str, Any]) -> None: ...
-    def receive(self, timeout_seconds: float) -> dict[str, Any]: ...
+    def receive(self, timeout_seconds: float) -> dict[str, Any] | RawMeasurementFrame: ...
     def close(self) -> None: ...
 
 
@@ -98,6 +99,14 @@ class JsonLineSocketTransport:
 TransportFactory = Callable[[str, float], DeviceTransport]
 
 
+def _open_transport(endpoint: str, timeout_seconds: float) -> DeviceTransport:
+    if endpoint.startswith("serial://"):
+        from .serial_device import SerialDeviceTransport
+
+        return SerialDeviceTransport(endpoint, timeout_seconds)
+    return JsonLineSocketTransport(endpoint, timeout_seconds)
+
+
 class DeviceDataSource(DataSource):
     """Hardware adapter with handshake, background reads and safe shutdown."""
 
@@ -105,7 +114,7 @@ class DeviceDataSource(DataSource):
         self,
         endpoint: str | None,
         *,
-        transport_factory: TransportFactory = JsonLineSocketTransport,
+        transport_factory: TransportFactory = _open_transport,
         timing_policy: DataSourceTimingPolicy | None = None,
         queue_capacity: int = 256,
         clock: Callable[[], datetime] | None = None,
@@ -124,6 +133,7 @@ class DeviceDataSource(DataSource):
         self._events_lock = Lock()
         self._quality_lock = Lock()
         self._electrode_levels: tuple[float | None, ...] | None = None
+        self._electrode_connection_verified = False
         self._stop_event = Event()
         self._reader_thread: Thread | None = None
         self._sequence = FrameSequenceTracker()
@@ -150,10 +160,13 @@ class DeviceDataSource(DataSource):
         with self._quality_lock:
             return self._electrode_levels
 
+    def electrode_connection_verified(self) -> bool:
+        return self._electrode_connection_verified
+
     def discover(self) -> tuple[DeviceDescriptor, ...]:
         if self.endpoint is None:
             return ()
-        return (DeviceDescriptor(self.endpoint, "Configured EIT JSON device", False),)
+        return (DeviceDescriptor(self.endpoint, "Configured EIT device", False),)
 
     def connect(self, device_id: str | None = None) -> None:
         endpoint = device_id or self.endpoint
@@ -162,20 +175,24 @@ class DeviceDataSource(DataSource):
             raise self._error("EIT device endpoint is not configured", recoverable=False)
         if self._state is DataSourceState.RUNNING:
             raise self._error("cannot connect while device is running")
-        self._transport = self._transport_factory(
-            endpoint, self._timing_policy.connect_timeout_seconds
-        )
+        if self._transport is not None:
+            self.disconnect()
+        self._electrode_connection_verified = False
         try:
+            self._transport = self._transport_factory(
+                endpoint, self._timing_policy.connect_timeout_seconds
+            )
             self._transport.send({
                 "type": "hello", "protocol": PROTOCOL_NAME,
                 "protocol_version": PROTOCOL_VERSION,
             })
             response = self._transport.receive(self._timing_policy.connect_timeout_seconds)
             self._expect_ack(response, "hello")
-            if response.get("protocol") != PROTOCOL_NAME:
+            if not isinstance(response, dict) or response.get("protocol") != PROTOCOL_NAME:
                 raise DeviceProtocolError("incompatible EIT device protocol")
         except DataSourceError as exc:
-            self._transport.close()
+            if self._transport is not None:
+                self._transport.close()
             self._transport = None
             self._set_state(DataSourceState.FAILED)
             self._emit(
@@ -206,6 +223,7 @@ class DeviceDataSource(DataSource):
         ):
             raise DeviceProtocolError("the disjoint pattern requires one 16-electrode belt")
         transport = self._require_transport()
+        self._electrode_connection_verified = False
         transport.send({
             "type": "configure",
             "protocol_version": PROTOCOL_VERSION,
@@ -223,23 +241,28 @@ class DeviceDataSource(DataSource):
             "configure",
         )
         self._settings = settings
+        self._electrode_connection_verified = getattr(transport, "electrode_connection_verified", False)
         self._set_state(DataSourceState.CONFIGURED)
 
     def start(self) -> None:
         if self._state is not DataSourceState.CONFIGURED or self._settings is None:
             raise self._error("configure the device before starting it")
         transport = self._require_transport()
+        self._electrode_connection_verified = False
         transport.send({"type": "start", "protocol_version": PROTOCOL_VERSION})
         self._expect_ack(
             transport.receive(self._timing_policy.connect_timeout_seconds), "start"
         )
-        self._sequence = FrameSequenceTracker()
+        self._electrode_connection_verified = getattr(transport, "electrode_connection_verified", False)
+        self._sequence = FrameSequenceTracker(getattr(transport, "next_sequence_number", 0))
         self._clear_frames()
         self._stop_event.clear()
         self._set_state(DataSourceState.RUNNING)
+        protocol = PROTOCOL_IDS[self._settings.measurement_pattern]
+        poll_interval = getattr(transport, "poll_interval", 0.0)
         self._reader_thread = Thread(
             target=self._reader_loop,
-            args=(PROTOCOL_IDS[self._settings.measurement_pattern],),
+            args=(protocol, poll_interval),
             name="eit-device-reader",
             daemon=True,
         )
@@ -254,8 +277,9 @@ class DeviceDataSource(DataSource):
                 self._transport.send({
                     "type": "stop", "protocol_version": PROTOCOL_VERSION
                 })
-            except DataSourceError:
-                pass
+            except DataSourceError as exc:
+                self._reader_failed(exc)
+                return
         self._set_state(
             DataSourceState.CONFIGURED
             if self._transport is not None and self._settings is not None
@@ -281,19 +305,22 @@ class DeviceDataSource(DataSource):
             raise item
         return item
 
-    def _reader_loop(self, expected_protocol: str) -> None:
+    def _reader_loop(self, expected_protocol: str, poll_interval: float) -> None:
         consecutive_timeouts = 0
         while not self._stop_event.is_set():
+            poll_started = monotonic()
             try:
                 payload = self._require_transport().receive(
                     self._timing_policy.read_timeout_seconds
                 )
-                frame = _parse_live_frame(payload)
+                if self._stop_event.is_set():
+                    return
+                frame = payload if isinstance(payload, RawMeasurementFrame) else _parse_live_frame(payload)
                 if frame.protocol_id != expected_protocol:
                     raise DeviceProtocolError(
                         f"device returned {frame.protocol_id!r}; expected {expected_protocol!r}"
                     )
-                levels = _parse_electrode_quality(payload)
+                levels = _parse_electrode_quality(payload) if isinstance(payload, dict) else None
                 if levels is not None:
                     with self._quality_lock:
                         self._electrode_levels = levels
@@ -310,12 +337,14 @@ class DeviceDataSource(DataSource):
                     frame, timeout=self._timing_policy.read_timeout_seconds
                 )
                 consecutive_timeouts = 0
+                if poll_interval:
+                    self._stop_event.wait(max(0.0, poll_interval - (monotonic() - poll_started)))
             except DataSourceTimeoutError as exc:
                 consecutive_timeouts += 1
                 self._emit(DataSourceEventType.TIMEOUT, message=str(exc))
                 if consecutive_timeouts < self._timing_policy.max_consecutive_timeouts:
                     continue
-                self._reader_failed(exc)
+                self._reader_failed(DataSourceError(str(exc)))
                 return
             except (DataSourceError, DataSourceSequenceError, Full) as exc:
                 error = exc if isinstance(exc, DataSourceError) else DataSourceError(str(exc))
@@ -323,6 +352,7 @@ class DeviceDataSource(DataSource):
                 return
 
     def _reader_failed(self, error: DataSourceError) -> None:
+        self._electrode_connection_verified = False
         self._state = DataSourceState.FAILED
         self._emit(DataSourceEventType.ERROR, message=str(error), recoverable=True)
         try:
@@ -337,9 +367,10 @@ class DeviceDataSource(DataSource):
             thread.join(timeout=self._timing_policy.read_timeout_seconds * 2)
         self._reader_thread = None
 
-    def _expect_ack(self, payload: dict[str, Any], command: str) -> None:
+    def _expect_ack(self, payload: dict[str, Any] | RawMeasurementFrame, command: str) -> None:
         if (
-            payload.get("type") != "ack"
+            not isinstance(payload, dict)
+            or payload.get("type") != "ack"
             or payload.get("command") != command
             or payload.get("protocol_version") != PROTOCOL_VERSION
         ):

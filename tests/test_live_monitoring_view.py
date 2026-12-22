@@ -229,17 +229,40 @@ class LiveMonitoringViewTest(unittest.TestCase):
 
             self.assertEqual(main.left.box_rr._lbl_val.text(), "15.126")
             self.assertEqual(main.left.box_tvi._lbl_val.text(), "0.000")
+            self.assertEqual(main.left.box_lr._lbl_title.text(), "R/L, %")
+            self.assertEqual(main.left.box_lr._lbl_val.text(), "133.241")
+            self.assertEqual(main.left.box_vd._lbl_title.text(), "V/D, %")
+            self.assertEqual(main.left.box_vd._lbl_val.text(), "62.540")
             self.assertEqual(main.waves.rows_r[0].lbl_pct.text(), "12.179")
             self.assertEqual(express.metric_rr.value.text(), "15.126")
-            self.assertEqual(express.metric_vd.value.text(), "0.625")
+            self.assertEqual(express.metric_vd.unit.text(), "%")
+            self.assertEqual(express.metric_vd.value.text(), "62.540")
             self.assertEqual(express.metric_lr.value.text(), "0.751")
-            self.assertEqual(express.metric_rl.value.text(), "1.332")
+            self.assertEqual(express.metric_rl.unit.text(), "%")
+            self.assertEqual(express.metric_rl.value.text(), "133.241")
             self.assertEqual(analysis._global_tab._left.bx_rr._v.text(), "15.126")
+            self.assertEqual(analysis._global_tab._left.bx_lr._v.text(), "133.241")
+            self.assertEqual(analysis._global_tab._left.bx_vd._v.text(), "62.540")
             self.assertEqual(peep._tab.bx_fls._v.text(), "61.234")
 
             analysis._switch_tab(1)
             analysis._on_paint()
             self.assertEqual(analysis._reg_tab.bx_r._v.text(), "57.126")
+            self.assertEqual(analysis._reg_tab.bx_lr._v.text(), "133.241")
+            self.assertEqual(analysis._reg_tab.bx_vd._v.text(), "62.540")
+
+            trend_data = {
+                "time": np.array([0.0]),
+                "axis_range": (0.0, 1.0),
+                "metrics": {"right_left_ratio": [1.25], "ventral_dorsal_ratio": [0.625]},
+            }
+            for tab in (trends.tab_global, trends.tab_all):
+                tab.refresh(trend_data)
+                rows = {code: index for index, (_, code, _) in enumerate(tab.metrics)}
+                for code, expected in (("right_left_ratio", "125.000"), ("ventral_dorsal_ratio", "62.500")):
+                    row = rows[code]
+                    self.assertIn("%", tab.table.verticalHeaderItem(row).text())
+                    self.assertEqual(tab.table.item(row, 0).text(), expected)
 
             table = trends.tab_global.table
             table.set_series([np.array([15.126]) for _ in table.metrics], [0.0], (0.0, 1.0))

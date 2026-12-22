@@ -2186,7 +2186,7 @@ class UiContractTest(unittest.TestCase):
                 label.text()
                 for label in window.findChildren(QLabel)
             }
-            self.assertIn("R/L", labels)
+            self.assertIn("R/L, %", labels)
             self.assertNotIn("L/R", labels)
         finally:
             window.close()
@@ -2198,6 +2198,30 @@ class UiContractTest(unittest.TestCase):
             self.assertIn("Симуляция", labels)
         finally:
             window.close()
+
+    def test_approved_device_name_wraps_in_system_information(self):
+        window = MainWindow()
+        previous_language = i18n.lang
+        try:
+            window._switch_screen("system")
+            window.resize(1280, 800)
+            window.show()
+            name = dict(window._screens["system"]._val_lbls)["sys_val_sw_name"]
+            approved = (
+                "Прототип системы мониторинга состояния легких младенцев "
+                "на основе электроимпедансной томографии"
+            )
+            self.assertEqual(t("app_title", language="ru"), approved)
+            for language in LANGUAGES:
+                with self.subTest(language=language):
+                    i18n.set_language(language)
+                    self.app.processEvents()
+                    self.assertTrue(name.isVisible())
+                    self.assertEqual(name.text(), window.windowTitle())
+                    self.assertLessEqual(name.heightForWidth(name.width()), name.height())
+        finally:
+            window.close()
+            i18n.set_language(previous_language)
 
     def test_all_start_buttons_follow_one_current_study(self):
         window = MainWindow()

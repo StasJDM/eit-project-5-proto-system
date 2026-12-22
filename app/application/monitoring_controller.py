@@ -130,6 +130,8 @@ class MonitoringController:
         try:
             self._monitoring.start()
             self._monitoring.prime(1)
+            if self._monitoring.acquisition_metrics.received_frames == 0:
+                raise MonitoringControllerError("preflight did not receive any measurement frames")
         finally:
             self._monitoring.stop()
 

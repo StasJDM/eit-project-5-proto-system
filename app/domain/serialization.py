@@ -199,6 +199,8 @@ def serialize_model(model: DomainModel) -> dict[str, Any]:
             "category": model.category.value,
             "text": model.text,
             "event_type": model.event_type,
+            "classification_code": model.classification_code,
+            "classification_name": model.classification_name,
             "author": model.author,
             "position_seconds": model.position_seconds,
             "corrects_event_id": (
@@ -449,6 +451,8 @@ def deserialize_model(data: dict[str, Any]) -> DomainModel:
             category=EventCategory(_required(data, "category", str)),
             text=_required(data, "text", str),
             event_type=_optional(data, "event_type", str) or "operator_note",
+            classification_code=_optional(data, "classification_code", str),
+            classification_name=_optional(data, "classification_name", str),
             author=_optional(data, "author", str) or "unknown",
             position_seconds=_optional_number(data, "position_seconds") or 0.0,
             corrects_event_id=(

@@ -27,18 +27,40 @@ LANGUAGES: dict[str, str] = {
     "vi": "VI",
 }
 
+_DEVICE_NAME = {
+    "ru": "Прототип системы мониторинга состояния легких младенцев на основе электроимпедансной томографии",
+    "en": "Prototype system for monitoring infant lung condition using electrical impedance tomography",
+    "zh": "基于电阻抗断层成像的婴儿肺部状况监测系统原型",
+    "vi": "Nguyên mẫu hệ thống theo dõi tình trạng phổi của trẻ nhũ nhi dựa trên chụp cắt lớp trở kháng điện",
+}
+
 # ── Translation table ─────────────────────────────────────────────────────────
 # Keys are stable identifiers. Values are dicts lang → text.
 # Source of truth is translations.md (generated from this dict).
 STRINGS: dict[str, dict[str, str]] = {
+    "svc_tab_general": {"ru": "Общий журнал", "en": "General log", "zh": "常规日志", "vi": "Nhật ký chung"},
+    "sys_element_service_adverse_tab": {"ru": "Неблагоприятные события и явления", "en": "Adverse events and effects", "zh": "不良事件和表现", "vi": "Sự kiện và biểu hiện bất lợi"},
+    "svc_classification_gost": {"ru": "Код и название по ГОСТ Р 55746-2015", "en": "Code and title in GOST R 55746-2015", "zh": "ГОСТ Р 55746-2015 代码和名称", "vi": "Mã và tên theo GOST R 55746-2015"},
+    "svc_classification_imdrf": {"ru": "Код и название по IMDRF, приложение E", "en": "Code and title in IMDRF Annex E", "zh": "IMDRF 附录 E 代码和名称", "vi": "Mã và tên theo Phụ lục E của IMDRF"},
+    "svc_classification_select": {"ru": "Выберите код и название", "en": "Select a code and title", "zh": "请选择代码和名称", "vi": "Chọn mã và tên"},
+    "svc_code_1002": {"ru": "Отказ активации", "en": "Failure to activate", "zh": "启动失败", "vi": "Không kích hoạt được"},
+    "svc_code_1005": {"ru": "Задержка активации", "en": "Delayed activation", "zh": "启动延迟", "vi": "Kích hoạt chậm"},
+    "svc_code_1102": {"ru": "Проблема сети", "en": "Network problem", "zh": "网络问题", "vi": "Sự cố mạng"},
+    "svc_code_1201": {"ru": "Проблема прикладной программы", "en": "Application software problem", "zh": "应用软件问题", "vi": "Sự cố phần mềm ứng dụng"},
+    "svc_code_1300": {"ru": "Подключение или установка", "en": "Connection or installation", "zh": "连接或安装", "vi": "Kết nối hoặc lắp đặt"},
+    "svc_code_2300": {"ru": "Прочие", "en": "Other", "zh": "其他", "vi": "Khác"},
+    "svc_code_2402": {"ru": "Неправильный или неадекватный результат", "en": "Incorrect or inadequate result", "zh": "结果错误或不充分", "vi": "Kết quả sai hoặc không phù hợp"},
+    "svc_code_2601": {"ru": "Проблема системы сигнализации изделия", "en": "Device alarm system problem", "zh": "设备报警系统问题", "vi": "Sự cố hệ thống cảnh báo của thiết bị"},
+    "svc_code_2900": {"ru": "Ошибка применения", "en": "Use error", "zh": "使用错误", "vi": "Lỗi sử dụng"},
+    "svc_code_E1704": {"ru": "Ожог", "en": "Burn(s)", "zh": "烧伤", "vi": "Bỏng"},
+    "svc_code_E170501": {"ru": "Жжение кожи", "en": "Skin Burning Sensation", "zh": "皮肤灼热感", "vi": "Cảm giác nóng rát da"},
+    "svc_code_E171601": {"ru": "Покраснение кожи (эритема)", "en": "Erythema", "zh": "皮肤红斑", "vi": "Ban đỏ"},
+    "svc_code_E2311": {"ru": "Дискомфорт", "en": "Discomfort", "zh": "不适", "vi": "Khó chịu"},
+    "svc_code_E2330": {"ru": "Боль", "en": "Pain", "zh": "疼痛", "vi": "Đau"},
+    "svc_code_E2402": {"ru": "Подходящий термин или код отсутствует", "en": "Appropriate Term / Code Not Available", "zh": "无适用术语或代码", "vi": "Không có thuật ngữ hoặc mã phù hợp"},
 
     # ── Application ────────────────────────────────────────────────────────
-    "app_title": {
-        "ru": "ЭИТ — Монитор пациента",
-        "en": "EIT — Patient Monitor",
-        "zh": "EIT — 患者监护仪",
-        "vi": "EIT — Màn hình bệnh nhân",
-    },
+    "app_title": _DEVICE_NAME,
     "chart_magnifier": {
         "ru": "Увеличить график",
         "en": "Magnify chart",
@@ -1415,16 +1437,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "vi": "Tần số thở — số chu kỳ hô hấp trong một phút.",
     },
     "sys_reference_rl": {
-        "ru": "Отношение вентиляции правого лёгкого к вентиляции левого лёгкого.",
-        "en": "Right-lung ventilation divided by left-lung ventilation.",
-        "zh": "右肺通气量与左肺通气量之比。",
-        "vi": "Tỷ số thông khí phổi phải trên thông khí phổi trái.",
+        "ru": "Отношение вентиляции правого лёгкого к вентиляции левого лёгкого, выраженное в процентах.",
+        "en": "Right-lung ventilation divided by left-lung ventilation, expressed as a percentage.",
+        "zh": "右肺通气量与左肺通气量之比，以百分比表示。",
+        "vi": "Tỷ số thông khí phổi phải trên thông khí phổi trái, biểu thị bằng phần trăm.",
     },
     "sys_reference_vd": {
-        "ru": "Отношение вентиляции вентральной области к вентиляции дорсальной области.",
-        "en": "Ventral-region ventilation divided by dorsal-region ventilation.",
-        "zh": "腹侧区域通气量与背侧区域通气量之比。",
-        "vi": "Tỷ số thông khí vùng bụng trên thông khí vùng lưng.",
+        "ru": "Отношение вентиляции вентральной области к вентиляции дорсальной области, выраженное в процентах.",
+        "en": "Ventral-region ventilation divided by dorsal-region ventilation, expressed as a percentage.",
+        "zh": "腹侧区域通气量与背侧区域通气量之比，以百分比表示。",
+        "vi": "Tỷ số thông khí vùng bụng trên thông khí vùng lưng, biểu thị bằng phần trăm.",
     },
     "sys_reference_roi": {
         "ru": "Область интереса — выделенная часть реконструированного сечения для регионарного анализа.",
@@ -2238,12 +2260,7 @@ STRINGS: dict[str, dict[str, str]] = {
     },
 
     # Table 7.5 translated values
-    "sys_val_sw_name": {
-        "ru": "Прототип системы ЭИТ",
-        "en": "EIT System Prototype",
-        "zh": "EIT系统原型",
-        "vi": "Nguyên mẫu hệ thống EIT",
-    },
+    "sys_val_sw_name": _DEVICE_NAME,
     "sys_val_freq": {
         "ru": "от 10 до 500 кГц ± 10%",
         "en": "10 to 500 kHz ± 10%",
@@ -2289,6 +2306,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Waiting for electrode diagnostics",
         "zh": "正在等待电极诊断数据",
         "vi": "Đang chờ dữ liệu chẩn đoán điện cực",
+    },
+    "sq_status_connection_verified": {
+        "ru": "Прибор подтвердил подключение электродов. Уровни контакта недоступны.",
+        "en": "The device confirmed electrode connection. Contact levels are unavailable.",
+        "zh": "设备已确认电极连接。无接触质量等级数据。",
+        "vi": "Thiết bị đã xác nhận kết nối điện cực. Không có dữ liệu mức tiếp xúc.",
     },
     "sq_status_ready": {
         "ru": "Пригодных измерений: {percent}% · старт разрешён",
@@ -2905,6 +2928,14 @@ STRINGS: dict[str, dict[str, str]] = {
         "vi": "Bệnh nhân",
     },
     "rep_study_id": {"ru": "ID исследования", "en": "Study ID", "zh": "检查 ID", "vi": "Mã nghiên cứu"},
+    "sys_element_reports_kind_selector": {"ru": "Тип отчёта", "en": "Report type", "zh": "报告类型", "vi": "Loại báo cáo"},
+    "rep_kind_study": {"ru": "Отчёт по исследованию", "en": "Study report", "zh": "检查报告", "vi": "Báo cáo nghiên cứu"},
+    "rep_kind_adverse": {
+        "ru": "Отчёт о неблагоприятных событиях и явлениях",
+        "en": "Adverse events and effects report",
+        "zh": "不良事件和表现报告",
+        "vi": "Báo cáo sự kiện và biểu hiện bất lợi",
+    },
     "rep_metrics": {"ru": "Показатели", "en": "Metrics", "zh": "指标", "vi": "Chỉ số"},
     "rep_metric": {"ru": "Показатель", "en": "Metric", "zh": "指标", "vi": "Chỉ số"},
     "rep_value": {"ru": "Значение", "en": "Value", "zh": "值", "vi": "Giá trị"},
@@ -2928,7 +2959,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "rep_event_operator": {"ru": "Оператор", "en": "Operator", "zh": "操作员", "vi": "Thao tác viên"},
     "rep_no_events": {"ru": "Нет зарегистрированных событий", "en": "No recorded events", "zh": "无记录事件", "vi": "Không có sự kiện đã ghi nhận"},
     "rep_page": {"ru": "Страница", "en": "Page", "zh": "页", "vi": "Trang"},
-    "rep_software_prototype": {"ru": "Прототип ЭИТ", "en": "EIT prototype", "zh": "EIT 原型", "vi": "Nguyên mẫu EIT"},
+    "rep_software_prototype": _DEVICE_NAME,
     "rep_medical_record": {"ru": "Номер медкарты", "en": "Medical record number", "zh": "病历号", "vi": "Số hồ sơ bệnh án"},
     "rep_study_status": {"ru": "Статус исследования", "en": "Study status", "zh": "检查状态", "vi": "Trạng thái nghiên cứu"},
     "rep_source": {"ru": "Источник данных", "en": "Data source", "zh": "数据来源", "vi": "Nguồn dữ liệu"},

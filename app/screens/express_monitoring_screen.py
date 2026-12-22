@@ -17,7 +17,7 @@ from ..application import (
     DEFAULT_DISPLAY_DECIMAL_PLACES, EITSettingsService,
     EngineeringSettings, EngineeringSettingsService,
 )
-from ..ui_text import format_display_number
+from ..ui_text import format_display_number, ratio_to_percent
 from ..widgets.metric_value_label import MetricValueLabel
 from ..i18n import i18n, t
 from ..styles import AERATION_COLOR_T, C
@@ -81,7 +81,8 @@ class _MetricCard(QFrame):
 
     def retranslate(self) -> None:
         self.title.setText(t(self._title_key))
-        self.unit.setText(t(self._unit_key) if self._unit_key else "")
+        unit = self._unit_key or ""
+        self.unit.setText(t(unit) if unit and unit != "%" else unit)
         self.unit.setVisible(bool(self._unit_key))
 
     def set_value(self, value: float | None, decimal_places: int) -> None:
@@ -164,9 +165,9 @@ class ExpressMonitoringScreen(LiveScreen):
         self.metric_rr = _MetricCard("express_metric_rr", "wave_rr_unit")
         self.metric_tvi = _MetricCard("express_metric_tvi", "express_unit_au")
         self.metric_mvi = _MetricCard("express_metric_mvi", "express_unit_au_min")
-        self.metric_vd = _MetricCard("express_metric_vd")
+        self.metric_vd = _MetricCard("express_metric_vd", "%")
         self.metric_lr = _MetricCard("express_metric_lr")
-        self.metric_rl = _MetricCard("express_metric_rl")
+        self.metric_rl = _MetricCard("express_metric_rl", "%")
         self._metric_cards = (
             self.metric_rr, self.metric_tvi, self.metric_mvi,
             self.metric_vd, self.metric_lr, self.metric_rl,
@@ -250,8 +251,8 @@ class ExpressMonitoringScreen(LiveScreen):
         )
         for card, value in (
             (self.metric_rr, snap.rr), (self.metric_tvi, snap.tvi), (self.metric_mvi, snap.mvi),
-            (self.metric_vd, snap.vd_ratio), (self.metric_lr, left_right_ratio),
-            (self.metric_rl, snap.lr_ratio),
+            (self.metric_vd, ratio_to_percent(snap.vd_ratio)), (self.metric_lr, left_right_ratio),
+            (self.metric_rl, ratio_to_percent(snap.lr_ratio)),
         ):
             card.set_value(value, self._display_decimal_places)
         self.plethysmogram.update_all(

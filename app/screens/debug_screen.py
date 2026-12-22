@@ -242,6 +242,9 @@ class DebugScreen(QWidget):
         levels = [0.0 if item.level is None else item.level for item in snapshot.contacts]
         self._diagram.set_signals(levels)
         self._chart.set_signals(levels)
+        if snapshot.connection_verified:
+            self._quality_status.setText(t("sq_status_connection_verified"))
+            return
         percent = format_display_number(
             snapshot.usable_measurement_ratio * 100, self._display_decimal_places,
         )

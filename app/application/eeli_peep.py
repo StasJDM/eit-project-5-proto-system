@@ -7,6 +7,10 @@ import numpy as np
 from .pixel_compliance import find_unique_crossing
 
 
+EELI_REFERENCE_FLOOR_FRACTION = 0.05
+EELI_LOSS_FLOOR_FRACTION = 0.05
+
+
 @dataclass(frozen=True, slots=True)
 class EeliPeepResult:
     collapse_percent: np.ndarray
@@ -36,10 +40,10 @@ def analyze_eeli_peep(
     reference = eeli[0]
     if not np.any(reference > 0):
         raise ValueError("EELI needs a positive reference at the highest PEEP")
-    active = reference > 0.05 * reference.max()
+    active = reference > EELI_REFERENCE_FLOOR_FRACTION * reference.max()
     reference = reference[active]
     loss = reference - eeli[:, active]
-    relative_loss = np.where(loss > 0.05 * reference, loss / reference, 0)
+    relative_loss = np.where(loss > EELI_LOSS_FLOOR_FRACTION * reference, loss / reference, 0)
     collapse = 100 * relative_loss.mean(axis=1)
 
     return EeliPeepResult(

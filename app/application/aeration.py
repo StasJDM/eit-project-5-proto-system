@@ -785,9 +785,26 @@ def _derivative_transition_regions(
     values: np.ndarray, parameters: AerationAlgorithmParameters
 ) -> tuple[np.ndarray, tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
     """Return MAD-delimited positive/negative derivative transition zones."""
+    transitions = _analyze_derivative_transitions(values, parameters)
+    return transitions.slopes, transitions.maxima, transitions.minima
+
+
+@dataclass(frozen=True, slots=True)
+class _DerivativeTransitions:
+    slopes: np.ndarray
+    maxima: tuple[np.ndarray, ...] = ()
+    minima: tuple[np.ndarray, ...] = ()
+    delta_mad: float | None = None
+    noise: float | None = None
+    epsilon: float | None = None
+
+
+def _analyze_derivative_transitions(
+    values: np.ndarray, parameters: AerationAlgorithmParameters
+) -> _DerivativeTransitions:
     slopes = _regression_slopes(values, parameters)
     if not slopes.size:
-        return slopes, (), ()
+        return _DerivativeTransitions(slopes)
     slope_delta = np.diff(slopes)
     delta_median = float(np.median(slope_delta))
     delta_mad = float(np.median(np.abs(slope_delta - delta_median)))
@@ -828,7 +845,7 @@ def _derivative_transition_regions(
             state = sign
         last_state_index = stop - 1
         index = stop
-    return slopes, tuple(maxima), tuple(minima)
+    return _DerivativeTransitions(slopes, tuple(maxima), tuple(minima), delta_mad, noise, epsilon)
 
 
 def _latest_derivative_breath(

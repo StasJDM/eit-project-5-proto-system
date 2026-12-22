@@ -47,6 +47,7 @@ class ElectrodeQualitySnapshot:
     usable_measurement_ratio: float
     start_allowed: bool
     reason: str | None = None
+    connection_verified: bool = False
 
     @property
     def levels(self) -> tuple[float | None, ...]:
@@ -79,7 +80,8 @@ class ElectrodeQualityService:
         return study.calibration if study is not None else self._last_calibration
 
     def refresh(self) -> ElectrodeQualitySnapshot:
-        raw = self._monitoring.source.electrode_contact_levels()
+        source = self._monitoring.source
+        raw = source.electrode_contact_levels()
         levels: tuple[float | None, ...]
         if raw is None:
             levels = (None,) * ELECTRODE_COUNT
@@ -112,6 +114,7 @@ class ElectrodeQualityService:
             usable_measurement_ratio=ratio,
             start_allowed=allowed,
             reason=reason,
+            connection_verified=source.electrode_connection_verified(),
         )
         previous = self._snapshot
         self._snapshot = snapshot
@@ -173,12 +176,10 @@ class ElectrodeQualityService:
         return result
 
     def ensure_start_allowed(self) -> None:
-        # A file recording has no live electrode-contact channel. Its frames
-        # were acquired earlier, so the hardware preflight is not applicable
-        # during read-only/demo reproduction. Device mode still fails safely
-        # when diagnostics are absent, and simulation keeps exercising the
-        # normal contact-quality policy.
-        if self._monitoring.source.mode is DataMode.FROMFILE:
+        source = self._monitoring.source
+        # Recordings have no live preflight. Serial hardware reports a binary
+        # connection check before acquisition, without quantitative levels.
+        if source.mode is DataMode.FROMFILE or source.electrode_connection_verified():
             return
         snapshot = self.refresh()
         if not snapshot.start_allowed:

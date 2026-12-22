@@ -12,14 +12,15 @@ from datetime import datetime, timezone
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QScrollArea, QComboBox, QDialog, QTextEdit, QLineEdit, QDateTimeEdit,
-    QSizePolicy, QMessageBox, QGridLayout,
+    QSizePolicy, QMessageBox, QGridLayout, QTabBar, QStyledItemDelegate, QScroller,
 )
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QSize, Signal
 
 from ..application import (
     DEFAULT_OPERATOR_NAME, AdverseEventError, AdverseEventService,
     EventMarkerError, EventMarkerService,
 )
+from ..application.adverse_events import ADVERSE_CLASSIFICATION_CODES, classification_label
 from ..domain import Event, EventCategory
 from ..styles import C, FONT_BASE, FONT_SMALL, FONT_TITLE, FONT_LABEL, FONT_BTN, monospace_font_style
 from ..i18n import t, i18n
@@ -38,10 +39,14 @@ _EVENT_TYPES = [
     "svc_type_adverse_phenom",
     "svc_type_operator_note",
 ]
-_ADVERSE_TYPE_KEYS = [
-    "svc_type_tech_error", "svc_type_adverse_event",
-    "svc_type_adverse_phenom", "svc_type_operator_note",
-]
+_SERVICE_TYPES = {
+    "svc_type_tech_error": "technical_error",
+    "svc_type_adverse_event": "adverse_event",
+    "svc_type_adverse_phenom": "adverse_phenomenon",
+    "svc_type_operator_note": "operator_note",
+}
+_ADVERSE_TYPE_KEYS = ("svc_type_adverse_event", "svc_type_adverse_phenom")
+_ADVERSE_TAB_LABEL = "sys_element_service_adverse_tab"
 
 # ── Add-event dialog ──────────────────────────────────────────────────────────
 
@@ -54,7 +59,8 @@ class AddEventDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle(t("svc_dlg_title"))
-        self.setFixedSize(520, 380)
+        available = self.screen().availableGeometry()
+        self.resize(min(660, available.width()), min(560, available.height()))
         self.setStyleSheet(f"""
             QDialog {{
                 background-color: {C['bg_panel']};
@@ -83,7 +89,7 @@ class AddEventDialog(QDialog):
                 border-radius: 4px;
                 padding: 6px 8px;
                 font-size: {FONT_BASE}px;
-                min-height: 30px;
+                min-height: 44px;
             }}
             QComboBox::drop-down {{
                 border: none;
@@ -97,8 +103,17 @@ class AddEventDialog(QDialog):
             }}
         """)
 
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 20, 24, 20)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(24, 20, 24, 20)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        QScroller.grabGesture(scroll.viewport(), QScroller.TouchGesture)
+        form = QWidget()
+        scroll.setWidget(form)
+        outer.addWidget(scroll, stretch=1)
+        lay = QVBoxLayout(form)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(14)
 
         # Title
@@ -115,7 +130,6 @@ class AddEventDialog(QDialog):
         # Date/time row
         row_dt = QHBoxLayout()
         lbl_dt = QLabel(t("svc_dlg_datetime"))
-        lbl_dt.setFixedWidth(140)
         default_occurred = (
             default_occurred_at_utc.astimezone()
             if default_occurred_at_utc is not None else datetime.now().astimezone()
@@ -128,25 +142,38 @@ class AddEventDialog(QDialog):
         # Type row
         row_type = QHBoxLayout()
         lbl_type = QLabel(t("svc_dlg_type"))
-        lbl_type.setFixedWidth(140)
         self._combo_type = QComboBox()
-        for key in event_types or _EVENT_TYPES:
+        self._combo_type.setItemDelegate(QStyledItemDelegate(self._combo_type))
+        for index, key in enumerate(event_types or _EVENT_TYPES):
             self._combo_type.addItem(t(key), key)
+            self._combo_type.setItemData(index, QSize(0, 48), Qt.SizeHintRole)
         row_type.addWidget(lbl_type)
         row_type.addWidget(self._combo_type)
         lay.addLayout(row_type)
+
+        self._classification = QWidget()
+        classification_layout = QVBoxLayout(self._classification)
+        classification_layout.setContentsMargins(0, 0, 0, 0)
+        self._lbl_classification = QLabel()
+        self._lbl_classification.setWordWrap(True)
+        self._combo_classification = QComboBox()
+        self._combo_classification.setAccessibleName(t("svc_classification_select"))
+        self._combo_classification.setItemDelegate(QStyledItemDelegate(self._combo_classification))
+        self._lbl_classification.setBuddy(self._combo_classification)
+        classification_layout.addWidget(self._lbl_classification)
+        classification_layout.addWidget(self._combo_classification)
+        lay.addWidget(self._classification)
 
         # Description
         lbl_desc = QLabel(t("svc_dlg_desc"))
         lay.addWidget(lbl_desc)
         self._edit_desc = QTextEdit()
         self._edit_desc.setPlaceholderText(t("svc_dlg_desc_hint"))
-        self._edit_desc.setFixedHeight(90)
+        self._edit_desc.setMinimumHeight(90)
         lay.addWidget(self._edit_desc)
 
         row_author = QHBoxLayout()
         lbl_author = QLabel(t("marker_author"))
-        lbl_author.setFixedWidth(140)
         self._edit_author = QLineEdit(default_author)
         row_author.addWidget(lbl_author)
         row_author.addWidget(self._edit_author)
@@ -156,12 +183,7 @@ class AddEventDialog(QDialog):
             self._edit_dt.setText(original.occurred_at_utc.astimezone().strftime("%d.%m.%Y  %H:%M:%S"))
             self._edit_dt.setReadOnly(True)
             self._edit_desc.setPlainText(original.text)
-            original_keys = {
-                "technical_error": "svc_type_tech_error",
-                "adverse_event": "svc_type_adverse_event",
-                "adverse_phenomenon": "svc_type_adverse_phenom",
-                "operator_note": "svc_type_operator_note",
-            }
+            original_keys = {value: key for key, value in _SERVICE_TYPES.items()}
             index = self._combo_type.findData(original_keys.get(original.event_type))
             if index >= 0:
                 self._combo_type.setCurrentIndex(index)
@@ -206,10 +228,53 @@ class AddEventDialog(QDialog):
             QPushButton:pressed {{ background-color: #1b5e20; }}
         """)
         self._btn_save.clicked.connect(self._save)
+        self._btn_cancel.setMinimumHeight(48)
+        self._btn_save.setMinimumHeight(48)
 
         btn_row.addWidget(self._btn_cancel)
         btn_row.addWidget(self._btn_save)
-        lay.addLayout(btn_row)
+        outer.addLayout(btn_row)
+        self._original = original
+        self._default_time_text = default_occurred.strftime("%d.%m.%Y  %H:%M:%S")
+        self._default_occurred_at_utc = default_occurred_at_utc
+        self._combo_type.currentIndexChanged.connect(self._update_classification)
+        self._combo_classification.currentIndexChanged.connect(self._update_save_enabled)
+        self._update_classification()
+
+    def _update_classification(self):
+        event_type = _SERVICE_TYPES.get(self._combo_type.currentData())
+        codes = ADVERSE_CLASSIFICATION_CODES.get(event_type, ())
+        original = self._original
+        self._classification.setVisible(bool(codes))
+        self._combo_classification.clear()
+        if codes:
+            label = "svc_classification_gost" if event_type == "adverse_event" else "svc_classification_imdrf"
+            self._lbl_classification.setText(t(label))
+            self._combo_classification.addItem(t("svc_classification_select"), None)
+            for code in codes:
+                self._combo_classification.addItem(f"{code} — {t(f'svc_code_{code}')}", code)
+            if original is not None and original.event_type == event_type and original.classification_code:
+                index = self._combo_classification.findData(original.classification_code)
+                if index < 0:
+                    self._combo_classification.addItem(
+                        f"{original.classification_code} — {original.classification_name}",
+                        original.classification_code,
+                    )
+                    index = self._combo_classification.count() - 1
+                self._combo_classification.setCurrentIndex(index)
+            for index in range(self._combo_classification.count()):
+                self._combo_classification.setItemData(index, QSize(0, 48), Qt.SizeHintRole)
+        self._update_save_enabled()
+
+    def _update_save_enabled(self):
+        event_type = _SERVICE_TYPES.get(self._combo_type.currentData())
+        original = self._original
+        legacy = original is not None and original.event_type == event_type and not original.classification_code
+        self._btn_save.setEnabled(
+            event_type not in ADVERSE_CLASSIFICATION_CODES
+            or bool(self._combo_classification.currentData())
+            or legacy
+        )
 
     def _save(self):
         desc = self._edit_desc.toPlainText().strip()
@@ -227,7 +292,14 @@ class AddEventDialog(QDialog):
             "type": self._combo_type.currentData(),
             "desc": self._edit_desc.toPlainText().strip(),
             "author": self._edit_author.text().strip(),
+            "classification_code": self._combo_classification.currentData(),
         }
+
+    def occurred_at_utc(self) -> datetime:
+        value = self._edit_dt.text().strip()
+        if value == self._default_time_text and self._default_occurred_at_utc is not None:
+            return self._default_occurred_at_utc
+        return datetime.strptime(value, "%d.%m.%Y  %H:%M:%S").astimezone(timezone.utc)
 
 
 # ── Event row widget ──────────────────────────────────────────────────────────
@@ -247,7 +319,7 @@ class _EventRow(QFrame):
     def __init__(self, num: int, event: dict, even: bool, parent=None):
         super().__init__(parent)
         bg = C['bg_card'] if even else C['bg_panel']
-        self.setFixedHeight(_ROW_H)
+        self.setMinimumHeight(_ROW_H)
         self.setStyleSheet(f"""
             QFrame {{
                 background-color: {bg};
@@ -280,7 +352,7 @@ class _EventRow(QFrame):
         source_event = event.get("event")
         if source_event is not None and event.get("can_correct", True):
             correction = QPushButton(t("marker_correction"))
-            correction.setFixedWidth(110)
+            correction.setMinimumHeight(44)
             correction.clicked.connect(
                 lambda _checked=False, item=source_event: self.correction_requested.emit(item)
             )
@@ -313,6 +385,7 @@ class _EventRow(QFrame):
     def _cell(self, text: str, width: int = -1,
               center: bool = False, dim: bool = False, mono: bool = False) -> QLabel:
         lbl = QLabel(text)
+        lbl.setTextFormat(Qt.PlainText)
         if width > 0:
             lbl.setFixedWidth(width)
         lbl.setAlignment(Qt.AlignCenter if center else Qt.AlignVCenter | Qt.AlignLeft)
@@ -346,6 +419,8 @@ class ServiceInfoScreen(QWidget):
         self._marker_service = marker_service
         self._adverse_event_service = adverse_event_service
         self._all_studies = False
+        self._adverse_only = False
+        self._event_list_visible = True
         self.setStyleSheet(f"background-color:{C['bg_main']};")
 
         self._events: list[dict] = self._load_events()
@@ -368,6 +443,16 @@ class ServiceInfoScreen(QWidget):
         sep.setFrameShape(QFrame.HLine)
         sep.setStyleSheet(f"color:{C['border']};")
         outer.addWidget(sep)
+
+        self._tabs = QTabBar()
+        self._tabs.setExpanding(False)
+        self._tabs.setUsesScrollButtons(True)
+        self._tabs.setElideMode(Qt.ElideNone)
+        self._tabs.setStyleSheet("QTabBar::tab { min-height: 48px; padding: 0 16px; }")
+        self._tabs.addTab(t("svc_tab_general"))
+        self._adverse_tab = self._tabs.addTab(t(_ADVERSE_TAB_LABEL))
+        self._tabs.currentChanged.connect(self._on_tab_changed)
+        outer.addWidget(self._tabs)
 
         # ── Session label ────────────────────────────────────────────────────
         self._scope_row = QWidget()
@@ -504,6 +589,7 @@ class ServiceInfoScreen(QWidget):
         # ── Scrollable event list ─────────────────────────────────────────────
         self._events_scroll = QScrollArea()
         self._events_scroll.setWidgetResizable(True)
+        QScroller.grabGesture(self._events_scroll.viewport(), QScroller.TouchGesture)
         self._events_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._events_scroll.setStyleSheet(f"""
             QScrollArea {{ border: none; background: transparent; }}
@@ -603,15 +689,13 @@ class ServiceInfoScreen(QWidget):
         visible = [
             ev for ev in self._events
             if (self._filter_type is None or ev["type"] == self._filter_type)
+            and (not self._adverse_only or ev["type"] in _ADVERSE_TYPE_KEYS)
             and self._date_from.dateTime().toPython() <= ev["occurred_local"]
             <= self._date_to.dateTime().toPython()
             and self._search_text in f'{ev["desc"]} {ev["type"]}'.casefold()
         ]
 
-        if not visible:
-            self._lbl_empty.show()
-        else:
-            self._lbl_empty.hide()
+        self._lbl_empty.setVisible(self._event_list_visible and not visible)
 
         for i, ev in enumerate(reversed(visible)):
             row = _EventRow(len(visible) - i, ev, even=(i % 2 == 0))
@@ -624,7 +708,7 @@ class ServiceInfoScreen(QWidget):
         self._combo_filter.blockSignals(True)
         self._combo_filter.clear()
         self._combo_filter.addItem(t("svc_filter_all"), None)
-        for key in _EVENT_TYPES:
+        for key in _ADVERSE_TYPE_KEYS if self._adverse_only else _EVENT_TYPES:
             self._combo_filter.addItem(t(key), key)
         # restore selection
         if self._filter_type is not None:
@@ -634,6 +718,24 @@ class ServiceInfoScreen(QWidget):
         self._combo_filter.blockSignals(False)
 
     # ── Slots ─────────────────────────────────────────────────────────────────
+
+    def set_adverse_tab_visible(self, visible: bool):
+        if not visible and self._tabs.currentIndex() == self._adverse_tab:
+            self._tabs.setCurrentIndex(0)
+        self._tabs.setTabVisible(self._adverse_tab, visible)
+        self._tabs.setVisible(visible)
+
+    def set_event_list_visible(self, visible: bool):
+        self._event_list_visible = visible
+        self._hdr.setVisible(visible)
+        self._events_scroll.setVisible(visible)
+        self._rebuild_list()
+
+    def _on_tab_changed(self, index: int):
+        self._adverse_only = index == self._adverse_tab
+        self._filter_type = None
+        self._rebuild_combo()
+        self._rebuild_list()
 
     def _on_filter_changed(self, index: int):
         self._filter_type = self._combo_filter.itemData(index)
@@ -667,25 +769,17 @@ class ServiceInfoScreen(QWidget):
         dlg = AddEventDialog(
             self,
             default_author=service.default_author,
-            event_types=_ADVERSE_TYPE_KEYS,
+            event_types=_ADVERSE_TYPE_KEYS if self._adverse_only else tuple(_SERVICE_TYPES),
             default_occurred_at_utc=service.default_occurred_at_utc,
         )
         if dlg.exec() != QDialog.Accepted:
             return
         values = dlg.result_event()
-        type_map = {
-            "svc_type_tech_error": "technical_error",
-            "svc_type_adverse_event": "adverse_event",
-            "svc_type_adverse_phenom": "adverse_phenomenon",
-            "svc_type_operator_note": "operator_note",
-        }
         try:
-            occurred_local = datetime.strptime(values["dt"], "%d.%m.%Y  %H:%M:%S").replace(
-                tzinfo=datetime.now().astimezone().tzinfo
-            )
             service.create(
-                type_map.get(values["type"], "operator_note"), values["desc"],
-                values["author"], occurred_at_utc=occurred_local.astimezone(timezone.utc),
+                _SERVICE_TYPES[values["type"]], values["desc"], values["author"],
+                occurred_at_utc=dlg.occurred_at_utc(),
+                classification_code=values["classification_code"],
             )
         except (ValueError, AdverseEventError):
             QMessageBox.warning(self, t("study_action_error_title"), t("marker_unavailable"))
@@ -759,21 +853,16 @@ class ServiceInfoScreen(QWidget):
             return
         dialog = AddEventDialog(
             self, default_author=service.default_author or original.author,
-            original=original, event_types=_ADVERSE_TYPE_KEYS,
+            original=original, event_types=_ADVERSE_TYPE_KEYS if self._adverse_only else tuple(_SERVICE_TYPES),
         )
         if dialog.exec() != QDialog.Accepted:
             return
         values = dialog.result_event()
-        type_map = {
-            "svc_type_tech_error": "technical_error",
-            "svc_type_adverse_event": "adverse_event",
-            "svc_type_adverse_phenom": "adverse_phenomenon",
-            "svc_type_operator_note": "operator_note",
-        }
         try:
             service.correct(
                 original.id, values["desc"], values["author"],
-                event_type=type_map.get(values["type"], original.event_type),
+                event_type=_SERVICE_TYPES[values["type"]],
+                classification_code=values["classification_code"],
             )
         except AdverseEventError:
             QMessageBox.warning(self, t("study_action_error_title"), t("marker_unavailable"))
@@ -805,12 +894,7 @@ class ServiceInfoScreen(QWidget):
         else:
             events = self._marker_service.list_for_current_study()
             current_study_id = self._marker_service.current_study_id
-        adverse_type_keys = {
-            "technical_error": "svc_type_tech_error",
-            "adverse_event": "svc_type_adverse_event",
-            "adverse_phenomenon": "svc_type_adverse_phenom",
-            "operator_note": "svc_type_operator_note",
-        }
+        adverse_type_keys = {value: key for key, value in _SERVICE_TYPES.items()}
         for event in events:
             correction = (
                 f"{t('marker_corrects')} {str(event.corrects_event_id)[:8]} · "
@@ -820,11 +904,16 @@ class ServiceInfoScreen(QWidget):
                 f"{t('svc_study_ref')} {str(event.study_id)[:8]} · "
                 if self._all_studies else ""
             )
+            classification = ""
+            if event.classification_code:
+                classification = classification_label(
+                    event.classification_code, event.classification_name
+                ) + "\n"
             result.append({
                 "dt": event.occurred_at_utc.astimezone().strftime("%d.%m.%Y  %H:%M:%S"),
                 "type": (adverse_type_keys if event.category is EventCategory.ADVERSE_EVENT else type_keys).get(event.event_type, "marker_type_note"),
                 "desc": (
-                    f"{study_ref}{correction}{event.text} "
+                    f"{classification}{study_ref}{correction}{event.text} "
                     f"[{event.author} · {_format_position(event.position_seconds)}]"
                 ),
                 "event": event,
@@ -837,6 +926,8 @@ class ServiceInfoScreen(QWidget):
 
     def retranslate(self):
         self._lbl_title.setText(t("screen_service"))
+        self._tabs.setTabText(0, t("svc_tab_general"))
+        self._tabs.setTabText(self._adverse_tab, t(_ADVERSE_TAB_LABEL))
         self._lbl_session.setText(t(
             "svc_all_studies_label" if self._all_studies else "svc_session_label"
         ))
@@ -854,4 +945,4 @@ class ServiceInfoScreen(QWidget):
             lbl.setText(t(key))
 
         self._rebuild_combo()
-        self._rebuild_list()
+        self.refresh()

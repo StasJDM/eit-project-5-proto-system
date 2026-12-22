@@ -453,6 +453,9 @@ class MonitoringService:
 
     def stop(self) -> None:
         if not self._started:
+            if self._source.state is not DataSourceState.DISCONNECTED:
+                self._source.disconnect()
+                self._publish_state()
             self._reset_buffers()
             return
         self._stop_pipeline()

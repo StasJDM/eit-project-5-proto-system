@@ -51,8 +51,8 @@ _GLOBAL_TREND_METRICS = (
     ("MLI", "mli_au", ""),
     ("MVi", "mvi_au_per_min", ""),
     ("", "rr_bpm", ""),
-    ("R/L", "right_left_ratio", ""),
-    ("V/D", "ventral_dorsal_ratio", ""),
+    ("R/L", "right_left_ratio", "%"),
+    ("V/D", "ventral_dorsal_ratio", "%"),
 )
 
 
@@ -1512,6 +1512,9 @@ class _MetricChartsTab(QWidget):
             np.asarray(metric_values.get(code, ()), dtype=float)
             for _label, code, _unit in self.metrics
         ]
+        for index, (_, code, _) in enumerate(self.metrics):
+            if code in {"right_left_ratio", "ventral_dorsal_ratio"}:
+                data_list[index] = data_list[index] * 100.0
         self.table.set_series(data_list, waves["time"], waves["axis_range"])
         self.wave.set_data(
             data_list,
