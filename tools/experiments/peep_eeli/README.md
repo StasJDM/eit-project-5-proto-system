@@ -17,7 +17,7 @@
 
 ## Запуск
 
-Из корня репозитория запустите встроенную синтетическую серию. Нужны NumPy и Matplotlib из `requirements.txt`.
+Из корня репозитория запустите встроенную синтетическую серию. Нужны NumPy и Matplotlib из `program/requirements.txt`.
 
 ```bash
 python -m tools.experiments.peep_eeli.peep_eeli

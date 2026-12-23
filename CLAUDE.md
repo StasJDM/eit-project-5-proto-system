@@ -12,47 +12,29 @@
 ## Запуск
 
 ```bash
-cd project_5_proto_system
-pip install -r requirements.txt
-python main.py
+python -m pip install -r program/requirements.txt
+python program/main.py
 ```
 
-**Зависимости**: PySide6, numpy.
+Описание запуска из архива находится в [program/README.md](program/README.md).
 
 ---
 
 ## Структура кода
 
 ```
-project_5_proto_system/
-├── main.py                        # Точка входа (QApplication)
-├── requirements.txt
-├── translations.md                # Таблица переводов (все строки на 4 языках)
+eit_project_5_proto_system/
+├── program/                      # Папка исходников для передачи
+│   ├── main.py                   # Точка входа Qt
+│   ├── breathtype.py             # Классификация записей из командной строки
+│   ├── requirements.txt
+│   ├── app/                      # Интерфейс, обработка ЭИТ и ресурсы
+│   ├── breathclf/                # Библиотека классификации дыхания
+│   └── models/breathing/         # Веса моделей
+├── tests/
+├── tools/                        # Инструменты и исследовательские эксперименты
 ├── docs/
-│   ├── context.md                 # Контекст, решения, допущения
-│   └── screens.md                 # Описание экранных форм
-└── app/
-    ├── styles.py                  # Цветовая схема, глобальный QSS
-    ├── i18n.py                    # Система интернационализации (4 языка, сигнал language_changed)
-    ├── mock_data.py               # BreathingSimulator — генератор мок-данных
-    ├── main_window.py             # MainWindow (QMainWindow) — корневое окно
-    ├── widgets/
-    │   ├── header_bar.py          # Верхняя статусная панель
-    │   ├── lung_viz.py            # Анимированная визуализация дыхательного цикла
-    │   ├── waveform_panel.py      # 9-канальный дисплей кривых (1 global + 8 ROI)
-    │   └── nav_panel.py           # Правая навигационная панель (10 кнопок)
-    └── screens/
-        ├── base_screen.py         # Базовый класс для заглушечных экранов
-        ├── main_screen.py         # Главный экран (полная реализация)
-        ├── patient_screen.py      # Окно ПАЦИЕНТ (заглушка)
-        ├── analysis_screen.py     # Окно АНАЛИЗ (заглушка)
-        ├── trends_screen.py       # Окно ТРЕНДЫ (заглушка)
-        ├── eit_settings_screen.py # Окно НАСТРОЙКИ ЭИТ (заглушка)
-        ├── service_info_screen.py # Окно СЛУЖЕБНАЯ ИНФОРМАЦИЯ (заглушка)
-        ├── system_info_screen.py  # Окно СИСТЕМНАЯ ИНФОРМАЦИЯ (заглушка)
-        ├── export_data_screen.py  # Окно ЭКСПОРТ ДАННЫХ (заглушка)
-        ├── reports_screen.py      # Окно ОТЧЁТЫ (заглушка)
-        └── debug_screen.py        # Окно ОТЛАДКА И ТЕСТИРОВАНИЕ (заглушка)
+└── translations.md
 ```
 
 ---
@@ -74,7 +56,7 @@ project_5_proto_system/
 
 ## Цветовая схема
 
-Тёмная медицинская тема. Константы в `app/styles.py` (словарь `C`).
+Тёмная медицинская тема. Константы в `program/app/styles.py` (словарь `C`).
 
 | Роль | Hex |
 |---|---|
@@ -115,13 +97,13 @@ project_5_proto_system/
 Поддерживаются 4 языка: **русский, английский, китайский, вьетнамский**.
 
 **Как это работает:**
-1. `app/i18n.py` содержит словарь `STRINGS` — все строки на 4 языках
+1. `program/app/i18n.py` содержит словарь `STRINGS` — все строки на 4 языках
 2. Вызов `t("key")` возвращает строку для текущего языка
 3. `i18n.language_changed` — сигнал Qt; все виджеты подключаются к нему и вызывают `retranslate()`
 4. Смена языка производится через экран «Системная информация» → кнопка «Изменить язык»
 
 **Как добавить новую строку:**
-1. Добавить ключ в `STRINGS` в `app/i18n.py` (все 4 языка обязательны)
+1. Добавить ключ в `STRINGS` в `program/app/i18n.py` (все 4 языка обязательны)
 2. Добавить строку в `translations.md`
 3. В виджете использовать `t("key")` и добавить `retranslate()` метод
 
@@ -129,9 +111,9 @@ project_5_proto_system/
 
 ## Как добавить новый экран
 
-1. Создать `app/screens/<name>_screen.py`, унаследоваться от `BaseScreen` (или написать QWidget с нуля).
-2. Зарегистрировать в `app/main_window.py`:
+1. Создать `program/app/screens/<name>_screen.py`, унаследоваться от `BaseScreen` (или написать QWidget с нуля).
+2. Зарегистрировать в `program/app/main_window.py`:
    ```python
    self._register("key", MyScreen())
    ```
-3. Убедиться, что ключ совпадает с NAV_ITEMS в `app/widgets/nav_panel.py`.
+3. Убедиться, что ключ совпадает с NAV_ITEMS в `program/app/widgets/nav_panel.py`.

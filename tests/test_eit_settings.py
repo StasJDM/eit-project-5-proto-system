@@ -59,6 +59,7 @@ class EITSettingsTest(unittest.TestCase):
             electrode_usage_limit_minutes=90,
             patient_tilt_degrees=-10,
             breathing_types=(BreathingClass.EUPNEA, BreathingClass.GASPING),
+            breathing_model_algorithm="svm",
         )
         self.service.save(expected)
         self.database.close()
@@ -79,6 +80,7 @@ class EITSettingsTest(unittest.TestCase):
             {"electrode_order": "unknown"},
             {"measurement_sequence": "unknown"},
             {"measurement_pattern": "unknown"},
+            {"breathing_model_algorithm": "unknown"},
             {"eit_duration_limit_minutes": -1},
             {"eit_duration_limit_minutes": 10081},
             {"eit_duration_limit_minutes": True},
@@ -102,6 +104,7 @@ class EITSettingsTest(unittest.TestCase):
         del payload["electrode_usage_limit_minutes"]
         del payload["patient_tilt_degrees"]
         del payload["breathing_types"]
+        del payload["breathing_model_algorithm"]
         self.repositories.settings.save({"eit_acquisition_settings": payload})
         self.assertEqual(self.service.current, existing)
 

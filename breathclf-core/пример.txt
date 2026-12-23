@@ -1,0 +1,8 @@
+from breathclf import BreathClassifier
+
+model = BreathClassifier("models/newborn_features_flat_rf.joblib", patient_type="newborn")
+
+def identify(samples, fs_hz):
+    result = model.predict(samples, fs=fs_hz)
+    return result.label, result.confidence, result.superclass, result.notes
+```

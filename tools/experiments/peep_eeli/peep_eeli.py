@@ -7,10 +7,13 @@ import csv
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import sys
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "program"))
 
 from app.application.eeli_peep import (
     EELI_LOSS_FLOOR_FRACTION, EELI_REFERENCE_FLOOR_FRACTION, analyze_eeli_peep,

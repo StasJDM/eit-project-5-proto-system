@@ -35,7 +35,7 @@ class AppConfigTest(unittest.TestCase):
         self.assertEqual(config.data_mode, DataMode.FROMFILE)
         self.assertEqual(
             config.fromfile_path,
-            Path("examples/fromfile/test_1.csv"),
+            Path(__file__).resolve().parents[1] / "program/app/resources/test_1.csv",
         )
         self.assertIsNone(config.fromfile_speed)
         self.assertIsNone(AppConfig().fromfile_speed)

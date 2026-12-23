@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export all STRINGS from app/i18n.py to DOCX and Markdown tables."""
+"""Export all STRINGS from program/app/i18n.py to DOCX and Markdown tables."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "program"))
 
 from app.i18n import STRINGS  # noqa: E402
 
@@ -62,7 +62,7 @@ def export_md(rows: list[tuple[str, ...]]) -> None:
     lines = [
         "# Все строки приложения",
         "",
-        f"> Источник: `app/i18n.py` ({len(rows)} строк). "
+        f"> Источник: `program/app/i18n.py` ({len(rows)} строк). "
         "Сгенерировано `tools/export_strings_table.py`.",
         "",
         "| " + " | ".join(HEADERS) + " |",
@@ -140,7 +140,7 @@ def export_docx(rows: list[tuple[str, ...]]) -> None:
     tr.font.name = "Times New Roman"
 
     sub = doc.add_paragraph(
-        f"Источник: app/i18n.py — {len(rows)} строк. "
+        f"Источник: program/app/i18n.py — {len(rows)} строк. "
         f"Китайский: шрифт {cjk_font} (eastAsia)."
     )
     sub.alignment = WD_ALIGN_PARAGRAPH.CENTER

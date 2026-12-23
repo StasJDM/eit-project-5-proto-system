@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt, QTimer, QEventLoop
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "program"))
 
 from app.main_window import MainWindow  # noqa: E402
 from app.i18n import i18n  # noqa: E402

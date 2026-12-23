@@ -6,7 +6,6 @@
 
 | Файл | Кадры | Источник | Назначение |
 |---|---:|---|---|
-| `test_1.csv` | 317 | | Запись по умолчанию, 208 каналов на кадр |
 | `2x_circle_r0.15_20260608_211810.json` | 1 | project 3, `2x_circle_r0.15_20260608_211810/output.json` | Два круглых объекта |
 | `project3_single_circle_r0.20_1_frame.json` | 1 | project 3, `1x_circle_r0.20_20260608_211758/output.json` | Один круглый объект |
 | `project3_homogeneous_5_frames.json` | 5 | project 3, `homogeneous_20260609_124635/output.json` | Однородный фантом |
@@ -20,8 +19,10 @@
 циклически. Файлы из проектов 1–3 не содержат отдельного baseline, поэтому их
 time-difference реконструкция не является абсолютным изображением объекта.
 
-Пример запуска выбранного набора:
+Комплектная [запись по умолчанию](../../program/app/resources/test_1.csv) хранится вместе с приложением.
+
+Пример запуска выбранного набора из корня репозитория:
 
 ```bash
-EIT_FROMFILE_PATH=examples/fromfile/project6_400khz_6_frames.json python3 main.py
+EIT_FROMFILE_PATH=examples/fromfile/project6_400khz_6_frames.json python3 program/main.py
 ```

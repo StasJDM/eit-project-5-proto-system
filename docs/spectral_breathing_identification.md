@@ -83,15 +83,15 @@ EIT-плетизмограмму на интервале 30–60 секунд и
 Из корня проекта запустите:
 
 ```bash
-python breathtype.py measurements.csv --method spectral --sample-rate 25 2> breathing.log
-python breathtype.py measurements.csv --method model --model-path /path/to/model.joblib
+python program/breathtype.py measurements.csv --method spectral --sample-rate 25 2> breathing.log
+python program/breathtype.py measurements.csv --method model --model-path /path/to/model.joblib
 ```
 
 Для серии «Патофизиология дыхания» достаточно запустить:
 
 ```bash
-python breathtype.py
-python breathtype.py --no-loop
+python program/breathtype.py
+python program/breathtype.py --no-loop
 ```
 
 Для каталога скрипт по умолчанию запускает сравнение всех трёх методов

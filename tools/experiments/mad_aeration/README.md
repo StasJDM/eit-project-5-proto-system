@@ -2,7 +2,7 @@
 
 [Замысел статьи и назначение эксперимента](MAD_ARTICLE.md).
 
-Из корня репозитория запустите эксперимент на синтетическом сигнале с шумом. Нужны NumPy и Matplotlib из `requirements.txt`.
+Из корня репозитория запустите эксперимент на синтетическом сигнале с шумом. Нужны NumPy и Matplotlib из `program/requirements.txt`.
 
 ```bash
 python -m tools.experiments.mad_aeration.mad_aeration

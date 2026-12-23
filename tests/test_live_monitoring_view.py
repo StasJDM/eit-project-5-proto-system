@@ -1,5 +1,6 @@
 import os
 import unittest
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtTest import QSignalSpy, QTest
 
 from app.application import (
@@ -21,6 +22,7 @@ from app.application import (
 from app.application.peep import PeepResult
 from app.data_sources import SimulationDataSource
 from app.domain import DataQuality, EITFrame
+from app.i18n import t
 from app.reconstruction.geometry import geometry_profile
 from app.screens.analysis_screen import AnalysisScreen
 from app.screens.express_monitoring_screen import ExpressMonitoringScreen
@@ -162,7 +164,7 @@ class LiveMonitoringViewTest(unittest.TestCase):
         finally:
             service.stop()
 
-    def test_main_screen_uses_one_configurable_atomic_view_and_ignores_quality(self):
+    def test_main_screen_uses_one_configurable_atomic_view_without_changing_patient_banner(self):
         empty = {"time": [], "global": [], "rois": [[] for _ in range(8)]}
         monitoring = StaticMonitoring(MonitoringView(
             snapshot=MonitoringSnapshot(
@@ -175,10 +177,8 @@ class LiveMonitoringViewTest(unittest.TestCase):
         screen = MainScreen(monitoring, display_window_sec=12.5)
         try:
             self.assertEqual(monitoring.requested_windows, [12.5])
-            self.assertIn("качество в норме", screen._quality_banner.text())
-            self.assertNotIn("источник сообщил низкое качество", screen._quality_banner.toolTip())
-            self.assertNotIn("source_quality_degraded", screen._quality_banner.toolTip())
             screen._on_paint()
+            self.assertEqual(screen._patient_banner.text(), t("main_patient_unidentified"))
             self.assertEqual(monitoring.requested_windows, [12.5, 12.5])
         finally:
             screen.close()
@@ -525,27 +525,48 @@ class LiveMonitoringViewTest(unittest.TestCase):
         finally:
             widget.close()
 
-    def test_tilt_rotates_table_and_map_inside_viewport(self):
+    def test_patient_tilt_rotates_map_and_roi_but_keeps_table_fixed(self):
         widget = LungVizWidget()
+
+        def render(angle):
+            widget.set_patient_tilt(angle)
+            image = QImage(widget.size(), QImage.Format_ARGB32)
+            image.fill(0)
+            layers = {}
+
+            def record(name, draw):
+                def draw_layer(painter, rect, *args, **kwargs):
+                    layers[name] = (painter.worldTransform(), QRectF(rect))
+                    return draw(painter, rect, *args, **kwargs)
+                return draw_layer
+
+            with ExitStack() as patches:
+                for name in ("_draw_map", "_draw_roi_grid", "_draw_orientation", "_draw_patient_table"):
+                    patches.enter_context(patch.object(widget, name, record(name, getattr(widget, name))))
+                widget.render(image)
+            return image, layers
+
         try:
-            for viewport, map_size, gutter, compact in (
-                (QRectF(24, 25, 122, 122), 21, 53, True),
-                (QRectF(38, 34, 370, 262), 180, 72, False),
-            ):
-                for angle in (-90, -45, -10, 10, 45, 90):
-                    with self.subTest(angle=angle, compact=compact):
-                        widget.set_patient_tilt(angle)
-                        rect, transform = widget._tilted_map_layout(viewport, map_size, gutter, compact)
-                        self.assertGreater(rect.width(), 10)
-                        table = widget._patient_table_rect(rect, compact)
-                        self.assertTrue(viewport.contains(transform.mapRect(table)))
-                        self.assertTrue(viewport.contains(transform.mapRect(rect)))
-                        for _, label in widget._orientation_rects(rect, compact):
-                            label.moveCenter(transform.map(label.center()))
-                            self.assertTrue(viewport.contains(label))
-                        left = transform.map(QPointF(table.left(), table.center().y()))
-                        right = transform.map(QPointF(table.right(), table.center().y()))
-                        self.assertAlmostEqual(right.y() - left.y(), table.width() * np.sin(np.deg2rad(angle)))
+            reconstruction = tuple(tuple(float(row - column) for column in range(16)) for row in range(16))
+            absolute = tuple(tuple(1.0 + value / 32 for value in row) for row in reconstruction)
+            widget.update_state(0, (0.0,) * 8, reconstruction, absolute)
+            for mode in ("delta", "absolute"):
+                self.assertEqual(widget.display_mode, mode)
+                for width, height in ((185, 185), (500, 420)):
+                    widget.resize(width, height)
+                    upright, upright_layers = render(0)
+                    for angle in (-90, -45, -10, 10, 45, 90):
+                        with self.subTest(angle=angle, width=width, mode=mode):
+                            tilted, layers = render(angle)
+                            self.assertNotEqual(tilted, upright)
+                            transform, rect = layers["_draw_map"]
+                            self.assertAlmostEqual(np.degrees(np.arctan2(transform.m12(), transform.m11())), angle)
+                            self.assertEqual(layers["_draw_roi_grid"], (transform, rect))
+                            self.assertEqual(layers["_draw_orientation"], (transform, rect))
+                            self.assertEqual(layers["_draw_patient_table"], upright_layers["_draw_patient_table"])
+                            table = widget._patient_table_rect(rect, compact=width < 190).toAlignedRect()
+                            self.assertEqual(tilted.copy(table), upright.copy(table))
+                QTest.mouseClick(widget, Qt.LeftButton)
         finally:
             widget.close()
 

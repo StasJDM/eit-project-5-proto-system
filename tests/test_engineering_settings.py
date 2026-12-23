@@ -968,7 +968,7 @@ class EngineeringSettingsTest(unittest.TestCase):
             self.assertTrue(migrated.is_element_visible(element))
         self.assertFalse(migrated.is_element_visible("main.global_waveform"))
 
-    def test_newborn_pictogram_is_visible_with_old_engineering_settings(self):
+    def test_infant_pictogram_is_visible_with_old_engineering_settings(self):
         element = "main.live_mode_icon"
         payload = EngineeringSettings().to_payload()
         payload["interface_elements_version"] = 25

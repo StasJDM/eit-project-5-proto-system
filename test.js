@@ -1,7 +1,7 @@
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
-const csvPath = join(__dirname, "examples", "fromfile", "test_1.csv");
+const csvPath = join(__dirname, "program", "app", "resources", "test_1.csv");
 const channelCount = 208;
 const lines = readFileSync(csvPath, "utf8").split(/\r?\n/);
 const t = new Map();

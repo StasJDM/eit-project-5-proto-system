@@ -1,6 +1,6 @@
 # Таблица переводов интерфейса / UI Translation Table
 
-> **Источник правды** — файл `app/i18n.py` (словарь `STRINGS`).  
+> **Источник правды** — файл `program/app/i18n.py` (словарь `STRINGS`).
 > Эта таблица синхронизируется с кодом вручную.  
 > При добавлении нового элемента интерфейса — добавить строку в обе таблицы.
 
@@ -9,7 +9,7 @@
 ## Правило добавления нового элемента
 
 1. Придумать стабильный ключ на английском (snake_case): `my_button_label`
-2. Добавить запись в `STRINGS` в `app/i18n.py` со всеми 4 языками
+2. Добавить запись в `STRINGS` в `program/app/i18n.py` со всеми 4 языками
 3. Добавить строку в таблицу ниже
 4. В виджете использовать `t("my_button_label")` вместо хардкода строки
 5. Реализовать метод `retranslate()` в виджете и подключить к `i18n.language_changed`
@@ -251,6 +251,22 @@
 | `analysis_respiratory_rate` | Частота дыхания | Respiratory rate | 呼吸频率 | Tần số thở |
 | `analysis_tab_regional` | Аэрация РЕГИОНАРНАЯ | REGIONAL Aeration | 区域 通气 | Thông khí KHU VỰC |
 | **Экран «Настройки ЭИТ»** | | | | |
+| `eit_group_acquisition` | Параметры ЭИТ | EIT parameters | EIT 参数 | Thông số EIT |
+| `eit_group_map` | Динамическая визуализация | Dynamic visualization | 动态可视化 | Hiển thị động |
+| `eit_group_presentation` | Графическая информация | Graphical information | 图形信息 | Thông tin đồ họa |
+| `eit_breathing_model_algorithm` | Алгоритм распознавания дыхания | Breathing recognition algorithm | 呼吸识别算法 | Thuật toán nhận dạng kiểu thở |
+| `eit_breathing_model_system` | По системным настройкам | Use system settings | 使用系统设置 | Dùng cài đặt hệ thống |
+| `eit_breathing_model_centroid` | Метод ближайшего центра класса | Nearest centroid | 最近质心法 | Phương pháp trọng tâm gần nhất |
+| `eit_breathing_model_lda` | Линейный дискриминантный анализ (LDA) | Linear discriminant analysis (LDA) | 线性判别分析（LDA） | Phân tích biệt thức tuyến tính (LDA) |
+| `eit_breathing_model_logreg` | Логистическая регрессия | Logistic regression | 逻辑回归 | Hồi quy logistic |
+| `eit_breathing_model_nb` | Наивный байесовский классификатор | Naive Bayes | 朴素贝叶斯 | Bộ phân loại Bayes ngây thơ |
+| `eit_breathing_model_knn` | Метод k ближайших соседей (kNN) | k-nearest neighbors (kNN) | k 近邻法（kNN） | k láng giềng gần nhất (kNN) |
+| `eit_breathing_model_svm` | Метод опорных векторов (SVM) | Support vector machine (SVM) | 支持向量机（SVM） | Máy vectơ hỗ trợ (SVM) |
+| `eit_breathing_model_cart` | Дерево решений (CART) | Decision tree (CART) | 决策树（CART） | Cây quyết định (CART) |
+| `eit_breathing_model_rf` | Случайный лес | Random forest | 随机森林 | Rừng ngẫu nhiên |
+| `eit_breathing_model_gb` | Градиентный бустинг | Gradient boosting | 梯度提升 | Tăng cường gradient |
+| `eit_breathing_model_mlp` | Многослойный перцептрон (MLP) | Multilayer perceptron (MLP) | 多层感知机（MLP） | Perceptron đa lớp (MLP) |
+| `sys_element_eit_settings_breathing_model_algorithm` | Выбор алгоритма распознавания дыхания | Breathing recognition algorithm selection | 呼吸识别算法选择 | Chọn thuật toán nhận dạng kiểu thở |
 | `eit_belts_label` | Количество электродных поясов | Number of electrode belts | 电极带数 | Số vòng điện cực |
 | `eit_patient_tilt_label` | Положение пациента (наклон вправо +) | Patient position (right tilt +) | 患者体位（右倾为正） | Tư thế bệnh nhân (nghiêng phải +) |
 | `eit_unit_degrees` | ° | ° | ° | ° |
@@ -452,7 +468,7 @@
 | `sys_element_main_mvi` | Отображать MVi | Show MVi | 显示 MVi | Hiển thị MVi |
 | `sys_element_main_breathing_type` | Тип дыхания в верхней панели | Breathing type in status bar | 状态栏中的呼吸类型 | Loại thở trên thanh trạng thái |
 | `sys_element_main_alarm` | Индикатор тревоги в верхней панели | Status bar alarm indicator | 状态栏警报指示 | Chỉ báo cảnh báo trên thanh trạng thái |
-| `sys_element_main_live_mode_icon` | Пиктограмма младенца в верхней панели | Newborn pictogram in the status bar | 状态栏中的新生儿图标 | Biểu tượng trẻ sơ sinh trên thanh trạng thái |
+| `sys_element_main_live_mode_icon` | Пиктограмма младенца в верхней панели | Infant pictogram in the status bar | 状态栏中的婴儿图标 | Biểu tượng trẻ nhũ nhi trên thanh trạng thái |
 | `sys_element_eit_settings_duration_limit` | Настройка порога длительности ЭИТ | EIT time limit setting | EIT 时限设置 | Cài đặt giới hạn thời gian EIT |
 | `sys_element_eit_settings_electrode_usage_limit` | Настройка порога времени использования ЭС | Electrode system usage limit setting | 电极系统使用时限设置 | Cài đặt giới hạn sử dụng hệ điện cực |
 | `sys_element_eit_settings_patient_tilt` | Положение пациента | Patient position | 患者体位 | Tư thế bệnh nhân |
@@ -649,6 +665,9 @@
 | `monitor_reason_unknown` | причина не определена | reason not specified | 原因未指定 | chưa xác định nguyên nhân |
 | `ui_reason_label` | Причина | Reason | 原因 | Nguyên nhân |
 | `ui_algorithm_version` | Версия алгоритма | Algorithm version | 算法版本 | Phiên bản thuật toán |
+| `sys_element_main_quality` | Полоса сведений о пациенте | Patient information banner | 患者信息栏 | Thanh thông tin bệnh nhân |
+| `main_patient_label` | Пациент | Patient | 患者 | Bệnh nhân |
+| `main_patient_unidentified` | Пациент не указан | Patient unspecified | 未指定患者 | Chưa xác định bệnh nhân |
 | `study_status_unknown` | Статус не определён | Unknown status | 状态未知 | Trạng thái không xác định |
 | `study_conclusion_start_failed` | Не удалось начать мониторинг | Monitoring failed to start | 监测启动失败 | Không thể bắt đầu giám sát |
 | `sys_mode_simulation` | Симуляция | Simulation | 模拟 | Mô phỏng |
